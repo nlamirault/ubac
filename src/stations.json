@@ -1,13 +1,13 @@
 [
-  { "nom": "La Pierre Saint-Martin", "pays": "FR", "lat": 42.978, "lon": -0.75, "alt": 1850 },
-  { "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800 },
-  { "nom": "Cauterets", "pays": "FR", "lat": 42.885, "lon": -0.14, "alt": 2000 },
-  { "nom": "Luz-Ardiden", "pays": "FR", "lat": 42.887, "lon": -0.063, "alt": 2000 },
-  { "nom": "Grand Tourmalet", "pays": "FR", "lat": 42.91, "lon": 0.178, "alt": 2000 },
-  { "nom": "Piau-Engaly", "pays": "FR", "lat": 42.786, "lon": 0.158, "alt": 1950 },
-  { "nom": "Saint-Lary", "pays": "FR", "lat": 42.813, "lon": 0.29, "alt": 2000 },
-  { "nom": "Peyragudes", "pays": "FR", "lat": 42.794, "lon": 0.447, "alt": 1900 },
-  { "nom": "Baqueira Beret", "pays": "ES", "lat": 42.699, "lon": 0.935, "alt": 2000 },
-  { "nom": "Ax 3 Domaines", "pays": "FR", "lat": 42.694, "lon": 1.815, "alt": 2000 },
-  { "nom": "Les Angles", "pays": "FR", "lat": 42.57, "lon": 2.06, "alt": 2000 }
+  { "slug": "la-pierre-saint-martin", "nom": "La Pierre Saint-Martin", "pays": "FR", "lat": 42.978, "lon": -0.75, "alt": 1850 },
+  { "slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800 },
+  { "slug": "cauterets", "nom": "Cauterets", "pays": "FR", "lat": 42.885, "lon": -0.14, "alt": 2000 },
+  { "slug": "luz-ardiden", "nom": "Luz-Ardiden", "pays": "FR", "lat": 42.887, "lon": -0.063, "alt": 2000 },
+  { "slug": "grand-tourmalet", "nom": "Grand Tourmalet", "pays": "FR", "lat": 42.91, "lon": 0.178, "alt": 2000 },
+  { "slug": "piau-engaly", "nom": "Piau-Engaly", "pays": "FR", "lat": 42.786, "lon": 0.158, "alt": 1950 },
+  { "slug": "saint-lary", "nom": "Saint-Lary", "pays": "FR", "lat": 42.813, "lon": 0.29, "alt": 2000 },
+  { "slug": "peyragudes", "nom": "Peyragudes", "pays": "FR", "lat": 42.794, "lon": 0.447, "alt": 1900 },
+  { "slug": "baqueira-beret", "nom": "Baqueira Beret", "pays": "ES", "lat": 42.699, "lon": 0.935, "alt": 2000 },
+  { "slug": "ax-3-domaines", "nom": "Ax 3 Domaines", "pays": "FR", "lat": 42.694, "lon": 1.815, "alt": 2000 },
+  { "slug": "les-angles", "nom": "Les Angles", "pays": "FR", "lat": 42.57, "lon": 2.06, "alt": 2000 }
 ]

@@ -84,7 +84,7 @@
   $('#jour').textContent = jourLong(dates[0]) + ' · ' + ciel(j.code);
   $('#detail').replaceChildren(
     fraiche ? `Neige fraîche attendue à ${lieu}.` : `Aucune chute de neige attendue. Le plus de neige au sol : ${lieu}.`,
-    ' ', h('a', {href: '/station/' + s.id}, 'Voir la fiche →'));
+    ' ', h('a', {href: '/station/' + s.slug}, 'Voir la fiche →'));
   // Chaque carte de pays reçoit ses chiffres du jour ; sans réponse, le texte par défaut reste.
   document.querySelectorAll('[data-pays]').forEach(e => {
     const du = stations.filter(s => s.pays === e.dataset.pays);

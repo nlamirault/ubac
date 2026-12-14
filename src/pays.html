@@ -91,7 +91,7 @@ $('#selecteur').append(...Object.entries(PAYS).map(([c, nom]) =>
     $('#liste').replaceChildren(...vues.map(s => {
       const j = s.jours[actif];
       const autre = mesure === 'fraiche' ? `${nb(j.neige_cm)} cm au sol` : `+${nb(j.fraiche_cm)} cm`;
-      return h('li', {}, h('a', {href: '/station/' + s.id},
+      return h('li', {}, h('a', {href: '/station/' + s.slug},
         h('span', {class: 'pays'}, s.pays),
         h('span', {class: 'nom'}, s.nom),
         h('span', {class: 'infos'}, `${autre} · vent ${nb(j.vent_kmh)} km/h · vers ${nb(s.alt)} m`),
@@ -134,7 +134,7 @@ $('#selecteur').append(...Object.entries(PAYS).map(([c, nom]) =>
     const limites = new maplibregl.LngLatBounds();
     for (const s of stations) {
       limites.extend([s.lon, s.lat]);
-      const marque = h('a', {class: 'marque', href: '/station/' + s.id, title: s.nom}, valeur(s, actif));
+      const marque = h('a', {class: 'marque', href: '/station/' + s.slug, title: s.nom}, valeur(s, actif));
       marques.push([s, marque]);
       new maplibregl.Marker({element: marque}).setLngLat([s.lon, s.lat]).addTo(carte);
     }
