@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ubac Design System</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
+<style>
+/* Visual catalog of DESIGN.md. Variables and class names are those of src/style.css. */
+:root{--nuit:#111315;--nuit2:#25292E;--accent:#FF4D4F;--texte:#111315;--gris:#555B63;--clair:#D0D4D9;--fond:#fff;--voile:#F0F1F3;--trait:#D3D6DA;--accent-texte:#B3261E;--titre:'Bricolage Grotesque','DM Sans',system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--texte);font:17px/1.5 'DM Sans',system-ui,sans-serif}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--titre)}
+:focus-visible{outline:3px solid var(--nuit);outline-offset:3px}
+.bandeau :focus-visible{outline-color:var(--accent)}
+.page{max-width:1240px;margin:0 auto;padding:0 24px}
+.bloc{padding-top:88px}
+.note{font-size:14px;color:var(--gris)}
+.bandeau{background:var(--nuit);color:#fff}
+.bandeau .page{padding-bottom:56px}
+.bandeau .note{color:var(--clair)}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 32px;padding:20px 0}
+nav a{color:#fff;text-decoration:none;line-height:44px}
+nav a[aria-current]{font-weight:700;text-decoration:underline;text-underline-offset:6px}
+nav .logo{font:800 26px/44px var(--titre);margin-right:auto}
+.mot{font-size:clamp(56px,11vw,160px);font-weight:800;letter-spacing:-.05em;line-height:.9;color:var(--accent)}
+.geant{font:800 clamp(110px,21vw,300px)/.82 var(--titre);letter-spacing:-.05em;color:var(--accent);white-space:nowrap}
+.geant small{font-size:.28em;letter-spacing:0;color:#fff;margin-left:.2em}
+.grand{font-size:clamp(40px,6vw,80px);font-weight:800;letter-spacing:-.04em;line-height:.95}
+.moyen{font-size:clamp(28px,3.4vw,44px);font-weight:800;letter-spacing:-.03em;line-height:1}
+.petit{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.accroche{font:600 clamp(30px,3.4vw,44px)/1.5 var(--titre);letter-spacing:-.01em}
+.surtitre{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:14px;color:var(--accent-texte)}
+.entete{padding-bottom:24px}
+.rang{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.bouton{display:inline-block;font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:99px;padding:0 24px;line-height:52px;background:var(--nuit);color:#fff;text-decoration:none}
+.bouton:hover{background:var(--nuit2)}
+.bouton.clair{background:#fff;color:var(--nuit)}
+.bouton.clair:hover{background:var(--clair)}
+.filtres{display:flex;flex-wrap:wrap;gap:8px}
+.filtres button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:99px;padding:0 20px;min-height:52px;background:var(--nuit2);color:#fff}
+.filtres button[aria-pressed=true]{background:#fff;color:var(--nuit)}
+.onglets{display:flex;gap:8px;overflow-x:auto;padding:4px}
+.onglets button{flex:1 0 120px;text-align:left;font:inherit;cursor:pointer;border:0;border-radius:16px;padding:14px 16px;min-height:76px;background:var(--nuit2);color:#fff}
+.onglets button[aria-pressed=true]{background:#fff;color:var(--nuit)}
+.onglets span{display:block;font-size:14px}
+.onglets b{display:block;font:800 24px/1.3 var(--titre)}
+.recherche{max-width:460px;display:flex;align-items:center;gap:10px;background:var(--voile);border-radius:99px;padding:0 20px}
+.recherche input{flex:1;min-width:0;border:0;background:none;font:inherit;color:var(--nuit);height:52px}
+.liste{list-style:none;margin:0;padding:0;border-top:3px solid var(--nuit)}
+.liste li{border-bottom:1px solid var(--trait)}
+.liste a{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 24px;padding:18px 0;text-decoration:none;color:var(--nuit)}
+.liste a:hover .nom{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
+.liste .pays{width:44px;color:var(--gris);font-weight:500}
+.liste .nom{flex:1 1 300px;font:600 clamp(26px,3.2vw,42px)/1.1 var(--titre);letter-spacing:-.02em}
+.liste .infos{flex:0 1 300px;color:var(--gris)}
+.liste .neige{font:800 clamp(26px,3.2vw,42px)/1.1 var(--titre);min-width:150px;text-align:right;white-space:nowrap}
+.pilules{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.pilules li{display:flex;align-items:center;gap:8px;background:var(--voile);border-radius:99px;padding:8px 16px}
+.bandeau .pilules li{background:var(--nuit2)}
+.point{width:12px;height:12px;border-radius:50%;background:var(--c);flex-shrink:0}
+.chiffres{display:flex;flex-wrap:wrap;gap:24px 64px;padding:40px 0 16px}
+.chiffres b{display:block;font:800 clamp(44px,6vw,64px)/1 var(--titre)}
+.chiffres span{color:var(--clair)}
+.semaine{display:flex;gap:10px;overflow-x:auto;padding:4px}
+.semaine div{flex:1 0 140px;background:var(--voile);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:4px}
+.semaine div.neige{background:var(--nuit);color:#fff}
+.semaine small{font-size:14px}
+.semaine b{font:800 34px/1.1 var(--titre);white-space:nowrap}
+.pays-cartes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.pays-cartes a,.pays-cartes .bientot{display:flex;flex-direction:column;gap:8px;min-height:220px;padding:28px;border-radius:28px;text-decoration:none}
+.pays-cartes a{background:var(--nuit);color:#fff}
+.pays-cartes a:hover{background:var(--nuit2)}
+.pays-cartes .bientot{background:var(--voile);color:var(--gris)}
+.pays-cartes b{font:800 clamp(36px,4vw,56px)/1 var(--titre);letter-spacing:-.03em}
+.pays-cartes a b{color:var(--accent)}
+.pays-cartes .suite{margin-top:auto;font-weight:700}
+.ouvert{background:var(--accent);border-radius:28px;padding:48px 40px;display:flex;flex-wrap:wrap;gap:24px 56px;align-items:end}
+.ouvert>div{flex:1 1 340px;display:flex;flex-direction:column;gap:12px}
+.ouvert h2{font-size:clamp(32px,4vw,52px);font-weight:800;letter-spacing:-.03em;line-height:1}
+.ouvert dl{margin:0;display:flex;flex-wrap:wrap;gap:16px 40px}
+.ouvert dt{font:800 48px/1 var(--titre)}
+.ouvert dd{margin:0}
+.marque{display:inline-block;font:800 15px/1 var(--titre);white-space:nowrap;padding:8px 12px;border-radius:99px;background:var(--nuit);color:#fff;border:2px solid #fff;text-decoration:none;box-shadow:0 2px 8px #0006}
+.marque:hover{background:var(--accent);color:var(--nuit)}
+.carte{height:220px;border-radius:28px;background:var(--voile);display:grid;place-items:center;gap:12px;color:var(--gris)}
+footer{max-width:1240px;margin:0 auto;padding:72px 24px 56px;color:var(--gris);font-size:14px}
+/* Catalog-only helpers */
+.nuancier{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:24px 16px}
+.nuancier i{display:block;height:88px;border-radius:16px;background:var(--c);border:1px solid var(--trait)}
+.nuancier b{display:block;padding-top:8px}
+.nuancier code,.spec{font:14px/1.5 ui-monospace,monospace;color:var(--gris)}
+.echelle>div{padding:20px 0;border-bottom:1px solid var(--trait);overflow:hidden}
+.regle{display:flex;flex-wrap:wrap;align-items:end;gap:20px}
+.regle div{text-align:center;font-size:14px;color:var(--gris)}
+.regle i{display:block;width:var(--s);height:var(--s);background:var(--nuit);margin:0 auto 8px}
+.rayons i{display:block;width:120px;height:80px;background:var(--voile);border-radius:var(--s);margin-bottom:8px}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:32px 56px}
+.duo ul{margin:0;padding:20px 0 0 20px;border-top:3px solid var(--nuit);display:flex;flex-direction:column;gap:10px}
+.sombre{background:var(--nuit);border-radius:28px;padding:28px}
+</style>
+
+<header class="bandeau"><div class="page">
+<nav aria-label="Catalog">
+<a class="logo" href="#">ubac</a>
+<a href="#colors" aria-current="page">Colors</a>
+<a href="#type">Typography</a>
+<a href="#components">Components</a>
+<a href="#rules">Do's and Don'ts</a>
+</nav>
+<h1 class="mot">Design System.</h1>
+<p style="color:var(--clair);font-size:20px;max-width:640px;padding:24px 0 8px">Direction « Bulletin », palette « Piste noire ». Visual catalog of DESIGN.md, built with the variables of src/style.css.</p>
+<ul class="pilules" style="padding-top:16px"><li>Bricolage Grotesque</li><li>DM Sans</li><li>One accent</li><li>Flat</li></ul>
+</div></header>
+
+<main>
+<section id="colors" class="page bloc">
+<div class="entete"><h2 class="grand">Colors.</h2></div>
+<div class="nuancier">
+<div><i style="--c:#111315"></i><b>primary</b><code>--nuit #111315</code></div>
+<div><i style="--c:#25292E"></i><b>primary-hover</b><code>--nuit2 #25292E</code></div>
+<div><i style="--c:#FF4D4F"></i><b>accent</b><code>--accent #FF4D4F</code></div>
+<div><i style="--c:#B3261E"></i><b>accent-text</b><code>--accent-texte #B3261E</code></div>
+<div><i style="--c:#FFFFFF"></i><b>background</b><code>--fond #FFFFFF</code></div>
+<div><i style="--c:#F0F1F3"></i><b>surface</b><code>--voile #F0F1F3</code></div>
+<div><i style="--c:#555B63"></i><b>text-muted</b><code>--gris #555B63</code></div>
+<div><i style="--c:#D0D4D9"></i><b>text-on-dark-muted</b><code>--clair #D0D4D9</code></div>
+<div><i style="--c:#D3D6DA"></i><b>border</b><code>--trait #D3D6DA</code></div>
+</div>
+<h3 class="petit" style="padding:48px 0 16px">Piste colors (data, not brand).</h3>
+<ul class="pilules">
+<li><span class="point" style="--c:#1E8E4A"></span>Vertes <code class="spec">#1E8E4A</code></li>
+<li><span class="point" style="--c:#1D6FE0"></span>Bleues <code class="spec">#1D6FE0</code></li>
+<li><span class="point" style="--c:#D4322A"></span>Rouges <code class="spec">#D4322A</code></li>
+<li><span class="point" style="--c:#111111"></span>Noires <code class="spec">#111111</code></li>
+<li><span class="point" style="--c:#B45309"></span>Autres <code class="spec">#B45309</code></li>
+<li><span class="point" style="--c:#4A5D78"></span>Remontées <code class="spec">#4A5D78</code></li>
+</ul>
+</section>
+
+<section id="type" class="page bloc">
+<div class="entete"><h2 class="grand">Typography.</h2></div>
+<div class="echelle">
+<div class="sombre"><p class="spec" style="color:var(--clair)">display-figure · .geant · 800 · clamp(110px, 21vw, 300px) / .82 · -0.05em</p><div class="geant">+42<small>cm</small></div></div>
+<div><p class="spec">display · .mot · 800 · clamp(56px, 11vw, 160px) / .9 · -0.05em</p><p class="mot" style="font-family:var(--titre);color:var(--nuit)">Gourette</p></div>
+<div><p class="spec">headline-lg · .grand · 800 · clamp(40px, 6vw, 80px) / .95 · -0.04em</p><p class="grand" style="font-family:var(--titre)">La carte des pistes.</p></div>
+<div><p class="spec">headline-md · .moyen · 800 · clamp(28px, 3.4vw, 44px) / 1 · -0.03em</p><p class="moyen" style="font-family:var(--titre)">Le domaine.</p></div>
+<div><p class="spec">headline-sm · 800 · 28px / 1.1 · -0.02em</p><p class="petit" style="font-family:var(--titre)">Le bulletin neige</p></div>
+<div><p class="spec">lead · .accroche · 600 · clamp(30px, 3.4vw, 44px) / 1.5 · -0.01em</p><p class="accroche">France : le bulletin neige, jour par jour.</p></div>
+<div><p class="spec">body-lg · DM Sans 400 · 20px / 1.5</p><p style="font-size:20px">Pour chaque station de ski : le bulletin neige de la semaine.</p></div>
+<div><p class="spec">body · DM Sans 400 · 17px / 1.5</p><p>Neige au sol, neige fraîche, vent et températures, station par station.</p></div>
+<div><p class="spec">label · DM Sans 700 · 17px</p><p style="font-weight:700">Voir le bulletin →</p></div>
+<div><p class="spec">caption · .note · DM Sans 400 · 14px</p><p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p></div>
+<div><p class="spec">overline · .surtitre · DM Sans 700 · 14px · uppercase · 0.08em</p><p class="surtitre">Pyrénées</p></div>
+</div>
+</section>
+
+<section id="components" class="page bloc">
+<div class="entete"><h2 class="grand">Components.</h2></div>
+
+<h3 class="petit" style="padding-bottom:16px">Buttons and toggles.</h3>
+<div class="rang"><a class="bouton" href="#components">Primary</a><button class="bouton" type="button" aria-pressed="false">Vue 3D</button><span class="note">Hover: #25292E. Focus: 3px outline, offset 3px.</span></div>
+<div class="bandeau sombre" style="margin-top:16px;display:flex;flex-direction:column;gap:16px">
+<div class="rang"><a class="bouton clair" href="#components">Light button</a><span class="note">Hover: #D0D4D9. Focus ring is red on the band.</span></div>
+<div class="filtres"><button type="button" aria-pressed="true">Tous</button><button type="button" aria-pressed="false">France</button><button type="button" aria-pressed="false">Espagne</button></div>
+<div class="onglets"><button type="button" aria-pressed="true"><span>lun. 14</span><b>+12 cm</b></button><button type="button" aria-pressed="false"><span>mar. 15</span><b>+3 cm</b></button><button type="button" aria-pressed="false"><span>mer. 16</span><b>+0 cm</b></button><button type="button" aria-pressed="false"><span>jeu. 17</span><b>+21 cm</b></button></div>
+<ul class="pilules"><li>France</li><li>Pyrénées</li><li>Prévisions vers 1 850 m</li></ul>
+<div class="chiffres" style="padding:8px 0 0"><div><b>86 cm</b><span>de neige au sol</span></div><div><b>+12 cm</b><span>attendus aujourd’hui</span></div><div><b>35 km/h</b><span>de vent au plus fort</span></div></div>
+</div>
+
+<h3 class="petit" style="padding:56px 0 16px">Search field.</h3>
+<div class="recherche">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#555B63" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><path d="m12.5 12.5 4 4"/></svg>
+<input type="search" placeholder="Chercher une station…" aria-label="Chercher une station">
+</div>
+
+<h3 class="petit" style="padding:56px 0 16px">Station list.</h3>
+<ol class="liste">
+<li><a href="#components"><span class="pays">FR</span><span class="nom">Cauterets</span><span class="infos">+12 cm · vent 35 km/h · vers 1 850 m</span><span class="neige">142 cm</span></a></li>
+<li><a href="#components"><span class="pays">ES</span><span class="nom">Baqueira-Beret</span><span class="infos">+8 cm · vent 22 km/h · vers 1 900 m</span><span class="neige">118 cm</span></a></li>
+<li><a href="#components"><span class="pays">FR</span><span class="nom">La Pierre Saint-Martin</span><span class="infos">+0 cm · vent 14 km/h · vers 1 650 m</span><span class="neige">96 cm</span></a></li>
+</ol>
+
+<h3 class="petit" style="padding:56px 0 16px">Country cards.</h3>
+<ul class="pays-cartes">
+<li><a href="#components"><b>France</b><span>24 stations · jusqu’à 142 cm au sol</span><span class="suite">Voir le bulletin →</span></a></li>
+<li><a href="#components"><b>Espagne</b><span>11 stations · jusqu’à 118 cm au sol</span><span class="suite">Voir le bulletin →</span></a></li>
+<li><div class="bientot"><b>À venir</b><span>D’autres pays et d’autres massifs.</span></div></li>
+</ul>
+
+<h3 class="petit" style="padding:56px 0 16px">Week strip.</h3>
+<div class="semaine">
+<div class="neige"><small>lun. 14</small><b>+12 cm</b><strong>Neige</strong><span>-6 / -1 °C</span><small>Vent 35 km/h</small><small>86 cm au sol</small></div>
+<div><small>mar. 15</small><b>+0 cm</b><strong>Soleil</strong><span>-8 / 2 °C</span><small>Vent 12 km/h</small><small>94 cm au sol</small></div>
+<div><small>mer. 16</small><b>+0 cm</b><strong>Nuages</strong><span>-4 / 3 °C</span><small>Vent 18 km/h</small><small>92 cm au sol</small></div>
+<div class="neige"><small>jeu. 17</small><b>+21 cm</b><strong>Neige</strong><span>-9 / -3 °C</span><small>Vent 48 km/h</small><small>109 cm au sol</small></div>
+</div>
+
+<h3 class="petit" style="padding:56px 0 16px">Map and markers.</h3>
+<div class="carte"><span>Chargement de la carte…</span><span class="rang"><a class="marque" href="#components">142 cm</a><a class="marque" href="#components">96 cm</a></span></div>
+<p class="note" style="padding-top:12px">The marker carries the only shadow of the system: 0 2px 8px #0006, with a 2px white border.</p>
+
+<h3 class="petit" style="padding:56px 0 16px">Open-data panel.</h3>
+<div class="ouvert">
+<div><h2>Des données ouvertes, rien d’autre.</h2><p>Text on red is always #111315, never white.</p></div>
+<dl><div><dt>12 000+</dt><dd>domaines</dd></div><div><dt>33 000+</dt><dd>remontées</dd></div></dl>
+</div>
+</section>
+
+<section class="page bloc">
+<div class="entete"><h2 class="grand">Spacing and shapes.</h2></div>
+<div class="regle">
+<div><i style="--s:4px"></i>4<br>xs</div><div><i style="--s:8px"></i>8<br>sm</div><div><i style="--s:16px"></i>16<br>md</div>
+<div><i style="--s:24px"></i>24<br>lg</div><div><i style="--s:32px"></i>32<br>xl</div><div><i style="--s:40px"></i>40<br>2xl</div>
+<div><i style="--s:56px"></i>56<br>3xl</div><div><i style="--s:88px"></i>88<br>section</div>
+</div>
+<div class="regle rayons" style="padding-top:40px">
+<div><i style="--s:16px"></i>16px · md</div><div><i style="--s:20px"></i>20px · lg</div><div><i style="--s:28px"></i>28px · xl</div><div><i style="--s:99px"></i>99px · full</div>
+</div>
+<h3 class="petit" style="padding:56px 0 16px">Depth by tone, not by shadow.</h3>
+<div class="pays-cartes">
+<div class="bientot" style="background:#fff;border:1px solid var(--trait);min-height:140px"><b style="font-size:28px">Page</b><span>#FFFFFF</span></div>
+<div class="bientot" style="min-height:140px"><b style="font-size:28px">Tinted</b><span>#F0F1F3 on white, #25292E on the band</span></div>
+<div class="bientot" style="background:var(--nuit);color:#fff;min-height:140px"><b style="font-size:28px">Inverted</b><span>Selected state, primary action</span></div>
+</div>
+</section>
+
+<section id="rules" class="page bloc">
+<div class="entete"><h2 class="grand">Do’s and Don’ts.</h2></div>
+<div class="duo">
+<div><h3 class="petit" style="padding-bottom:16px">Do</h3><ul>
+<li>Use the CSS variables of :root for every color.</li>
+<li>Put the answer of the page in the band, in one red number or name.</li>
+<li>Mark selection by inverting the ground.</li>
+<li>Use #B3261E for red text on white, #111315 for text on red.</li>
+<li>End headings with a full stop, and write the unit after every number.</li>
+<li>Keep targets at least 44px tall, with the 3px focus ring.</li>
+<li>Say failures in words where the content would be.</li>
+</ul></div>
+<div><h3 class="petit" style="padding-bottom:16px;color:var(--accent-texte)">Don’t</h3><ul>
+<li>Add a second accent, a gradient, or success and error colors.</li>
+<li>Use #FF4D4F for text on white, or white text on #FF4D4F.</li>
+<li>Add shadows, card borders, blur, photos, emoji or an icon library.</li>
+<li>Use a radius other than 16, 20, 28 or 99px.</li>
+<li>Set body text under 14px, or headings in DM Sans.</li>
+<li>Use piste colors for anything but piste difficulty and lifts.</li>
+<li>Add a dark mode, a ranking or a “best resort” badge.</li>
+</ul></div>
+</div>
+</section>
+</main>
+<footer>ubac · design system preview, generated from DESIGN.md. Sample figures are placeholders, not forecasts.</footer>
+</html>

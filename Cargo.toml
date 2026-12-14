@@ -2,27 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [package]
-authors = ["Nicolas Lamirault <nicolas.lamirault@gmail.com>"]
-autobenches = false
-edition = "2024"
-license = "Apache-2.0"
 name = "ubac"
-publish = false
 version = "0.1.0"
-
-[[bin]]
-bench = false
-name = "ubac"
-path = "src/main.rs"
+edition = "2021"
+rust-version = "1.85"
+resolver = "3"
 
 [dependencies]
-# Add your runtime dependencies here
-
-[dev-dependencies]
-# Add your development and testing dependencies here
-
-[profile.release]
-codegen-units = 1 # Better optimization, slower build
-lto = true        # Link-time optimization
-opt-level = 3     # Maximum optimization
-strip = true      # Strip debug symbols
+anyhow = "1"
+axum = "0.7"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }

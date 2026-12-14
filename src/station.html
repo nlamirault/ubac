@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111315">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
+<title>Ubac : fiche station</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="/style.css">
+<header class="bandeau"><div class="page">
+<nav aria-label="Navigation principale">
+<a class="logo" href="/">ubac</a>
+<a id="nav-pays" href="/#pays">Pays</a>
+<a href="#carte-pistes">Carte des pistes</a>
+<a href="#semaine">La semaine</a>
+</nav>
+<a class="retour" id="retour" href="/#pays">← Choisir un pays</a>
+<h1 class="mot" id="nom">…</h1>
+<ul class="pilules" id="reperes"></ul>
+<div class="chiffres" id="chiffres"></div>
+<p class="note" id="etat" role="status">Chargement des prévisions…</p>
+</div></header>
+
+<main>
+<section id="carte-pistes" class="page bloc">
+<div class="entete">
+<h2 class="grand">La carte des pistes.</h2>
+<button class="bouton" id="vue" type="button" aria-pressed="false">Vue 3D</button>
+</div>
+<div class="carte" id="carte">Chargement de la carte…</div>
+<ul class="pilules" id="legende" style="padding-top:16px"></ul>
+</section>
+
+<section class="page bloc duo haut">
+<div>
+<h2 class="moyen">Le domaine.</h2>
+<ul class="domaine" id="domaine"><li><span></span><span>Chargement depuis OpenStreetMap…</span></li></ul>
+<p class="note">Longueurs approximatives, dans un rayon de 4 km : un domaine voisin peut s’y glisser, ou une partie manquer.</p>
+</div>
+<div class="large">
+<h2 class="moyen">La station.</h2>
+<p id="desc">Recherche sur Wikipédia…</p>
+<p class="note" id="source"></p>
+</div>
+</section>
+
+<section id="semaine" class="page bloc">
+<div class="entete"><h2 class="grand">La semaine.</h2></div>
+<div class="semaine" id="jours"></div>
+<p class="note" style="padding-top:16px">Avant tout hors-piste, lisez le <a href="https://meteofrance.com/meteo-montagne">bulletin avalanche de Météo-France</a>.</p>
+</section>
+</main>
+<footer>
+<span>ubac · le versant à l’ombre, là où la neige tient.</span>
+<span>© OpenStreetMap, OpenSkiData (ODbL), OpenSnowMap, Open-Meteo.</span>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="/commun.js"></script>
+<script>
+$('#legende').append(...['novice', 'easy', 'intermediate', 'advanced', 'remontee'].map(n => pilule(PISTES[n])));
+const km = g => g.slice(1).reduce((t, p, i) => t + new maplibregl.LngLat(g[i].lon, g[i].lat).distanceTo(new maplibregl.LngLat(p.lon, p.lat)), 0) / 1000;
+
+async function description(nom) {
+  try {
+    const q = new URLSearchParams({action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: nom + ' station de ski', gsrlimit: 1, prop: 'extracts|info', exintro: 1, explaintext: 1, inprop: 'url'});
+    const page = Object.values((await lire('https://fr.wikipedia.org/w/api.php?' + q)).query.pages)[0];
+    $('#desc').textContent = page.extract;
+    $('#source').replaceChildren(h('a', {href: page.fullurl}, `Source : Wikipédia, « ${page.title} » (CC BY-SA)`));
+  } catch { $('#desc').textContent = 'Description indisponible.'; }
+}
+
+/** Pistes et remontées autour de la station, lues dans OpenStreetMap via Overpass. */
+async function domaine(carte, pret, lat, lon) {
+  try {
+    const requete = `[out:json][timeout:25];(way["piste:type"="downhill"](around:4000,${lat},${lon});way["aerialway"](around:4000,${lat},${lon}););out tags geom;`;
+    const {elements} = await lire('https://overpass-api.de/api/interpreter', {method: 'POST', body: new URLSearchParams({data: requete})});
+    const totaux = {};
+    const features = elements.map(e => {
+      const t = e.tags, d = t['piste:difficulty'];
+      const n = t.aerialway ? 'remontee' : PISTES[d] ? d : 'autre';
+      totaux[n] = (totaux[n] || 0) + km(e.geometry);
+      return {type: 'Feature', properties: {nom: t.name || t['piste:name'] || t.ref || PISTES[n][0]},
+        geometry: {type: 'LineString', coordinates: e.geometry.map(p => [p.lon, p.lat])}};
+    });
+    const lignes = Object.keys(PISTES).filter(n => totaux[n] >= 0.05).map(n => h('li', {},
+      h('span', {class: 'point', style: `--c:${PISTES[n][1]}`}), h('span', {}, PISTES[n][0]),
+      h('b', {}, totaux[n].toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' km')));
+    $('#domaine').replaceChildren(...(lignes.length ? lignes : [h('li', {}, h('span', {}), h('span', {}, 'Aucune piste trouvée dans OpenStreetMap.'))]));
+    if (!carte) return;
+    await pret;
+    // Calque invisible et large : il rend les pistes cliquables par-dessus les tuiles.
+    carte.addSource('domaine', {type: 'geojson', data: {type: 'FeatureCollection', features}});
+    carte.addLayer({id: 'domaine', type: 'line', source: 'domaine', paint: {'line-width': 12, 'line-opacity': 0}});
+    carte.on('mouseenter', 'domaine', () => carte.getCanvas().style.cursor = 'pointer');
+    carte.on('mouseleave', 'domaine', () => carte.getCanvas().style.cursor = '');
+    carte.on('click', 'domaine', e => new maplibregl.Popup().setLngLat(e.lngLat).setText(e.features[0].properties.nom).addTo(carte));
+  } catch {
+    $('#domaine').replaceChildren(h('li', {}, h('span', {}), h('span', {}, 'Pistes indisponibles pour le moment. Rechargez la page dans une minute.')));
+  }
+}
+
+(async () => {
+  let s;
+  try { s = await lire('/api/meteo/' + location.pathname.split('/').pop()); }
+  catch {
+    $('#nom').textContent = 'Station indisponible';
+    $('#etat').textContent = 'Rechargez la page dans quelques minutes.';
+    $('#carte').textContent = 'Carte indisponible.';
+    return;
+  }
+  document.title = `Ubac : ${s.nom}, météo et pistes`;
+  $('#nom').textContent = s.nom;
+  const pays = PAYS[s.pays] || s.pays, lienPays = '/pays/' + s.pays.toLowerCase();
+  $('#retour').href = $('#nav-pays').href = lienPays;
+  $('#retour').textContent = `← ${pays} : toutes les stations`;
+  $('#nav-pays').textContent = pays;
+  $('#reperes').append(...[pays, 'Pyrénées', `Prévisions vers ${nb(s.alt)} m`].map(t => h('li', {}, t)));
+  const {daily: d, hourly: hh} = s.meteo;
+  const sol = i => hh.snow_depth[i * 24 + 12] * 100;
+  const chiffre = (valeur, legende) => h('div', {}, h('b', {}, valeur), h('span', {}, legende));
+  $('#chiffres').append(
+    chiffre(nb(sol(0)) + ' cm', 'de neige au sol'),
+    chiffre('+' + nb(d.snowfall_sum[0]) + ' cm', 'attendus aujourd’hui'),
+    chiffre(nb(d.wind_speed_10m_max[0]) + ' km/h', 'de vent au plus fort'));
+  $('#etat').textContent = 'Prévision d’un modèle Open-Meteo, pas un relevé.';
+  $('#jours').append(...d.time.map((t, i) => h('div', {class: d.snowfall_sum[i] >= 0.5 ? 'neige' : ''},
+    h('small', {}, jourCourt(t)),
+    h('b', {}, '+' + nb(d.snowfall_sum[i]) + ' cm'),
+    h('strong', {}, ciel(d.weather_code[i])),
+    h('span', {}, `${nb(d.temperature_2m_min[i])} / ${nb(d.temperature_2m_max[i])} °C`),
+    h('small', {}, `Vent ${nb(d.wind_speed_10m_max[i])} km/h`),
+    h('small', {}, `${nb(sol(i))} cm au sol`))));
+  description(s.nom);
+
+  let carte, pret;
+  try {
+    $('#carte').textContent = '';
+    ({carte, pret} = carteStation('carte', s.lat, s.lon));
+    $('#vue').onclick = () => {
+      if (!carte.getSource('relief')) return;
+      const actif = !carte.getTerrain();
+      carte.setTerrain(actif ? {source: 'relief', exaggeration: 1.3} : null);
+      carte.easeTo({pitch: actif ? 65 : 0, bearing: actif ? -20 : 0});
+      $('#vue').setAttribute('aria-pressed', actif);
+      $('#vue').textContent = actif ? 'Vue à plat' : 'Vue 3D';
+    };
+  } catch {
+    carte = null;
+    $('#carte').textContent = 'La carte 3D ne fonctionne pas sur ce navigateur.';
+    $('#vue').hidden = true;
+  }
+  domaine(carte, pret, s.lat, s.lon);
+})();
+</script>
+</html>

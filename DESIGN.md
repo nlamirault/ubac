@@ -1,0 +1,583 @@
+---
+version: alpha
+name: Ubac
+description: >-
+  Snow bulletin for every ski resort, run by run. Direction "Bulletin", palette "Piste noire":
+  near-black bands, white pages, one red accent, very large numbers.
+colors:
+  primary: "#111315"
+  on-primary: "#FFFFFF"
+  primary-hover: "#25292E"
+  accent: "#FF4D4F"
+  on-accent: "#111315"
+  accent-text: "#B3261E"
+  background: "#FFFFFF"
+  surface: "#F0F1F3"
+  surface-dark: "#25292E"
+  text: "#111315"
+  text-muted: "#555B63"
+  text-on-dark-muted: "#D0D4D9"
+  border: "#D3D6DA"
+  piste-novice: "#1E8E4A"
+  piste-easy: "#1D6FE0"
+  piste-intermediate: "#D4322A"
+  piste-advanced: "#111111"
+  piste-other: "#B45309"
+  lift: "#4A5D78"
+typography:
+  display-figure:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "300px"
+    fontWeight: 800
+    lineHeight: 0.82
+    letterSpacing: "-0.05em"
+  display:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "160px"
+    fontWeight: 800
+    lineHeight: 0.9
+    letterSpacing: "-0.05em"
+  display-long:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "112px"
+    fontWeight: 800
+    lineHeight: 0.9
+    letterSpacing: "-0.05em"
+  headline-lg:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "80px"
+    fontWeight: 800
+    lineHeight: 0.95
+    letterSpacing: "-0.04em"
+  headline-md:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "44px"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "-0.03em"
+  headline-sm:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "28px"
+    fontWeight: 800
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+  lead:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "44px"
+    fontWeight: 600
+    lineHeight: 1.5
+    letterSpacing: "-0.01em"
+  row-title:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "42px"
+    fontWeight: 600
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+  stat:
+    fontFamily: "Bricolage Grotesque"
+    fontSize: "64px"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "0em"
+  body-lg:
+    fontFamily: "DM Sans"
+    fontSize: "20px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0em"
+  body:
+    fontFamily: "DM Sans"
+    fontSize: "17px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0em"
+  label:
+    fontFamily: "DM Sans"
+    fontSize: "17px"
+    fontWeight: 700
+    lineHeight: 1.5
+    letterSpacing: "0em"
+  caption:
+    fontFamily: "DM Sans"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0em"
+  overline:
+    fontFamily: "DM Sans"
+    fontSize: "14px"
+    fontWeight: 700
+    lineHeight: 1.5
+    letterSpacing: "0.08em"
+rounded:
+  md: "16px"
+  lg: "20px"
+  xl: "28px"
+  full: "99px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "32px"
+  2xl: "40px"
+  3xl: "56px"
+  section: "88px"
+  gutter: "24px"
+  container: "1240px"
+  touch-target: "44px"
+components:
+  band:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    padding: "0 24px 56px"
+  nav-link:
+    textColor: "{colors.on-primary}"
+    typography: "{typography.body}"
+    height: "44px"
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: "0 24px"
+    height: "52px"
+  button-primary-hover:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  button-light:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: "0 24px"
+    height: "52px"
+  button-light-hover:
+    backgroundColor: "{colors.text-on-dark-muted}"
+    textColor: "{colors.primary}"
+  toggle:
+    backgroundColor: "{colors.surface-dark}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: "0 20px"
+    height: "52px"
+  toggle-selected:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.primary}"
+  day-tab:
+    backgroundColor: "{colors.surface-dark}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.md}"
+    padding: "14px 16px"
+    height: "76px"
+  day-tab-selected:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.primary}"
+  search-field:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.primary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.full}"
+    padding: "0 20px"
+    height: "52px"
+  pill:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.full}"
+    padding: "8px 16px"
+  pill-on-dark:
+    backgroundColor: "{colors.surface-dark}"
+    textColor: "{colors.on-primary}"
+  country-card:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.xl}"
+    padding: "28px"
+    height: "220px"
+  country-card-hover:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  country-card-soon:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text-muted}"
+    rounded: "{rounded.xl}"
+    padding: "28px"
+  day-card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.lg}"
+    padding: "18px"
+  day-card-snow:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+  open-data-panel:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    rounded: "{rounded.xl}"
+    padding: "48px 40px"
+  map:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text-muted}"
+    rounded: "{rounded.xl}"
+  map-marker:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.full}"
+    padding: "8px 12px"
+  map-marker-hover:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+  station-row:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.text}"
+    typography: "{typography.row-title}"
+    padding: "18px 0"
+  overline:
+    textColor: "{colors.accent-text}"
+    typography: "{typography.overline}"
+  note:
+    textColor: "{colors.text-muted}"
+    typography: "{typography.caption}"
+  note-on-dark:
+    textColor: "{colors.text-on-dark-muted}"
+    typography: "{typography.caption}"
+  divider:
+    backgroundColor: "{colors.border}"
+    height: "1px"
+  piste-dot-novice:
+    backgroundColor: "{colors.piste-novice}"
+    size: "12px"
+  piste-dot-easy:
+    backgroundColor: "{colors.piste-easy}"
+    size: "12px"
+  piste-dot-intermediate:
+    backgroundColor: "{colors.piste-intermediate}"
+    size: "12px"
+  piste-dot-advanced:
+    backgroundColor: "{colors.piste-advanced}"
+    size: "12px"
+  piste-dot-other:
+    backgroundColor: "{colors.piste-other}"
+    size: "12px"
+  piste-dot-lift:
+    backgroundColor: "{colors.lift}"
+    size: "12px"
+---
+
+# Ubac Design System
+
+The source of truth for the interface is `src/style.css`. This file describes it: the tokens above mirror the CSS
+custom properties, and the sections below explain the intent. When the two disagree, fix one of them in the same
+change.
+
+## Overview
+
+Ubac is a snow bulletin: for each ski resort, the snow on the ground, the fresh snow expected over seven days, the
+piste map and the size of the ski area. The direction is called **Bulletin** and the palette **Piste noire**.
+
+The page reads like a printed weather bulletin, not like a dashboard:
+
+- **The number is the picture.** There is no photo, no illustration and no icon set. The fresh snow of the day is set
+  up to 300px tall in red on near-black, and that is the hero.
+- **Two grounds only.** A near-black band opens each page and carries the answer (how much snow, where, when). The
+  rest of the page is white and carries the detail.
+- **One accent.** Red `#FF4D4F` marks the one thing to read first. Everything else is black, white or gray.
+- **Flat and typographic.** Hierarchy comes from size, weight and a 3px black rule, never from shadows or borders
+  around boxes.
+- **Plain French copy.** Headings are short sentences that end with a full stop ("La carte des pistes.", "La
+  semaine."). The interface language is French, and class names are French too (`.bandeau`, `.liste`, `.pilules`).
+
+The emotional target is calm confidence: a reader decides in five seconds whether to go, and trusts the page because
+it says where each figure comes from ("Prévision d'un modèle Open-Meteo, pas un relevé.").
+
+## Colors
+
+All colors go through the custom properties of `:root` in `src/style.css`. Never write a hex value in a rule or in
+markup when a variable exists.
+
+| Token                | CSS variable     | Hex       | Role                                                                |
+| -------------------- | ---------------- | --------- | ------------------------------------------------------------------- |
+| `primary`            | `--nuit`         | `#111315` | Band background, primary buttons, country cards, 3px rules, links   |
+| `primary-hover`      | `--nuit2`        | `#25292E` | Hover of dark surfaces, unselected controls on the band             |
+| `accent`             | `--accent`       | `#FF4D4F` | Display numbers and names on dark, open-data panel, marker hover    |
+| `accent-text`        | `--accent-texte` | `#B3261E` | Red text on white (overlines). The accent itself fails on white     |
+| `background`         | `--fond`         | `#FFFFFF` | Page background, selected controls on the band                      |
+| `surface`            | `--voile`        | `#F0F1F3` | Tinted surface on white: pills, day cards, map placeholder, search  |
+| `text`               | `--texte`        | `#111315` | Body text on white                                                  |
+| `text-muted`         | `--gris`         | `#555B63` | Secondary text on white: notes, row details, footer                 |
+| `text-on-dark-muted` | `--clair`        | `#D0D4D9` | Secondary text on the band, hover of the light button               |
+| `border`             | `--trait`        | `#D3D6DA` | 1px row separators                                                  |
+
+Contrast pairs to keep (WCAG AA for normal text is 4.5:1):
+
+- `#FFFFFF` on `#111315`: 18.6:1. `#D0D4D9` on `#111315`: 12.5:1.
+- `#FF4D4F` on `#111315`: 5.7:1. Red on dark is allowed at any size.
+- `#111315` on `#FF4D4F`: 5.7:1. Text on the red panel is always near-black, never white (white gives 3.3:1).
+- `#B3261E` on `#FFFFFF`: 6.5:1. `#555B63` on `#FFFFFF`: 6.9:1.
+- `#FF4D4F` on `#FFFFFF`: 3.3:1. Never use the accent for text on white: use `accent-text`.
+
+### Piste colors
+
+The colors of piste difficulty are data, not brand. They follow the European convention and appear only as a 12px
+dot (`.point`) next to a label, and on the map tiles. They are defined in `PISTES` in `src/commun.js`.
+
+| Token                | Hex       | Label     |
+| -------------------- | --------- | --------- |
+| `piste-novice`       | `#1E8E4A` | Vertes    |
+| `piste-easy`         | `#1D6FE0` | Bleues    |
+| `piste-intermediate` | `#D4322A` | Rouges    |
+| `piste-advanced`     | `#111111` | Noires    |
+| `piste-other`        | `#B45309` | Autres    |
+| `lift`               | `#4A5D78` | Remontées |
+
+A dot is never the only signal: the label always sits next to it. Do not reuse these colors for states, charts or
+decoration.
+
+There are no success, warning or error colors. A failed load is said in words, in the place where the content would
+be ("Prévisions indisponibles", "Carte indisponible."), in `text-muted` or `text-on-dark-muted`.
+
+There is one theme. The dark band and the white page are two parts of the same page, not a light and a dark mode.
+
+## Typography
+
+Two families, both from Google Fonts, loaded with `display=swap`:
+
+- **Bricolage Grotesque** (600, 800): every heading, number and name. Stack `--titre`:
+  `'Bricolage Grotesque','DM Sans',system-ui,sans-serif`.
+- **DM Sans** (400, 500, 700): body, controls, notes. Stack: `'DM Sans',system-ui,sans-serif`.
+
+No monospace family, no italics, and no weight outside the five loaded.
+
+Display sizes are fluid. The token holds the maximum; the CSS uses `clamp()`:
+
+| Token            | Class               | Size                         | Weight | Line height | Tracking |
+| ---------------- | ------------------- | ---------------------------- | ------ | ----------- | -------- |
+| `display-figure` | `.geant`            | `clamp(110px, 21vw, 300px)`  | 800    | 0.82        | -0.05em  |
+| `display`        | `.mot`              | `clamp(56px, 11vw, 160px)`   | 800    | 0.9         | -0.05em  |
+| `display-long`   | `.mot.long`         | `clamp(44px, 7.5vw, 112px)`  | 800    | 0.9         | -0.05em  |
+| `headline-lg`    | `.grand`            | `clamp(40px, 6vw, 80px)`     | 800    | 0.95        | -0.04em  |
+| `headline-md`    | `.moyen`            | `clamp(28px, 3.4vw, 44px)`   | 800    | 1           | -0.03em  |
+| `headline-sm`    | `.atouts h3`        | `28px`                       | 800    | 1.1         | -0.02em  |
+| `lead`           | `.accroche`         | `clamp(30px, 3.4vw, 44px)`   | 600    | 1.5         | -0.01em  |
+| `row-title`      | `.liste .nom`       | `clamp(26px, 3.2vw, 42px)`   | 600    | 1.1         | -0.02em  |
+| `stat`           | `.chiffres b`       | `clamp(44px, 6vw, 64px)`     | 800    | 1           | 0        |
+| `body-lg`        | band intro          | `20px`                       | 400    | 1.5         | 0        |
+| `body`           | `body`              | `17px`                       | 400    | 1.5         | 0        |
+| `label`          | `.bouton`, toggles  | `17px`                       | 700    | 1.5         | 0        |
+| `caption`        | `.note`             | `14px`                       | 400    | 1.5         | 0        |
+| `overline`       | `.surtitre`         | `14px`, uppercase            | 700    | 1.5         | 0.08em   |
+
+Rules:
+
+- **Weights have meaning.** 800 is for numbers and section headings. 600 is for names and sentences set in the
+  heading family (station names, the lead, the day). 700 in DM Sans is for controls. 500 is for a label inside a row.
+  400 is for reading.
+- **Tracking tightens with size.** -0.05em from 110px, -0.04em around 80px, -0.03em around 44px, -0.02em around
+  28px to 42px, and 0 for 24px and below. Only the uppercase overline has positive tracking.
+- **Line height tightens with size.** Under 1 for display text, 1 to 1.1 for headings, 1.5 for body.
+- **Minimum size is 14px.** Body is 17px, not 16px.
+- **Numbers keep their unit.** Write "42 cm", "+12 cm", "35 km/h", with a non-wrapping line (`white-space:nowrap`)
+  and French number formatting (`toLocaleString('fr-FR')`). In the giant figure, the unit is a `<small>` at 0.28em in
+  white.
+- Long words may break (`overflow-wrap:anywhere` on `.mot`) and multi-line leads are balanced (`text-wrap:balance`).
+
+## Layout
+
+- **Container**: `.page`, `max-width:1240px`, centered, with 24px side padding. The band is full-bleed and holds a
+  `.page` inside.
+- **Section rhythm**: each section of `main` is a `.bloc` with `padding-top:88px`. The footer has 72px above and 56px
+  below. The band ends with 56px.
+- **Spacing scale**: 4, 8, 12, 16, 24, 32, 40, 56, 88px. Gaps inside a component use 4 to 16px, between parts of a
+  section 24 to 40px, between columns 48 to 64px.
+- **No grid system.** Layout is flexbox with `flex-wrap` and a `flex-basis` that decides when a line breaks
+  (`flex:1 1 380px` for a column of `.duo`, `flex:1 1 300px` for a station name). Card groups use
+  `grid-template-columns:repeat(auto-fit,minmax(260px,1fr))`.
+- **Section header**: `.entete` puts the heading on the left and a short paragraph (max 380px) or a button on the
+  right, aligned on the baseline (`align-items:end`), with 24px below.
+- **Touch targets**: 44px minimum for links in the band (`line-height:44px`), 48 to 52px for buttons and filters,
+  76px for day tabs.
+- **Horizontal scroll, not wrapping**, for the two seven-day strips (`.onglets`, `.semaine`): `overflow-x:auto` with
+  a fixed minimum width per item (120px and 140px).
+
+There is one breakpoint, `max-width:700px`. Under it, a station row keeps the name and the snow height on the first
+line and moves the details to a second line, and the open-data panel padding goes from `48px 40px` to `32px 24px`.
+Everything else adapts through `clamp()` and wrapping.
+
+## Elevation & Depth
+
+The interface is flat. Depth is expressed by tone, in three steps:
+
+1. **Page**: white `#FFFFFF`.
+2. **Tinted surface**: `#F0F1F3` on white, `#25292E` on the band. Used for pills, cards and unselected controls.
+3. **Inverted surface**: `#111315` on white, `#FFFFFF` on the band. Used for the selected control, the primary
+   button, and a day with snow in the week strip.
+
+Selection is always an inversion of the ground, never a border or a shadow.
+
+The only shadow is on a map marker (`.marque`): `box-shadow:0 2px 8px #0006` with a 2px white border, because the
+marker sits on map tiles of unknown color and must stay legible.
+
+Lines are used as structure, not as boxes: a 3px `#111315` rule opens a list or a column, and 1px `#D3D6DA` rules
+separate rows.
+
+There is no z-index scale, no sticky header, no modal, no toast and no tooltip. The map library manages its own
+popups.
+
+## Shapes
+
+Corners are large and there are only four values:
+
+| Token  | Value  | Used for                                                   |
+| ------ | ------ | ---------------------------------------------------------- |
+| `md`   | `16px` | Day tabs in the band                                       |
+| `lg`   | `20px` | Day cards of the week strip                                |
+| `xl`   | `28px` | Large blocks: map, country cards, open-data panel          |
+| `full` | `99px` | Everything pill-shaped: buttons, filters, search, markers  |
+
+The radius grows with the size of the block. Anything that is clicked and fits on one line is a pill. Lists and rows
+have no radius at all: they are ruled lines on the page. The piste dot is a 12px circle.
+
+There are no icons, except the 18px search glyph drawn inline (2px stroke, round caps, `#555B63`). Arrows are text
+characters ("←", "→").
+
+## Components
+
+Every interactive element shows the same focus ring: `outline:3px solid #111315; outline-offset:3px`, and
+`#FF4D4F` instead of `#111315` inside the band. Nothing is ever disabled: a control that cannot work is hidden
+(`hidden`), and a list that is empty says so in a sentence.
+
+### Band (`.bandeau`)
+
+The dark header of each page. Background `#111315`, text `#FFFFFF`, notes and secondary paragraphs `#D0D4D9`. It
+holds, in order: the navigation, an optional back link or country selector, the `h1`, then the answer of the page
+(giant figure, key figures, day tabs).
+
+### Navigation (`nav`)
+
+A wrapping flex row, `gap:8px 32px`, `padding:20px 0`. The logo "ubac" is lowercase, Bricolage Grotesque 800 26px,
+and pushes the links to the right (`margin-right:auto`). Links are white, without underline, 44px tall. The current
+page (`aria-current`) is weight 700 with an underline offset by 6px. There is no hamburger menu: links wrap.
+
+### Buttons (`.bouton`)
+
+- **Primary**: `#111315` background, white text, DM Sans 700 17px, 52px tall, `padding:0 24px`, pill, no border.
+  Hover: `#25292E`.
+- **Light** (`.bouton.clair`), for the band: white background, `#111315` text. Hover: `#D0D4D9`.
+- A button that toggles (the 3D view) keeps the same look, sets `aria-pressed` and changes its label ("Vue 3D",
+  "Vue à plat").
+
+One primary action per section at most. There is no secondary, ghost or destructive button.
+
+### Toggles on the band (`.filtres button`, `.selecteur a`, `.onglets button`)
+
+Unselected: `#25292E` background, white text. Selected (`aria-pressed=true` or `aria-current`): white background,
+`#111315` text. No hover color change.
+
+- Filters and country selector: pill, 700, 48 to 52px tall, `padding:0 20px`, `gap:8px`.
+- Day tabs: 16px radius, 76px tall, `padding:14px 16px`, left-aligned, two lines: the day in 14px, the fresh snow
+  in Bricolage Grotesque 800 24px.
+
+### Search field (`.recherche`)
+
+A pill 52px tall, max 460px wide, with the search glyph, a visually hidden `<label>` (`.cache`) and a borderless
+input. Background `#F0F1F3` on white, `#FFFFFF` on the band. Text `#111315`. The result count is announced below in
+a `.note` with `role="status"`.
+
+### Station list (`.liste`)
+
+An ordered list that opens with a 3px `#111315` rule; each row closes with a 1px `#D3D6DA` rule. The whole row is one
+link with `padding:18px 0`, in four parts: country code (44px, `#555B63`, 500), name (`row-title`), details
+(`#555B63`), snow height (Bricolage Grotesque 800, right-aligned, min 150px). Hover underlines the name only, 3px
+thick, offset 6px. The row has no background, no radius and no chevron.
+
+### Pills (`.pilules`)
+
+Non-interactive labels: `#F0F1F3` background (`#25292E` on the band), pill radius, `padding:8px 16px`, `gap:8px`. A
+pill may start with a piste dot. Pills are facts (country, massif, altitude, legend), never filters.
+
+### Key figures (`.chiffres`)
+
+On the band, a row of figures with `gap:24px 64px`: the value in `stat` white, the legend below in `#D0D4D9`.
+Three figures at most.
+
+### Giant figure (`.geant`)
+
+The fresh snow of the selected day, in `display-figure`, `#FF4D4F`, with the unit in white. It is `aria-hidden`: the
+sentence next to it (`.resume`, `role="status"`) says the same thing in words.
+
+### Country cards (`.pays-cartes`)
+
+Cards 220px tall minimum, 28px radius, `padding:28px`, in an auto-fit grid of 260px columns with 16px gaps. An active
+card is a link: `#111315` background, country name in `#FF4D4F` (800, `clamp(36px,4vw,56px)`), a line of figures in
+white, and a 700 call to action pinned to the bottom ("Voir le bulletin →"). Hover: `#25292E`. A card that is not
+available yet (`.bientot`) is `#F0F1F3` with `#555B63` text and is not a link.
+
+### Feature columns (`.atouts`)
+
+Columns of 260px minimum with `gap:32px 48px`. Each opens with a 3px `#111315` rule, 20px of padding, a `headline-sm`
+and a paragraph in `#555B63`. No card, no icon.
+
+### Two columns (`.duo`)
+
+Two flex columns of 380px minimum, `gap:32px 56px`; `.large` takes 1.4 of the width. Inside a column, elements stack
+with `gap:18px`. An optional overline (`.surtitre`) in `#B3261E` sits above a heading.
+
+### Ski area table (`.domaine`)
+
+Same ruled-list language as the station list: piste dot, label (500), length in Bricolage Grotesque 800 22px,
+`padding:14px 0`.
+
+### Week strip (`.semaine`)
+
+Seven day cards of 140px minimum, 20px radius, `padding:18px`, `gap:10px`. Default: `#F0F1F3`. A day with at least
+0.5 cm of fresh snow (`.neige`): `#111315` with white text. Content, top to bottom: day (14px), fresh snow
+(800 34px), sky in one word (700), temperatures, wind (14px), snow on the ground (14px).
+
+### Map (`.carte`)
+
+A MapLibre map in a block with a 28px radius, `height:min(70vh,560px)`, min 360px, `overflow:hidden`. Before loading
+it is a `#F0F1F3` block with a centered sentence in `#555B63`. Station markers (`.marque`) are pills: `#111315`, white
+800 15px text, 2px white border, shadow. Hover: `#FF4D4F` background with `#111315` text.
+
+### Open-data panel (`.ouvert`)
+
+The only large red surface: `#FF4D4F`, 28px radius, `padding:48px 40px`. Text is `#111315`. A heading
+(`clamp(32px,4vw,52px)`, 800) and a paragraph on the left, a `<dl>` of figures (800 48px) on the right. One per page
+at most.
+
+### Notes and footer
+
+`.note` is 14px `#555B63` (`#D0D4D9` on the band) and carries sources, limits and safety advice. The footer is 14px
+`#555B63`, two blocks pushed apart: the tagline and the data credits.
+
+### Links
+
+Inline links are `#111315` with the default underline. Links inside components have no underline and show hover
+through the component.
+
+## Do's and Don'ts
+
+Do:
+
+- Use the CSS variables of `:root` for every color, and add a variable before adding a color.
+- Put the answer of the page in the band, in one number or one name set in `#FF4D4F`.
+- Mark selection by inverting the ground: white on the band, `#111315` on white.
+- Use `#B3261E` for red text on white, and `#111315` for text on red.
+- End headings with a full stop and keep them to a few words.
+- Write the unit after every number, and say where the figure comes from in a `.note`.
+- Keep interactive elements at least 44px tall, with the 3px focus ring.
+- Say failures in words where the content would be, and hide controls that cannot work.
+- Pair every piste color with its label.
+
+Don't:
+
+- Don't add a second accent color, a gradient, or a success, warning or error color.
+- Don't use `#FF4D4F` for text on white, or white text on `#FF4D4F`.
+- Don't add shadows, borders around cards, or blur. The map marker is the only shadow.
+- Don't add photos, illustrations, emoji or an icon library.
+- Don't use a radius other than 16, 20, 28 or 99px, and don't round list rows.
+- Don't set body text under 14px or headings in DM Sans.
+- Don't use the piste colors for anything but piste difficulty and lifts.
+- Don't add a dark mode: the band and the page already are the two grounds.
+- Don't build a ranking or a "best resort" badge: the list is sorted by a stated measure, nothing more.
