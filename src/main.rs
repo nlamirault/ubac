@@ -4,11 +4,11 @@
 //! Ubac : stations de ski, cartes des pistes et bulletin neige à partir de données ouvertes.
 use anyhow::{Context, Result};
 use axum::{
+    Json, Router,
     extract::Path,
-    http::{header, StatusCode},
+    http::{StatusCode, header},
     response::Html,
     routing::get,
-    Json, Router,
 };
 use serde::Serialize;
 use serde_json::Value;
