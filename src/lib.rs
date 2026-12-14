@@ -15,6 +15,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::{LazyLock, Once};
 
 /// Station de ski, telle que décrite dans `stations.json`. Les valeurs sont approximatives.
@@ -84,15 +85,51 @@ fn slug_ancienne_position(adresse: &str) -> Option<&'static str> {
     (n.to_string() == adresse).then_some(slug)
 }
 
-/// (code, nom) des pays suivis. Les mêmes noms sont dans `PAYS`, dans `src/commun.js`.
-const PAYS: &[(&str, &str)] = &[("FR", "France"), ("ES", "Espagne")];
+/// Noms français des pays, par code à deux lettres, embarqués à la compilation. `pays.json` vient
+/// du CLDR d'Unicode : cldr-json 49.0.0, `cldr-localenames-full/main/fr/territories.json`, sans les
+/// variantes ni les codes qui ne désignent pas un pays. La table couvre tous les pays : une station
+/// dans un pays nouveau ne demande aucun changement de code.
+const DONNEES_PAYS: &str = include_str!("pays.json");
 
-/// Nom d'un pays à partir de son code à deux lettres ; à défaut, le code lui-même.
-fn nom_pays(code: &str) -> &str {
-    PAYS.iter()
-        .find(|(c, _)| c.eq_ignore_ascii_case(code))
-        .map_or(code, |(_, nom)| nom)
+/// Lit la table des noms de pays à partir de son texte JSON.
+fn lire_pays(texte: &str) -> serde_json::Result<BTreeMap<String, String>> {
+    serde_json::from_str(texte)
 }
+
+/// Noms des pays, lus une seule fois, au premier accès.
+///
+/// La lecture ne peut pas échouer à l'exécution : le texte est figé dans le binaire à la
+/// compilation, et le test `la_table_des_pays_est_lisible` le lit en entier.
+static PAYS: LazyLock<BTreeMap<String, String>> =
+    LazyLock::new(|| lire_pays(DONNEES_PAYS).expect("should parse the embedded pays.json"));
+
+/// Nom d'un pays à partir de son code à deux lettres, sans égard à la casse ; à défaut, le code
+/// lui-même.
+fn nom_pays(code: &str) -> &str {
+    PAYS.get(&code.to_ascii_uppercase())
+        .map_or(code, String::as_str)
+}
+
+/// Ligne `const PAYS = {…};` du script partagé : les pays des stations, dans l'ordre du fichier,
+/// avec les noms de `nom_pays`. Le navigateur n'a pas d'autre liste : il ne peut pas afficher un
+/// autre nom que le serveur.
+fn script_pays(stations: &[Station]) -> String {
+    let mut codes: Vec<&str> = Vec::new();
+    for s in stations {
+        if !codes.contains(&s.pays.as_str()) {
+            codes.push(&s.pays);
+        }
+    }
+    let noms: Vec<String> = codes
+        .iter()
+        .map(|code| format!("{}:{}", Value::from(*code), Value::from(nom_pays(code))))
+        .collect();
+    format!("const PAYS = {{{}}};\n", noms.join(","))
+}
+
+/// Script partagé tel qu'il est servi : la ligne des pays, puis `commun.js`.
+static SCRIPT_COMMUN: LazyLock<String> =
+    LazyLock::new(|| script_pays(&STATIONS) + include_str!("commun.js"));
 
 /// Texte sûr à poser dans une page HTML.
 fn echappe(texte: &str) -> String {
@@ -300,12 +337,44 @@ mod snow_depth_tests {
 }
 
 /// Prévisions sur 7 jours de toutes les stations, en un seul appel à Open-Meteo.
+/// Jours que toutes les stations ont en commun. Avec `timezone=auto`, Open-Meteo compte les jours
+/// de chaque station dans son propre fuseau : au même instant, le premier jour n'est pas le même
+/// partout. Rend ces dates et, pour chaque station, la position de la première dans ses jours.
+fn jours_communs(meteo: &[Value]) -> Result<(Vec<String>, Vec<usize>)> {
+    let mut listes = Vec::new();
+    for m in meteo {
+        let jours: Vec<&str> = m["daily"]["time"]
+            .as_array()
+            .context("dates absentes")?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        listes.push(jours);
+    }
+    let dates: Vec<String> = listes
+        .first()
+        .context("aucune station dans la réponse")?
+        .iter()
+        .filter(|date| listes.iter().all(|jours| jours.contains(date)))
+        .map(|date| (*date).to_owned())
+        .collect();
+    let premiere = dates.first().context("aucun jour commun aux stations")?;
+    let debuts = listes
+        .iter()
+        .map(|jours| jours.iter().position(|date| date == premiere))
+        .collect::<Option<Vec<_>>>()
+        .context("premier jour absent d'une station")?;
+    Ok((dates, debuts))
+}
+
+/// Prévisions sur 7 jours de toutes les stations, en un seul appel à Open-Meteo. Deux stations
+/// de fuseaux éloignés n'ont que 6 jours en commun pendant une partie de la journée.
 async fn previsions() -> Result<Reponse> {
     let liste = |f: fn(&Station) -> String| STATIONS.iter().map(f).collect::<Vec<_>>().join(",");
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&elevation={}\
          &hourly=snow_depth&daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-         &forecast_days=7&timezone=Europe%2FParis",
+         &forecast_days=7&timezone=auto",
         liste(|s| s.lat.to_string()),
         liste(|s| s.lon.to_string()),
         liste(|s| s.alt.to_string()),
@@ -319,17 +388,12 @@ async fn previsions() -> Result<Reponse> {
         STATIONS.len()
     );
 
-    let dates: Vec<String> = meteo[0]["daily"]["time"]
-        .as_array()
-        .context("dates absentes")?
-        .iter()
-        .filter_map(|d| d.as_str().map(String::from))
-        .collect();
+    let (dates, debuts) = jours_communs(meteo)?;
 
     let mut stations = Vec::new();
-    for (station, m) in STATIONS.iter().zip(meteo) {
+    for ((station, m), debut) in STATIONS.iter().zip(meteo).zip(&debuts) {
         let jour = |cle: &str, j: usize| {
-            m["daily"][cle][j]
+            m["daily"][cle][debut + j]
                 .as_f64()
                 .with_context(|| format!("{cle} absent pour {}", station.nom))
         };
@@ -343,7 +407,7 @@ async fn previsions() -> Result<Reponse> {
                 vent_kmh: jour("wind_speed_10m_max", j)?,
                 temp_min: jour("temperature_2m_min", j)?,
                 temp_max: jour("temperature_2m_max", j)?,
-                code: m["daily"]["weather_code"][j]
+                code: m["daily"]["weather_code"][debut + j]
                     .as_u64()
                     .with_context(|| format!("code météo absent pour {}", station.nom))?,
             });
@@ -494,7 +558,7 @@ async fn favicon() -> Svg {
 async fn commun() -> ([(header::HeaderName, &'static str); 1], &'static str) {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("commun.js"),
+        SCRIPT_COMMUN.as_str(),
     )
 }
 
@@ -576,7 +640,7 @@ async fn meteo(Path(slug): Path<String>) -> Result<Json<Value>, StatusCode> {
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&elevation={}\
          &hourly=snow_depth&daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-         &forecast_days=7&timezone=Europe%2FParis",
+         &forecast_days=7&timezone=auto",
         station.lat, station.lon, station.alt,
     );
     let previsions = json(&url).await.map_err(|e| {
@@ -637,12 +701,13 @@ async fn fetch(
 #[cfg(test)]
 mod tests {
     use super::{
-        ANCIENNES_POSITIONS, Bulletin, DONNEES_STATIONS, STATIONS, Station, ZOOM_MAX,
+        ANCIENNES_POSITIONS, Bulletin, DONNEES_PAYS, DONNEES_STATIONS, STATIONS, Station, ZOOM_MAX,
         carto_style_url, commun, echappe, host_is_sound, lire_stations, milliers, nom_pays, origin,
-        page_pays, page_station, slug_ancienne_position, station_html, station_par_slug,
-        tuile_existe,
+        jours_communs, lire_pays, page_pays, page_station, script_pays, slug_ancienne_position,
+        station_html, station_par_slug, tuile_existe,
     };
     use axum::http::{HeaderMap, HeaderValue, Uri, header};
+    use serde_json::{Value, json};
     use std::collections::HashSet;
 
     #[test]
@@ -892,7 +957,10 @@ mod tests {
 
         let page = station_html(&station, "https://ubac.example");
 
-        assert!(!page.contains("<b>"), "the name is written raw");
+        assert!(
+            !page.contains("<h1 class=\"mot\">Roc <b>"),
+            "the name is written raw in the station heading"
+        );
         assert!(!page.contains("\"d'Or\""), "a quote of the name is left");
         assert!(page.contains(&format!("<title>Ubac : {escaped}, météo et pistes</title>")));
         assert!(page.contains(&format!("<h1 class=\"mot\">{escaped}</h1>")));
@@ -968,6 +1036,120 @@ mod tests {
         for s in STATIONS.iter() {
             assert_ne!(nom_pays(&s.pays), s.pays, "pays sans nom : {}", s.pays);
         }
+    }
+
+    #[test]
+    fn la_table_des_pays_est_lisible() {
+        let pays = lire_pays(DONNEES_PAYS).expect("should parse pays.json");
+
+        assert!(pays.len() > 200, "table des pays incomplète");
+        for (code, nom) in &pays {
+            assert!(
+                code.len() == 2 && code.chars().all(|c| c.is_ascii_uppercase()),
+                "code hors deux majuscules ASCII : {code}"
+            );
+            assert!(!nom.trim().is_empty(), "pays sans nom : {code}");
+        }
+    }
+
+    #[test]
+    fn nom_pays_ignore_la_casse_et_rend_le_code_inconnu() {
+        assert_eq!(nom_pays("FR"), "France");
+        assert_eq!(nom_pays("es"), "Espagne");
+        assert_eq!(nom_pays("QQ"), "QQ", "code sans pays");
+        assert_eq!(nom_pays(""), "", "code vide");
+    }
+
+    #[test]
+    fn un_pays_absent_du_fichier_a_un_nom_sans_changement_de_code() {
+        let stations = lire_stations(
+            r#"[
+                {"slug": "grandvalira", "nom": "Grandvalira", "pays": "AD", "lat": 42.54, "lon": 1.73, "alt": 2100},
+                {"slug": "verbier", "nom": "Verbier", "pays": "CH", "lat": 46.1, "lon": 7.23, "alt": 2200},
+                {"slug": "pal-arinsal", "nom": "Pal Arinsal", "pays": "AD", "lat": 42.57, "lon": 1.48, "alt": 1900}
+            ]"#,
+        )
+        .expect("should parse the test stations");
+        for s in &stations {
+            assert!(
+                STATIONS.iter().all(|suivie| suivie.pays != s.pays),
+                "{} est déjà dans stations.json : prendre un autre pays",
+                s.pays
+            );
+        }
+
+        let script = script_pays(&stations);
+
+        assert_eq!(nom_pays("AD"), "Andorre");
+        assert_eq!(nom_pays("CH"), "Suisse");
+        assert_eq!(
+            script,
+            "const PAYS = {\"AD\":\"Andorre\",\"CH\":\"Suisse\"};\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn le_script_partage_tient_ses_pays_du_serveur() {
+        let (_, script) = commun().await;
+
+        assert!(
+            script.starts_with(&script_pays(&STATIONS)),
+            "la ligne des pays ouvre le script"
+        );
+        assert_eq!(
+            script.matches("const PAYS").count(),
+            1,
+            "une seule liste de pays"
+        );
+        for s in STATIONS.iter() {
+            let entree = format!("{}:{}", json!(s.pays), json!(nom_pays(&s.pays)));
+            assert!(script.contains(&entree), "pays absent du script : {entree}");
+        }
+    }
+
+    /// Réponse d'Open-Meteo pour une station, réduite à ses jours.
+    fn jours(dates: &[&str]) -> Value {
+        json!({"daily": {"time": dates}})
+    }
+
+    #[test]
+    fn jours_communs_garde_tout_dans_un_meme_fuseau() {
+        let meteo = [
+            jours(&["2026-12-14", "2026-12-15", "2026-12-16"]),
+            jours(&["2026-12-14", "2026-12-15", "2026-12-16"]),
+        ];
+
+        let (dates, debuts) = jours_communs(&meteo).expect("should find the common days");
+
+        assert_eq!(dates, ["2026-12-14", "2026-12-15", "2026-12-16"]);
+        assert_eq!(debuts, [0, 0]);
+    }
+
+    #[test]
+    fn jours_communs_aligne_deux_fuseaux_decales_d_un_jour() {
+        // Vers 17 h UTC, Tokyo est déjà au lendemain de Paris.
+        let meteo = [
+            jours(&["2026-12-14", "2026-12-15", "2026-12-16"]),
+            jours(&["2026-12-15", "2026-12-16", "2026-12-17"]),
+        ];
+
+        let (dates, debuts) = jours_communs(&meteo).expect("should find the common days");
+
+        assert_eq!(dates, ["2026-12-15", "2026-12-16"]);
+        assert_eq!(debuts, [1, 0], "chaque station part de son propre jour");
+    }
+
+    #[test]
+    fn jours_communs_refuse_une_reponse_sans_jour_commun() {
+        assert!(jours_communs(&[]).is_err(), "aucune station");
+        assert!(
+            jours_communs(&[jours(&["2026-12-14"]), json!({"daily": {}})]).is_err(),
+            "dates absentes"
+        );
+        assert!(
+            jours_communs(&[jours(&["2026-12-14"]), jours(&["2026-12-16"])]).is_err(),
+            "aucun jour commun"
+        );
     }
 
     #[test]

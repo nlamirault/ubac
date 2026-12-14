@@ -1,4 +1,5 @@
-// Fonctions partagées par les trois pages. Les noms de PAYS sont aussi dans src/lib.rs.
+// Fonctions partagées par les trois pages. PAYS, {code: nom} des pays des stations, est écrit par
+// le serveur en tête de ce script (script_pays, dans src/lib.rs) : il n'y a pas de liste ici.
 const $ = q => document.querySelector(q);
 
 /** Crée un élément sans passer par innerHTML : les textes venus du réseau restent du texte. */
@@ -46,7 +47,6 @@ function erreurChargement(cible, recommencer) {
   if (apresEssai) bouton.focus();
 }
 
-const PAYS = {FR: 'France', ES: 'Espagne'};
 // « || 0 » évite d'afficher « -0 ».
 const nb = n => (Math.round(n) || 0).toLocaleString('fr-FR');
 const versDate = d => new Date(d + 'T12:00');
