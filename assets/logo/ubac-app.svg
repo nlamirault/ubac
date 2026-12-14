@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="t">
+  <title id="t">ubac</title>
+  <rect width="120" height="120" rx="26" fill="#111315"/>
+  <g transform="translate(15 15) scale(0.75)">
+    <polygon points="60,16 53,50 63,68 49,104 6,104" fill="#FFFFFF"/>
+    <polygon points="60,16 114,104 49,104 63,68 53,50" fill="#FF4D4F"/>
+  </g>
+</svg>
