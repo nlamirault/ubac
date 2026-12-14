@@ -33,6 +33,35 @@ const STATIONS: &[(&str, &str, f64, f64, u32)] = &[
     ("Les Angles", "FR", 42.570, 2.060, 2000),
 ];
 
+/// (code, nom) des pays suivis. Les mêmes noms sont dans `PAYS`, dans `src/commun.js`.
+const PAYS: &[(&str, &str)] = &[("FR", "France"), ("ES", "Espagne")];
+
+/// Nom d'un pays à partir de son code à deux lettres ; à défaut, le code lui-même.
+fn nom_pays(code: &str) -> &str {
+    PAYS.iter()
+        .find(|p| p.0.eq_ignore_ascii_case(code))
+        .map_or(code, |p| p.1)
+}
+
+/// Texte sûr à poser dans une page HTML.
+fn echappe(texte: &str) -> String {
+    texte
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Nombre écrit à la française, comme `toLocaleString('fr-FR')` : une espace fine insécable
+/// sépare les milliers.
+fn milliers(n: u32) -> String {
+    if n < 1000 {
+        n.to_string()
+    } else {
+        format!("{}\u{202f}{:03}", n / 1000, n % 1000)
+    }
+}
+
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     let client = reqwest::Client::builder().user_agent(concat!("ubac/", env!("CARGO_PKG_VERSION")));
     // Sur Workers, c'est la plateforme qui borne la durée des sous-requêtes.
@@ -175,19 +204,34 @@ async fn accueil() -> Html<&'static str> {
     Html(include_str!("index.html"))
 }
 
+/// Page du bulletin d'un pays, si une station au moins s'y trouve. Le nom du pays est écrit ici,
+/// côté serveur : le titre est lisible avant que les prévisions n'arrivent.
+fn page_pays(code: &str) -> Option<String> {
+    let station = STATIONS.iter().find(|s| s.1.eq_ignore_ascii_case(code))?;
+    Some(include_str!("pays.html").replace("__PAYS__", &echappe(nom_pays(station.1))))
+}
+
+/// Page d'une station. Nom, pays et altitude sont connus sans appel réseau : ils sont écrits ici,
+/// et seuls les chiffres de la météo arrivent ensuite dans le navigateur.
+fn page_station(n: usize) -> Option<String> {
+    let &(nom, pays, _, _, alt) = STATIONS.get(n)?;
+    Some(
+        include_str!("station.html")
+            .replace("__NOM__", &echappe(nom))
+            .replace("__CODE__", &pays.to_ascii_lowercase())
+            .replace("__PAYS__", &echappe(nom_pays(pays)))
+            .replace("__ALT__", &milliers(alt)),
+    )
+}
+
 /// Bulletin d'un pays : /pays/{code}, code à deux lettres, sans égard à la casse.
-async fn pays(Path(code): Path<String>) -> Result<Html<&'static str>, StatusCode> {
-    STATIONS
-        .iter()
-        .find(|s| s.1.eq_ignore_ascii_case(&code))
-        .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Html(include_str!("pays.html")))
+async fn pays(Path(code): Path<String>) -> Result<Html<String>, StatusCode> {
+    page_pays(&code).map(Html).ok_or(StatusCode::NOT_FOUND)
 }
 
 /// Page d'une station : /station/{n}, n étant sa position dans STATIONS.
-async fn fiche(Path(n): Path<usize>) -> Result<Html<&'static str>, StatusCode> {
-    STATIONS.get(n).ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Html(include_str!("station.html")))
+async fn fiche(Path(n): Path<usize>) -> Result<Html<String>, StatusCode> {
+    page_station(n).map(Html).ok_or(StatusCode::NOT_FOUND)
 }
 
 async fn style() -> ([(header::HeaderName, &'static str); 1], &'static str) {
@@ -310,7 +354,52 @@ async fn fetch(
 
 #[cfg(test)]
 mod tests {
-    use super::cle_sure;
+    use super::{STATIONS, cle_sure, echappe, milliers, nom_pays, page_pays, page_station};
+
+    #[test]
+    fn page_station_ecrit_le_nom_le_pays_et_l_altitude() {
+        let page = page_station(0).expect("première station");
+        assert!(page.contains("<h1 class=\"mot\">La Pierre Saint-Martin</h1>"));
+        assert!(page.contains("<title>Ubac : La Pierre Saint-Martin, météo et pistes</title>"));
+        assert!(page.contains("href=\"/pays/fr\">← France : toutes les stations</a>"));
+        assert!(page.contains("Prévisions vers 1\u{202f}850 m"));
+        assert!(!page.contains("__"), "il reste un repère non remplacé");
+    }
+
+    #[test]
+    fn page_station_inconnue() {
+        assert!(page_station(STATIONS.len()).is_none());
+    }
+
+    #[test]
+    fn page_pays_ecrit_le_nom_sans_egard_a_la_casse() {
+        for code in ["es", "ES"] {
+            let page = page_pays(code).expect("pays suivi");
+            assert!(page.contains("<title>Ubac : bulletin neige, Espagne</title>"));
+            assert!(page.contains("Espagne : le bulletin neige, jour par jour."));
+            assert!(!page.contains("__"), "il reste un repère non remplacé");
+        }
+        assert!(page_pays("xx").is_none());
+    }
+
+    #[test]
+    fn chaque_station_a_un_pays_nomme() {
+        for s in STATIONS {
+            assert_ne!(nom_pays(s.1), s.1, "pays sans nom : {}", s.1);
+        }
+    }
+
+    #[test]
+    fn echappe_neutralise_le_html() {
+        assert_eq!(echappe("a<b>&\"c\""), "a&lt;b&gt;&amp;&quot;c&quot;");
+    }
+
+    #[test]
+    fn milliers_separe_par_une_espace_fine() {
+        assert_eq!(milliers(950), "950");
+        assert_eq!(milliers(2000), "2\u{202f}000");
+        assert_eq!(milliers(1850), "1\u{202f}850");
+    }
 
     #[test]
     fn cle_sure_retire_les_caracteres_dangereux() {

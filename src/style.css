@@ -33,7 +33,10 @@ nav .logo img{width:32px;height:32px}
 .geant small{font-size:.28em;letter-spacing:0;color:#fff;margin-left:.2em}
 .resume{flex:1 1 280px;display:flex;flex-direction:column;gap:8px;padding-bottom:12px}
 .resume .jour{font:600 32px/1.1 var(--titre);color:#fff}
-.onglets{display:flex;gap:8px;overflow-x:auto;padding:4px}
+.resume a{color:#fff}
+/* Les hauteurs minimales réservent la place des contenus qui arrivent du réseau : la page ne saute pas. */
+.resume .jour+p{min-height:3em}
+.onglets{display:flex;gap:8px;overflow-x:auto;padding:4px;min-height:84px}
 .onglets button{flex:1 0 120px;text-align:left;font:inherit;cursor:pointer;border:0;border-radius:16px;padding:14px 16px;min-height:76px;background:var(--nuit2);color:#fff}
 .onglets button[aria-pressed=true]{background:#fff;color:var(--nuit)}
 .onglets span{display:block;font-size:14px}
@@ -59,7 +62,7 @@ nav .logo img{width:32px;height:32px}
 .outils{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-top:32px}
 .recherche{flex:1 1 300px;max-width:460px;display:flex;align-items:center;gap:10px;background:#fff;border-radius:99px;padding:0 20px}
 .recherche input{flex:1;min-width:0;border:0;background:none;font:inherit;color:var(--nuit);height:52px}
-.filtres{display:flex;flex-wrap:wrap;gap:8px}
+.filtres{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px 12px}
 .filtres button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:99px;padding:0 20px;min-height:52px;background:var(--nuit2);color:#fff}
 .filtres button[aria-pressed=true]{background:#fff;color:var(--nuit)}
 .compte{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:40px 0 16px;color:var(--gris)}
@@ -83,7 +86,7 @@ nav .logo img{width:32px;height:32px}
 .domaine li{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--trait)}
 .domaine span:nth-child(2){flex:1;font-weight:500}
 .domaine b{font:800 22px/1.2 var(--titre)}
-.semaine{display:flex;gap:10px;overflow-x:auto;padding:4px}
+.semaine{display:flex;gap:10px;overflow-x:auto;padding:4px;min-height:216px}
 .semaine div{flex:1 0 140px;background:var(--voile);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:4px}
 .semaine div.neige{background:var(--nuit);color:#fff}
 .semaine small{font-size:14px}
@@ -108,8 +111,7 @@ footer{max-width:1240px;margin:0 auto;padding:72px 24px 56px;display:flex;flex-w
 .ouvert{padding:32px 24px}
 }
 
-/* Accueil : titre long, choix du pays, atouts */
-.mot.long{font-size:clamp(44px,7.5vw,112px);padding-top:48px;max-width:1000px}
+/* Accueil : choix du pays, atouts */
 .bouton.clair{background:#fff;color:var(--nuit)}
 .bouton.clair:hover{background:var(--clair)}
 .pays-cartes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}

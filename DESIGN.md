@@ -37,12 +37,6 @@ typography:
     fontWeight: 800
     lineHeight: 0.9
     letterSpacing: "-0.05em"
-  display-long:
-    fontFamily: "Bricolage Grotesque"
-    fontSize: "112px"
-    fontWeight: 800
-    lineHeight: 0.9
-    letterSpacing: "-0.05em"
   headline-lg:
     fontFamily: "Bricolage Grotesque"
     fontSize: "80px"
@@ -278,8 +272,8 @@ piste map and the size of the ski area. The direction is called **Bulletin** and
 
 The page reads like a printed weather bulletin, not like a dashboard:
 
-- **The number is the picture.** There is no photo, no illustration and no icon set. The fresh snow of the day is set
-  up to 300px tall in red on near-black, and that is the hero.
+- **The number is the picture.** There is no photo, no illustration and no icon set. The snow figure of the day is
+  set up to 300px tall in red on near-black, and that is the hero, on the home page as on a country page.
 - **Two grounds only.** A near-black band opens each page and carries the answer (how much snow, where, when). The
   rest of the page is white and carries the detail.
 - **One accent.** Red `#FF4D4F` marks the one thing to read first. Everything else is black, white or gray.
@@ -355,7 +349,6 @@ Display sizes are fluid. The token holds the maximum; the CSS uses `clamp()`:
 | ---------------- | ------------------- | ---------------------------- | ------ | ----------- | -------- |
 | `display-figure` | `.geant`            | `clamp(110px, 21vw, 300px)`  | 800    | 0.82        | -0.05em  |
 | `display`        | `.mot`              | `clamp(56px, 11vw, 160px)`   | 800    | 0.9         | -0.05em  |
-| `display-long`   | `.mot.long`         | `clamp(44px, 7.5vw, 112px)`  | 800    | 0.9         | -0.05em  |
 | `headline-lg`    | `.grand`            | `clamp(40px, 6vw, 80px)`     | 800    | 0.95        | -0.04em  |
 | `headline-md`    | `.moyen`            | `clamp(28px, 3.4vw, 44px)`   | 800    | 1           | -0.03em  |
 | `headline-sm`    | `.atouts h3`        | `28px`                       | 800    | 1.1         | -0.02em  |
@@ -475,9 +468,9 @@ One primary action per section at most. There is no secondary, ghost or destruct
 Unselected: `#25292E` background, white text. Selected (`aria-pressed=true` or `aria-current`): white background,
 `#111315` text. No hover color change.
 
-- Filters and country selector: pill, 700, 48 to 52px tall, `padding:0 20px`, `gap:8px`.
-- Day tabs: 16px radius, 76px tall, `padding:14px 16px`, left-aligned, two lines: the day in 14px, the fresh snow
-  in Bricolage Grotesque 800 24px.
+- Measure toggle (`.filtres`) and country selector: pill, 700, 48 to 52px tall, `padding:0 20px`, `gap:8px`.
+- Day tabs: 16px radius, 76px tall, `padding:14px 16px`, left-aligned, two lines: the day in 14px, the selected
+  measure in Bricolage Grotesque 800 24px.
 
 ### Search field (`.recherche`)
 
@@ -489,7 +482,8 @@ a `.note` with `role="status"`.
 
 An ordered list that opens with a 3px `#111315` rule; each row closes with a 1px `#D3D6DA` rule. The whole row is one
 link with `padding:18px 0`, in four parts: country code (44px, `#555B63`, 500), name (`row-title`), details
-(`#555B63`), snow height (Bricolage Grotesque 800, right-aligned, min 150px). Hover underlines the name only, 3px
+(`#555B63`), selected measure (Bricolage Grotesque 800, right-aligned, min 150px). The list is sorted by that
+measure, and the other one opens the details. Hover underlines the name only, 3px
 thick, offset 6px. The row has no background, no radius and no chevron.
 
 ### Pills (`.pilules`)
@@ -504,8 +498,28 @@ Three figures at most.
 
 ### Giant figure (`.geant`)
 
-The fresh snow of the selected day, in `display-figure`, `#FF4D4F`, with the unit in white. It is `aria-hidden`: the
-sentence next to it (`.resume`, `role="status"`) says the same thing in words.
+The figure of the selected day and measure, in `display-figure`, `#FF4D4F`, with the unit in white. It is
+`aria-hidden`: the sentence next to it (`.resume`, `role="status"`) says the same thing in words. Fresh snow keeps
+its sign ("+17 cm"), snow on the ground has none ("34 cm").
+
+On the home page the figure is the fresh snow of today where it falls most, and the deepest snow on the ground when
+no fall is expected. The sentence names the station and links to it.
+
+### One measure at a time
+
+A country page shows one measure, fresh snow or snow on the ground, chosen with the measure toggle (`.filtres`) above
+the day tabs. The measure and the day drive every figure of the page together: the giant figure, the day tabs, the
+order and the right column of the station list, and the map markers. Never show a figure that follows another day or
+another measure than the one selected. The sentence under each section heading says which measure and day it shows.
+
+### Loading
+
+What the server already knows is in the HTML it sends: the station name, its country, its altitude and the page
+title. It is written in `src/lib.rs` in place of the `__NOM__`, `__PAYS__`, `__CODE__` and `__ALT__` markers. A
+heading never shows a placeholder.
+
+A figure that comes from the network shows an en dash ("– cm") with its legend until it arrives, and a strip that
+fills later has a `min-height`, so that nothing moves when the data lands.
 
 ### Country cards (`.pays-cartes`)
 
@@ -539,7 +553,8 @@ Seven day cards of 140px minimum, 20px radius, `padding:18px`, `gap:10px`. Defau
 
 A MapLibre map in a block with a 28px radius, `height:min(70vh,560px)`, min 360px, `overflow:hidden`. Before loading
 it is a `#F0F1F3` block with a centered sentence in `#555B63`. Station markers (`.marque`) are pills: `#111315`, white
-800 15px text, 2px white border, shadow. Hover: `#FF4D4F` background with `#111315` text.
+800 15px text, 2px white border, shadow. Hover: `#FF4D4F` background with `#111315` text. A marker shows the selected
+measure for the selected day.
 
 ### Open-data panel (`.ouvert`)
 

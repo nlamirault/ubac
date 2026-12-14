@@ -1,4 +1,4 @@
-// Fonctions partagées par les trois pages.
+// Fonctions partagées par les trois pages. Les noms de PAYS sont aussi dans src/lib.rs.
 const CLE_CARTO = '__CARTO_KEY__';
 const $ = q => document.querySelector(q);
 
@@ -32,6 +32,14 @@ const jourLong = d => {
 /** Code météo WMO vers un mot. */
 const ciel = c => c === 0 ? 'Soleil' : c <= 3 ? 'Nuages' : c <= 48 ? 'Brouillard'
   : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'Neige' : c >= 95 ? 'Orage' : 'Pluie';
+
+/** Les deux mesures du bulletin : celle qui est choisie pilote le chiffre, la liste et la carte. */
+const MESURES = {
+  fraiche: {cle: 'fraiche_cm', nom: 'Neige fraîche', signe: '+'},
+  sol: {cle: 'neige_cm', nom: 'Neige au sol', signe: ''},
+};
+/** La station en tête pour une mesure, le jour i. */
+const enTete = (stations, i, cle) => stations.reduce((a, b) => b.jours[i][cle] > a.jours[i][cle] ? b : a);
 
 const PISTES = {
   novice: ['Vertes', '#1E8E4A'], easy: ['Bleues', '#1D6FE0'], intermediate: ['Rouges', '#D4322A'],
