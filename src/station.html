@@ -5,20 +5,24 @@
 <meta name="theme-color" content="#111315">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
-<title>Ubac : fiche station</title>
+<title>Ubac : __NOM__, météo et pistes</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/style.css">
 <header class="bandeau"><div class="page">
 <nav aria-label="Navigation principale">
 <a class="logo" href="/"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
-<a id="nav-pays" href="/#pays">Pays</a>
+<a href="/pays/__CODE__">__PAYS__</a>
 <a href="#carte-pistes">Carte des pistes</a>
 <a href="#semaine">La semaine</a>
 </nav>
-<a class="retour" id="retour" href="/#pays">← Choisir un pays</a>
-<h1 class="mot" id="nom">…</h1>
-<ul class="pilules" id="reperes"></ul>
-<div class="chiffres" id="chiffres"></div>
+<a class="retour" href="/pays/__CODE__">← __PAYS__ : toutes les stations</a>
+<h1 class="mot">__NOM__</h1>
+<ul class="pilules"><li>__PAYS__</li><li>Pyrénées</li><li>Prévisions vers __ALT__ m</li></ul>
+<div class="chiffres">
+<div><b id="sol">– cm</b><span>de neige au sol</span></div>
+<div><b id="fraiche">– cm</b><span>attendus aujourd’hui</span></div>
+<div><b id="vent">– km/h</b><span>de vent au plus fort</span></div>
+</div>
 <p class="note" id="etat" role="status">Chargement des prévisions…</p>
 </div></header>
 
@@ -104,25 +108,16 @@ async function domaine(carte, pret, lat, lon) {
   let s;
   try { s = await lire('/api/meteo/' + location.pathname.split('/').pop()); }
   catch {
-    $('#nom').textContent = 'Station indisponible';
-    $('#etat').textContent = 'Rechargez la page dans quelques minutes.';
+    $('#etat').textContent = 'Prévisions indisponibles. Rechargez la page dans quelques minutes.';
     $('#carte').textContent = 'Carte indisponible.';
     return;
   }
-  document.title = `Ubac : ${s.nom}, météo et pistes`;
-  $('#nom').textContent = s.nom;
-  const pays = PAYS[s.pays] || s.pays, lienPays = '/pays/' + s.pays.toLowerCase();
-  $('#retour').href = $('#nav-pays').href = lienPays;
-  $('#retour').textContent = `← ${pays} : toutes les stations`;
-  $('#nav-pays').textContent = pays;
-  $('#reperes').append(...[pays, 'Pyrénées', `Prévisions vers ${nb(s.alt)} m`].map(t => h('li', {}, t)));
+  // Nom, pays et altitude sont déjà dans la page, écrits par le serveur : seuls les chiffres arrivent ici.
   const {daily: d, hourly: hh} = s.meteo;
   const sol = i => hh.snow_depth[i * 24 + 12] * 100;
-  const chiffre = (valeur, legende) => h('div', {}, h('b', {}, valeur), h('span', {}, legende));
-  $('#chiffres').append(
-    chiffre(nb(sol(0)) + ' cm', 'de neige au sol'),
-    chiffre('+' + nb(d.snowfall_sum[0]) + ' cm', 'attendus aujourd’hui'),
-    chiffre(nb(d.wind_speed_10m_max[0]) + ' km/h', 'de vent au plus fort'));
+  $('#sol').textContent = nb(sol(0)) + ' cm';
+  $('#fraiche').textContent = '+' + nb(d.snowfall_sum[0]) + ' cm';
+  $('#vent').textContent = nb(d.wind_speed_10m_max[0]) + ' km/h';
   $('#etat').textContent = 'Prévision d’un modèle Open-Meteo, pas un relevé.';
   $('#jours').append(...d.time.map((t, i) => h('div', {class: d.snowfall_sum[i] >= 0.5 ? 'neige' : ''},
     h('small', {}, jourCourt(t)),

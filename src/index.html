@@ -14,8 +14,15 @@
 <a href="#contenu">Ce qu’on y trouve</a>
 <a href="#donnees">Données ouvertes</a>
 </nav>
-<h1 class="mot long">Toutes les stations, piste par piste.</h1>
-<p style="color:var(--clair);font-size:20px;max-width:640px;padding:24px 0 32px">Pour chaque station de ski : le bulletin neige de la semaine, la carte des pistes en relief et la fiche du domaine. Les Pyrénées pour commencer.</p>
+<h1 class="accroche">Toutes les stations de ski, piste par piste.</h1>
+<div class="hero">
+<div class="geant" id="cm" aria-hidden="true">–<small>cm</small></div>
+<div class="resume">
+<p class="jour" id="jour" role="status">Chargement des prévisions…</p>
+<p id="detail"></p>
+<p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>
+</div>
+</div>
 <p><a class="bouton clair" href="#pays">Choisir un pays</a></p>
 </div></header>
 
@@ -60,10 +67,25 @@
 </footer>
 <script src="/commun.js"></script>
 <script>
-// Complète chaque carte de pays avec ses chiffres du jour ; sans réponse, le texte par défaut reste.
 (async () => {
-  let stations;
-  try { ({stations} = await lire('/api/stations')); } catch { return; }
+  let dates, stations;
+  try { ({dates, stations} = await lire('/api/stations')); }
+  catch {
+    $('#jour').textContent = 'Prévisions indisponibles';
+    $('#detail').textContent = 'Rechargez la page dans quelques minutes.';
+    return;
+  }
+  // Le chiffre du jour : la neige fraîche si elle tombe quelque part, sinon la neige au sol.
+  let s = enTete(stations, 0, 'fraiche_cm');
+  const fraiche = s.jours[0].fraiche_cm >= 0.5;
+  if (!fraiche) s = enTete(stations, 0, 'neige_cm');
+  const j = s.jours[0], lieu = `${s.nom} (${PAYS[s.pays] || s.pays}), vers ${nb(s.alt)} m`;
+  $('#cm').replaceChildren(fraiche ? '+' + nb(j.fraiche_cm) : nb(j.neige_cm), h('small', {}, 'cm'));
+  $('#jour').textContent = jourLong(dates[0]) + ' · ' + ciel(j.code);
+  $('#detail').replaceChildren(
+    fraiche ? `Neige fraîche attendue à ${lieu}.` : `Aucune chute de neige attendue. Le plus de neige au sol : ${lieu}.`,
+    ' ', h('a', {href: '/station/' + s.id}, 'Voir la fiche →'));
+  // Chaque carte de pays reçoit ses chiffres du jour ; sans réponse, le texte par défaut reste.
   document.querySelectorAll('[data-pays]').forEach(e => {
     const du = stations.filter(s => s.pays === e.dataset.pays);
     if (!du.length) return;

@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#111315">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
-<title>Ubac : bulletin neige</title>
+<title>Ubac : bulletin neige, __PAYS__</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/style.css">
 <header class="bandeau"><div class="page">
@@ -16,15 +16,16 @@
 <a href="/#donnees">Données ouvertes</a>
 </nav>
 <div class="selecteur" id="selecteur" role="group" aria-label="Pays"></div>
-<h1 class="accroche" id="titre">Le bulletin neige, jour par jour.</h1>
+<h1 class="accroche">__PAYS__ : le bulletin neige, jour par jour.</h1>
 <div class="hero">
-<div class="geant" id="cm" aria-hidden="true">+…<small>cm</small></div>
+<div class="geant" id="cm" aria-hidden="true">–<small>cm</small></div>
 <div class="resume">
 <p class="jour" id="jour" role="status">Chargement des prévisions…</p>
 <p id="detail"></p>
 <p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>
 </div>
 </div>
+<div class="filtres" id="mesures" role="group" aria-label="Mesure du bulletin"></div>
 <div class="onglets" id="jours" role="group" aria-label="Jour du bulletin"></div>
 </div></header>
 
@@ -45,7 +46,7 @@
 <section id="carte-pays" class="page bloc">
 <div class="entete">
 <h2 class="grand">La carte.</h2>
-<p>La hauteur de neige au sol de chaque station. Un clic ouvre sa fiche.</p>
+<p id="carte-note">Un clic sur une station ouvre sa fiche.</p>
 </div>
 <div class="carte" id="carte">Chargement de la carte…</div>
 <p class="note" style="padding-top:16px">Avant tout hors-piste, lisez le <a href="https://meteofrance.com/meteo-montagne">bulletin avalanche de Météo-France</a>.</p>
@@ -59,9 +60,6 @@
 <script src="/commun.js"></script>
 <script>
 const code = location.pathname.split('/').pop().toUpperCase();
-const nomPays = PAYS[code] || code;
-document.title = `Ubac : bulletin neige, ${nomPays}`;
-$('#titre').textContent = `${nomPays} : le bulletin neige, jour par jour.`;
 $('#selecteur').append(...Object.entries(PAYS).map(([c, nom]) =>
   h('a', {href: '/pays/' + c.toLowerCase(), ...(c === code ? {'aria-current': 'page'} : {})}, nom)));
 
@@ -77,43 +75,57 @@ $('#selecteur').append(...Object.entries(PAYS).map(([c, nom]) =>
     $('#carte').textContent = 'Carte indisponible.';
     return;
   }
-  let actif = 0;
-  // Pour un jour donné : la station qui attend le plus de neige fraîche.
-  const enTete = i => stations.reduce((a, b) => b.jours[i].fraiche_cm > a.jours[i].fraiche_cm ? b : a);
+  // Le jour et la mesure choisis pilotent tout : chiffre géant, onglets, liste et carte.
+  let actif = 0, mesure = 'fraiche';
+  const marques = [];
+  const valeur = (s, i) => MESURES[mesure].signe + nb(s.jours[i][MESURES[mesure].cle]) + ' cm';
 
   function lister() {
-    const q = $('#q').value.trim().toLowerCase();
+    const {cle, nom} = MESURES[mesure], q = $('#q').value.trim().toLowerCase();
+    // À égalité (souvent : aucune chute attendue), la neige au sol départage.
     const vues = stations.filter(s => s.nom.toLowerCase().includes(q))
-      .sort((a, b) => b.jours[actif].neige_cm - a.jours[actif].neige_cm);
+      .sort((a, b) => b.jours[actif][cle] - a.jours[actif][cle] || b.jours[actif].neige_cm - a.jours[actif].neige_cm);
     $('#compte').textContent = vues.length
-      ? `${vues.length} station${vues.length > 1 ? 's' : ''}, triée${vues.length > 1 ? 's' : ''} par neige au sol, ${jourLong(dates[actif]).toLowerCase()}`
+      ? `${vues.length} station${vues.length > 1 ? 's' : ''}, triée${vues.length > 1 ? 's' : ''} par ${nom.toLowerCase()}, ${jourLong(dates[actif]).toLowerCase()}`
       : 'Aucune station ne correspond à cette recherche.';
     $('#liste').replaceChildren(...vues.map(s => {
       const j = s.jours[actif];
+      const autre = mesure === 'fraiche' ? `${nb(j.neige_cm)} cm au sol` : `+${nb(j.fraiche_cm)} cm`;
       return h('li', {}, h('a', {href: '/station/' + s.id},
         h('span', {class: 'pays'}, s.pays),
         h('span', {class: 'nom'}, s.nom),
-        h('span', {class: 'infos'}, `+${nb(j.fraiche_cm)} cm · vent ${nb(j.vent_kmh)} km/h · vers ${nb(s.alt)} m`),
-        h('span', {class: 'neige'}, nb(j.neige_cm) + ' cm')));
+        h('span', {class: 'infos'}, `${autre} · vent ${nb(j.vent_kmh)} km/h · vers ${nb(s.alt)} m`),
+        h('span', {class: 'neige'}, valeur(s, actif))));
     }));
   }
 
-  function afficher(i) {
-    actif = i;
-    const s = enTete(i), j = s.jours[i];
-    $('#cm').replaceChildren('+' + nb(j.fraiche_cm), h('small', {}, 'cm'));
+  function afficher() {
+    const {cle, nom, signe} = MESURES[mesure], i = actif;
+    const s = enTete(stations, i, cle), j = s.jours[i];
+    $('#cm').replaceChildren(signe + nb(j[cle]), h('small', {}, 'cm'));
     $('#jour').textContent = jourLong(dates[i]) + ' · ' + ciel(j.code);
-    $('#detail').textContent = j.fraiche_cm < 0.5
-      ? 'Aucune chute de neige attendue sur les stations suivies.'
-      : `Neige fraîche attendue à ${s.nom}, vers ${nb(s.alt)} m. ${nb(j.temp_min)} / ${nb(j.temp_max)} °C, vent ${nb(j.vent_kmh)} km/h, ${nb(j.neige_cm)} cm au sol.`;
-    document.querySelectorAll('#jours button').forEach((b, n) => b.setAttribute('aria-pressed', n === i));
+    const meteo = `${nb(j.temp_min)} / ${nb(j.temp_max)} °C, vent ${nb(j.vent_kmh)} km/h`;
+    $('#detail').textContent = mesure === 'fraiche'
+      ? (j.fraiche_cm < 0.5 ? 'Aucune chute de neige attendue sur les stations suivies.'
+        : `Neige fraîche attendue à ${s.nom}, vers ${nb(s.alt)} m. ${meteo}, ${nb(j.neige_cm)} cm au sol.`)
+      : (j.neige_cm < 0.5 ? 'Pas de neige au sol sur les stations suivies.'
+        : `Le plus de neige au sol à ${s.nom}, vers ${nb(s.alt)} m. ${meteo}, +${nb(j.fraiche_cm)} cm attendus.`);
+    document.querySelectorAll('#mesures button').forEach(b => b.setAttribute('aria-pressed', b.value === mesure));
+    document.querySelectorAll('#jours button').forEach((b, n) => {
+      b.setAttribute('aria-pressed', n === i);
+      b.lastChild.textContent = valeur(enTete(stations, n, cle), n);
+    });
+    for (const [station, marque] of marques) marque.textContent = valeur(station, i);
+    $('#carte-note').textContent = `${nom} de chaque station, ${jourLong(dates[i]).toLowerCase()}. Un clic ouvre sa fiche.`;
     lister();
   }
 
-  $('#jours').append(...dates.map((d, i) => h('button', {type: 'button', 'aria-pressed': 'false', onclick: () => afficher(i)},
-    h('span', {}, jourCourt(d)), h('b', {}, '+' + nb(enTete(i).jours[i].fraiche_cm) + ' cm'))));
+  $('#mesures').append(...Object.entries(MESURES).map(([m, {nom}]) =>
+    h('button', {type: 'button', value: m, 'aria-pressed': 'false', onclick: () => { mesure = m; afficher(); }}, nom)));
+  $('#jours').append(...dates.map((d, i) => h('button', {type: 'button', 'aria-pressed': 'false', onclick: () => { actif = i; afficher(); }},
+    h('span', {}, jourCourt(d)), h('b', {}))));
   $('#q').oninput = lister;
-  afficher(0);
+  afficher();
 
   // Carte du pays : un marqueur par station, avec sa neige au sol du jour.
   try {
@@ -122,7 +134,8 @@ $('#selecteur').append(...Object.entries(PAYS).map(([c, nom]) =>
     const limites = new maplibregl.LngLatBounds();
     for (const s of stations) {
       limites.extend([s.lon, s.lat]);
-      const marque = h('a', {class: 'marque', href: '/station/' + s.id, title: s.nom}, nb(s.jours[0].neige_cm) + ' cm');
+      const marque = h('a', {class: 'marque', href: '/station/' + s.id, title: s.nom}, valeur(s, actif));
+      marques.push([s, marque]);
       new maplibregl.Marker({element: marque}).setLngLat([s.lon, s.lat]).addTo(carte);
     }
     carte.fitBounds(limites, {padding: 70, maxZoom: 11, animate: false});
