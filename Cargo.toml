@@ -8,8 +8,14 @@ edition = "2024"
 license = "Apache-2.0"
 name = "ubac"
 publish = false
-rust-version = "1.85"
+rust-version = "1.91"
 version = "0.1.0"
+
+[lib]
+bench = false
+# cdylib : le module WebAssembly du Worker Cloudflare. rlib : le binaire local et les tests.
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
 
 [[bin]]
 bench = false
@@ -18,14 +24,23 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-axum = "0.7"
+axum = { version = "0.8", default-features = false, features = ["json"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Serveur local.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 
+# Worker Cloudflare.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tower-service = "0.3"
+worker = { version = "0.9", features = ["axum", "http"] }
+
 [profile.release]
-codegen-units = 1 # Better optimization, slower build
-lto = true        # Link-time optimization
-opt-level = 3     # Maximum optimization
-strip = true      # Strip debug symbols
+codegen-units = 1   # Better optimization, slower build
+lto = true          # Link-time optimization
+opt-level = 3       # Maximum optimization
+strip = "debuginfo" # Keep the wasm target_features section, which wasm-bindgen reads

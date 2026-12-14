@@ -72,6 +72,20 @@ run: ## Run the project
 watch: ## Watch for changes and rebuild
 	@cargo watch -x check -x test -x run
 
+##@ Cloudflare
+
+.PHONY: worker-dev
+worker-dev: ## Run the Cloudflare Worker locally (http://localhost:8787)
+	@npx --yes wrangler@4 dev
+
+.PHONY: worker-check
+worker-check: ## Build the Worker without deploying it
+	@npx --yes wrangler@4 deploy --dry-run
+
+.PHONY: deploy
+deploy: ## Deploy the Worker to Cloudflare
+	@npx --yes wrangler@4 deploy
+
 ##@ Testing
 
 .PHONY: test
