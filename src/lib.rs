@@ -169,6 +169,136 @@ async fn json(url: &str) -> Result<Value> {
         .await?)
 }
 
+/// Why the snow depth of a day could not be read from an Open-Meteo hourly series.
+#[derive(Debug, PartialEq, Eq)]
+enum SnowDepthError {
+    /// `hourly.time` has no entry for this timestamp.
+    TimestampNotFound(String),
+    /// The entry exists, but `hourly.snow_depth` holds no number at its position.
+    ValueMissing(String),
+}
+
+impl std::fmt::Display for SnowDepthError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TimestampNotFound(timestamp) => write!(f, "no hourly entry at {timestamp}"),
+            Self::ValueMissing(timestamp) => write!(f, "no snow depth at {timestamp}"),
+        }
+    }
+}
+
+impl std::error::Error for SnowDepthError {}
+
+/// Snow depth in metres at 12:00 local time on `date` (`YYYY-MM-DD`), read from the `hourly`
+/// object of an Open-Meteo answer. The entry is found by its timestamp in `hourly.time`, never by
+/// its position: a day does not have to hold 24 values.
+fn snow_depth_at_noon(hourly: &Value, date: &str) -> Result<f64, SnowDepthError> {
+    let noon = format!("{date}T12:00");
+    let position = hourly["time"]
+        .as_array()
+        .and_then(|times| times.iter().position(|time| time.as_str() == Some(&noon)));
+    let Some(position) = position else {
+        return Err(SnowDepthError::TimestampNotFound(noon));
+    };
+    hourly["snow_depth"][position]
+        .as_f64()
+        .ok_or(SnowDepthError::ValueMissing(noon))
+}
+
+#[cfg(test)]
+mod snow_depth_tests {
+    use super::{SnowDepthError, snow_depth_at_noon};
+    use serde_json::{Value, json};
+
+    /// Synthetic answers whose local days have 24, 23 and 25 hours. See its `description`.
+    const FIXTURE: &str = include_str!("../tests/fixtures/open-meteo-dst.json");
+
+    /// Noon snow depth of every day of one answer of the fixture.
+    fn noon_depths(answer: &str) -> Vec<(String, Result<f64, SnowDepthError>)> {
+        let fixture: Value = serde_json::from_str(FIXTURE).expect("should parse the fixture");
+        let answer = &fixture[answer];
+        answer["daily"]["time"]
+            .as_array()
+            .expect("should list the days")
+            .iter()
+            .map(|date| date.as_str().expect("should be a date").to_owned())
+            .map(|date| {
+                let depth = snow_depth_at_noon(&answer["hourly"], &date);
+                (date, depth)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn noon_depth_is_read_on_and_after_a_23_hour_day() {
+        let depths = noon_depths("spring_forward");
+
+        assert_eq!(
+            depths,
+            [
+                ("2026-03-28".to_owned(), Ok(0.12)),
+                ("2026-03-29".to_owned(), Ok(0.35)),
+                ("2026-03-30".to_owned(), Ok(0.59)),
+            ],
+            "a fixed index would read 0.36 and 0.60, the 13:00 values"
+        );
+    }
+
+    #[test]
+    fn noon_depth_is_read_on_and_after_a_25_hour_day() {
+        let depths = noon_depths("fall_back");
+
+        assert_eq!(
+            depths,
+            [
+                ("2026-10-24".to_owned(), Ok(0.12)),
+                ("2026-10-25".to_owned(), Ok(0.37)),
+                ("2026-10-26".to_owned(), Ok(0.61)),
+            ],
+            "a fixed index would read 0.36 and 0.60, the 11:00 values"
+        );
+    }
+
+    #[test]
+    fn a_day_without_a_noon_entry_is_an_error() {
+        let hourly =
+            json!({"time": ["2026-03-28T11:00", "2026-03-28T13:00"], "snow_depth": [0.1, 0.2]});
+
+        let depth = snow_depth_at_noon(&hourly, "2026-03-28");
+
+        assert_eq!(
+            depth,
+            Err(SnowDepthError::TimestampNotFound(
+                "2026-03-28T12:00".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_missing_time_series_is_an_error() {
+        let hourly = json!({"snow_depth": [0.1]});
+
+        let depth = snow_depth_at_noon(&hourly, "2026-03-28");
+
+        assert_eq!(
+            depth,
+            Err(SnowDepthError::TimestampNotFound(
+                "2026-03-28T12:00".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_null_or_absent_depth_is_an_error() {
+        let null = json!({"time": ["2026-03-28T12:00"], "snow_depth": [null]});
+        let short = json!({"time": ["2026-03-28T11:00", "2026-03-28T12:00"], "snow_depth": [0.1]});
+        let expected = Err(SnowDepthError::ValueMissing("2026-03-28T12:00".to_owned()));
+
+        assert_eq!(snow_depth_at_noon(&null, "2026-03-28"), expected);
+        assert_eq!(snow_depth_at_noon(&short, "2026-03-28"), expected);
+    }
+}
+
 /// Prévisions sur 7 jours de toutes les stations, en un seul appel à Open-Meteo.
 async fn previsions() -> Result<Reponse> {
     let liste = |f: fn(&Station) -> String| STATIONS.iter().map(f).collect::<Vec<_>>().join(",");
@@ -206,8 +336,7 @@ async fn previsions() -> Result<Reponse> {
         let mut jours = Vec::new();
         for j in 0..dates.len() {
             jours.push(Jour {
-                neige_cm: m["hourly"]["snow_depth"][j * 24 + 12]
-                    .as_f64()
+                neige_cm: snow_depth_at_noon(&m["hourly"], &dates[j])
                     .with_context(|| format!("neige absente pour {}", station.nom))?
                     * 100.0,
                 fraiche_cm: jour("snowfall_sum", j)?,
