@@ -197,6 +197,28 @@ async fn style() -> ([(header::HeaderName, &'static str); 1], &'static str) {
     )
 }
 
+type Svg = ([(header::HeaderName, &'static str); 2], &'static str);
+
+fn svg(image: &'static str) -> Svg {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        image,
+    )
+}
+
+/// Logo du bandeau : la variante pour fond sombre.
+async fn logo() -> Svg {
+    svg(include_str!("../assets/logo/ubac-dark.svg"))
+}
+
+/// Icône d'onglet ; elle suit seule le thème clair ou sombre du navigateur.
+async fn favicon() -> Svg {
+    svg(include_str!("../assets/logo/favicon.svg"))
+}
+
 /// Script commun aux pages ; la clé Carto y est injectée.
 async fn commun(
     State(cle_carto): State<String>,
@@ -262,6 +284,8 @@ pub fn routeur(cle_carto: &str) -> Router {
         .route("/station/{n}", get(fiche))
         .route("/style.css", get(style))
         .route("/commun.js", get(commun))
+        .route("/logo.svg", get(logo))
+        .route("/favicon.svg", get(favicon))
         .route("/api/stations", get(api))
         .route("/api/meteo/{n}", get(meteo))
         .route("/pistes/{z}/{x}/{y}", get(pistes))
