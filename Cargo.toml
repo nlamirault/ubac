@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+authors = ["Nicolas Lamirault <nicolas.lamirault@gmail.com>"]
+autobenches = false
+edition = "2024"
+license = "Apache-2.0"
+name = "ubac"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+bench = false
+name = "ubac"
+path = "src/main.rs"
+
+[dependencies]
+# Add your runtime dependencies here
+
+[dev-dependencies]
+# Add your development and testing dependencies here
+
+[profile.release]
+codegen-units = 1 # Better optimization, slower build
+lto = true        # Link-time optimization
+opt-level = 3     # Maximum optimization
+strip = true      # Strip debug symbols

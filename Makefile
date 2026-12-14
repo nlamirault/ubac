@@ -1,0 +1,144 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+BANNER = U B A C
+
+SHELL = /bin/bash -o pipefail
+
+DIR = $(shell pwd)
+
+# Colors for terminal output
+NO_COLOR=\033[0m
+OK_COLOR=\033[32;01m
+ERROR_COLOR=\033[31;01m
+WARN_COLOR=\033[33;01m
+INFO_COLOR=\033[36m
+WHITE_COLOR=\033[1m
+MAKE_COLOR=\033[33;01m%-20s\033[0m
+
+.DEFAULT_GOAL := help
+
+# Define common messages
+# OK=[✅]
+# KO=[🔴]
+# WARN=[⚠️]
+# INFO=[🔵]
+OK=[🟢]
+KO=[🔴]
+WARN=[🟠]
+INFO=[🔵]
+
+
+.PHONY: help
+help:
+	@echo -e "$(OK_COLOR)      $(BANNER)$(NO_COLOR)"
+	@echo "------------------------------------------------------------------"
+	@echo ""
+	@awk 'BEGIN {FS = ":.*##"; printf "Usage: make ${INFO_COLOR}<target>${NO_COLOR}\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  ${INFO_COLOR}%-25s${NO_COLOR} %s\n", $$1, $$2 } /^##@/ { printf "\n${WHITE_COLOR}%s${NO_COLOR}\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
+	@echo ""
+
+guard-%:
+	@if [ "${${*}}" = "" ]; then \
+		echo -e "$(ERROR_COLOR)Environment variable $* not set$(NO_COLOR)"; \
+		exit 1; \
+	fi
+
+check-%:
+	@if $$(hash $* 2> /dev/null); then \
+		echo -e "$(OK_COLOR)$(OK)$(NO_COLOR) $*"; \
+	else \
+		echo -e "$(ERROR_COLOR)$(KO)$(NO_COLOR) $*"; \
+	fi
+
+##@ Development
+
+.PHONY: check
+check: ## Run cargo check
+	@cargo check --all-features --all-targets
+
+.PHONY: build
+build: ## Build the project
+	@cargo build
+
+.PHONY: build-release
+build-release: ## Build the project in release mode
+	@cargo build --release
+
+.PHONY: run
+run: ## Run the project
+	@cargo run
+
+.PHONY: watch
+watch: ## Watch for changes and rebuild
+	@cargo watch -x check -x test -x run
+
+##@ Testing
+
+.PHONY: test
+test: ## Run tests
+	@cargo test --all-features
+
+.PHONY: test-verbose
+test-verbose: ## Run tests with verbose output
+	@cargo test --all-features -- --nocapture
+
+.PHONY: test-coverage
+test-coverage: ## Run tests with coverage (requires cargo-tarpaulin)
+	@cargo tarpaulin --all-features --out Html --output-dir coverage
+
+##@ Quality
+
+.PHONY: fmt
+fmt: ## Format code
+	@cargo fmt --all
+
+.PHONY: fmt-check
+fmt-check: ## Check code formatting
+	@cargo fmt --all -- --check
+
+.PHONY: clippy
+clippy: ## Run clippy linter
+	@cargo clippy --all-features --all-targets -- -D warnings
+
+.PHONY: audit
+audit: ## Run security audit
+	@cargo audit
+
+.PHONY: outdated
+outdated: ## Check for outdated dependencies
+	@cargo outdated
+
+.PHONY: lint
+lint: ## Run the prek hooks on all files
+	@echo -e "$(INFO)$(INFO_COLOR)[Lint] Running prek hooks $(NO_COLOR)"
+	@prek run -a
+
+.PHONY: pre-commit
+pre-commit: lint test ## Run pre-commit checks
+	@echo -e "$(OK_COLOR)$(OK)$(NO_COLOR) All pre-commit checks passed"
+
+##@ Documentation
+
+.PHONY: doc
+doc: ## Generate documentation
+	@cargo doc --no-deps --all-features
+
+.PHONY: doc-open
+doc-open: ## Generate and open documentation
+	@cargo doc --no-deps --all-features --open
+
+##@ Maintenance
+
+.PHONY: clean
+clean: ## Clean build artifacts
+	@echo -e "$(INFO)$(INFO_COLOR)[Clean] Processing $(NO_COLOR)"
+	@cargo clean
+
+.PHONY: update
+update: ## Update dependencies
+	@cargo update
+
+.PHONY: install-tools
+install-tools: ## Install development tools
+	@rustup component add rustfmt clippy
+	@cargo install cargo-audit cargo-outdated cargo-watch cargo-tarpaulin
