@@ -1,5 +1,4 @@
 // Fonctions partagées par les trois pages. Les noms de PAYS sont aussi dans src/lib.rs.
-const CLE_CARTO = '__CARTO_KEY__';
 const $ = q => document.querySelector(q);
 
 /** Crée un élément sans passer par innerHTML : les textes venus du réseau restent du texte. */
@@ -47,11 +46,14 @@ const PISTES = {
 };
 const pilule = ([nom, couleur]) => h('li', {}, h('span', {class: 'point', style: `--c:${couleur}`}), nom);
 
-/** Carte MapLibre d'une station : fond Carto, pistes OpenSnowMap, relief prêt pour la 3D. */
+/**
+ * MapLibre map of a station: Carto basemap, OpenSnowMap pistes, terrain ready for 3D.
+ * The Carto style goes through the server (/map/style.json), which keeps the key to itself.
+ */
 function carteStation(conteneur, lat, lon) {
   const carte = new maplibregl.Map({
     container: conteneur, center: [lon, lat], zoom: 12.5, maxPitch: 75, cooperativeGestures: true,
-    style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key=' + CLE_CARTO,
+    style: location.origin + '/map/style.json',
   });
   carte.addControl(new maplibregl.NavigationControl({visualizePitch: true}));
   const pret = new Promise(ok => carte.on('load', ok)).then(() => {

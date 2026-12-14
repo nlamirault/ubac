@@ -10,5 +10,7 @@
   "observability": {
     "enabled": true
   }
-  // CARTO_KEY (facultative) : `npx wrangler secret put CARTO_KEY`, ou .dev.vars en local.
+  // CARTO_KEY (optional) is a secret, never a "vars" entry of this file:
+  // `npx wrangler secret put CARTO_KEY`, or .dev.vars locally (template: .dev.vars.example).
+  // The Worker keeps it to itself and uses it for the /map/style.json relay.
 }

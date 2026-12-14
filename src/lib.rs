@@ -9,13 +9,13 @@ use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     extract::{Path, State},
-    http::{StatusCode, header},
+    http::{HeaderValue, StatusCode, header},
     response::Html,
     routing::get,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Once};
 
 /// Station de ski, telle que décrite dans `stations.json`. Les valeurs sont approximatives.
 #[derive(Debug, Deserialize, Serialize)]
@@ -87,7 +87,7 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     client.build().expect("client HTTP")
 });
 
-/// Journal d'erreurs : stderr en local, la console du Worker sur Cloudflare.
+/// Server log: stderr locally, the Worker console on Cloudflare.
 fn journal(message: &str) {
     #[cfg(not(target_arch = "wasm32"))]
     eprintln!("{message}");
@@ -199,11 +199,20 @@ async fn api() -> Result<Json<Reponse>, StatusCode> {
     })
 }
 
-/// Clé Carto injectée dans le script commun ; on ne garde que les caractères sûrs.
-fn cle_sure(cle: &str) -> String {
-    cle.chars()
-        .filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c))
-        .collect()
+/// Basemap style, hosted by Carto.
+const CARTO_STYLE: &str = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
+
+/// Makes sure the missing Carto key is logged only once.
+static CARTO_KEY_MISSING: Once = Once::new();
+
+/// Upstream URL of the Carto style. With no key there is no `key` parameter at all; with a key,
+/// `Url` percent-encodes it, so none of its characters can change the meaning of the URL.
+fn carto_style_url(key: &str) -> reqwest::Url {
+    let mut url = reqwest::Url::parse(CARTO_STYLE).expect("should parse the Carto style URL");
+    if !key.is_empty() {
+        url.query_pairs_mut().append_pair("key", key);
+    }
+    url
 }
 
 async fn accueil() -> Html<&'static str> {
@@ -271,14 +280,38 @@ async fn favicon() -> Svg {
     svg(include_str!("../assets/logo/favicon.svg"))
 }
 
-/// Script commun aux pages ; la clé Carto y est injectée.
-async fn commun(
-    State(cle_carto): State<String>,
-) -> ([(header::HeaderName, &'static str); 1], String) {
+/// Script shared by the pages. It holds no key: the map loads its style from /map/style.json.
+async fn commun() -> ([(header::HeaderName, &'static str); 1], &'static str) {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("commun.js").replace("__CARTO_KEY__", &cle_carto),
+        include_str!("commun.js"),
     )
+}
+
+/// Relay of the Carto style: the key stays on the server, the browser only receives the JSON.
+/// Carto serves the tiles, sprite and fonts of the style without a key, so the browser loads them
+/// directly.
+#[cfg_attr(target_arch = "wasm32", worker::send)]
+async fn map_style(
+    State(carto_key): State<String>,
+) -> Result<([(header::HeaderName, HeaderValue); 1], Vec<u8>), StatusCode> {
+    let style = async {
+        let response = CLIENT
+            .get(carto_style_url(&carto_key))
+            .send()
+            .await?
+            .error_for_status()?;
+        let content_type = response.headers().get(header::CONTENT_TYPE).cloned();
+        Ok::<_, reqwest::Error>((content_type, response.bytes().await?))
+    };
+    // `without_url`: the upstream URL holds the key, which must not end up in the log.
+    let (content_type, style) = style.await.map_err(|e| {
+        journal(&format!("Carto style: {}", e.without_url()));
+        StatusCode::BAD_GATEWAY
+    })?;
+    let content_type =
+        content_type.unwrap_or(HeaderValue::from_static("application/json; charset=utf-8"));
+    Ok(([(header::CONTENT_TYPE, content_type)], style.to_vec()))
 }
 
 /// Relais des tuiles OpenSnowMap : la carte 3D les charge ainsi depuis la même origine.
@@ -333,9 +366,16 @@ async fn meteo(Path(n): Path<usize>) -> Result<Json<Value>, StatusCode> {
     })))
 }
 
-/// Routes du site. `cle_carto` vient de `CARTO_KEY` : variable d'environnement en local,
-/// variable ou secret du Worker sur Cloudflare.
-pub fn routeur(cle_carto: &str) -> Router {
+/// Routes of the site. `carto_key` comes from `CARTO_KEY`: an environment variable locally, a
+/// Worker secret on Cloudflare. It is optional and never leaves the server: only the
+/// /map/style.json relay uses it.
+pub fn routeur(carto_key: &str) -> Router {
+    let carto_key = carto_key.trim();
+    if carto_key.is_empty() {
+        CARTO_KEY_MISSING.call_once(|| {
+            journal("CARTO_KEY is missing or empty: the Carto style is requested without a key");
+        });
+    }
     Router::new()
         .route("/", get(accueil))
         .route("/pays/{code}", get(pays))
@@ -347,7 +387,8 @@ pub fn routeur(cle_carto: &str) -> Router {
         .route("/api/stations", get(api))
         .route("/api/meteo/{n}", get(meteo))
         .route("/pistes/{z}/{x}/{y}", get(pistes))
-        .with_state(cle_sure(cle_carto))
+        .route("/map/style.json", get(map_style))
+        .with_state(carto_key.to_owned())
 }
 
 /// Point d'entrée du Worker Cloudflare : chaque requête passe par le routeur axum.
@@ -360,8 +401,8 @@ async fn fetch(
 ) -> worker::Result<axum::http::Response<axum::body::Body>> {
     use tower_service::Service;
     let cle = env
-        .var("CARTO_KEY")
-        .map(|v| v.to_string())
+        .secret("CARTO_KEY")
+        .map(|secret| secret.to_string())
         .unwrap_or_default();
     Ok(routeur(&cle).call(requete).await?)
 }
@@ -369,8 +410,8 @@ async fn fetch(
 #[cfg(test)]
 mod tests {
     use super::{
-        Bulletin, DONNEES_STATIONS, STATIONS, cle_sure, echappe, lire_stations, milliers, nom_pays,
-        page_pays, page_station,
+        Bulletin, DONNEES_STATIONS, STATIONS, carto_style_url, commun, echappe, lire_stations,
+        milliers, nom_pays, page_pays, page_station,
     };
     use std::collections::HashSet;
 
@@ -480,9 +521,54 @@ mod tests {
     }
 
     #[test]
-    fn cle_sure_retire_les_caracteres_dangereux() {
-        assert_eq!(cle_sure("abc-123_X.y"), "abc-123_X.y");
-        assert_eq!(cle_sure("a';alert(1)//"), "aalert1");
-        assert_eq!(cle_sure(""), "");
+    fn carto_style_url_without_key_has_no_parameter() {
+        let url = carto_style_url("");
+
+        assert_eq!(
+            url.as_str(),
+            "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"
+        );
+        assert_eq!(url.query(), None, "no parameter expected without a key");
+    }
+
+    #[test]
+    fn carto_style_url_holds_the_key() {
+        let url = carto_style_url("abc-123_X.y");
+
+        assert_eq!(
+            url.as_str(),
+            "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key=abc-123_X.y"
+        );
+    }
+
+    #[test]
+    fn carto_style_url_encodes_the_key() {
+        let key = "a&b=c#d é/?";
+
+        let url = carto_style_url(key);
+
+        assert_eq!(url.query(), Some("key=a%26b%3Dc%23d+%C3%A9%2F%3F"));
+        assert_eq!(url.fragment(), None, "the key must not open a fragment");
+        assert_eq!(
+            url.host_str(),
+            Some("basemaps.cartocdn.com"),
+            "the key must not change the host"
+        );
+        let parameters: Vec<_> = url.query_pairs().into_owned().collect();
+        assert_eq!(parameters, [("key".to_owned(), key.to_owned())]);
+    }
+
+    #[tokio::test]
+    async fn shared_script_holds_no_key_and_no_placeholder() {
+        let (_, script) = commun().await;
+
+        assert!(!script.contains("__"), "a placeholder was left in place");
+        assert!(!script.contains("CLE_CARTO"), "the key constant is back");
+        assert!(!script.contains("key="), "a key parameter is left");
+        assert!(
+            !script.contains("cartocdn.com"),
+            "the browser would call Carto without the relay"
+        );
+        assert!(script.contains("'/map/style.json'"), "style relay");
     }
 }
