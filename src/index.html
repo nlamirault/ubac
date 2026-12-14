@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111315">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
+<title>Ubac : toutes les stations de ski, piste par piste</title>
+<link rel="stylesheet" href="/style.css">
+<header class="bandeau"><div class="page">
+<nav aria-label="Navigation principale">
+<a class="logo" href="/">ubac</a>
+<a href="#pays">Pays</a>
+<a href="#contenu">Ce qu’on y trouve</a>
+<a href="#donnees">Données ouvertes</a>
+</nav>
+<h1 class="mot long">Toutes les stations, piste par piste.</h1>
+<p style="color:var(--clair);font-size:20px;max-width:640px;padding:24px 0 32px">Pour chaque station de ski : le bulletin neige de la semaine, la carte des pistes en relief et la fiche du domaine. Les Pyrénées pour commencer.</p>
+<p><a class="bouton clair" href="#pays">Choisir un pays</a></p>
+</div></header>
+
+<main>
+<section id="pays" class="page bloc">
+<div class="entete">
+<h2 class="grand">Choisir un pays.</h2>
+<p>Les stations des Pyrénées, côté France et côté Espagne. D’autres massifs et pays ensuite.</p>
+</div>
+<ul class="pays-cartes">
+<li><a href="/pays/fr"><b>France</b><span data-pays="FR">Stations des Pyrénées</span><span class="suite">Voir le bulletin →</span></a></li>
+<li><a href="/pays/es"><b>Espagne</b><span data-pays="ES">Stations des Pyrénées</span><span class="suite">Voir le bulletin →</span></a></li>
+<li><div class="bientot"><b>À venir</b><span>D’autres pays et d’autres massifs, à partir des mêmes données ouvertes.</span></div></li>
+</ul>
+</section>
+
+<section id="contenu" class="page bloc">
+<div class="atouts">
+<div><h3>Le bulletin neige</h3><p>Neige au sol, neige fraîche, vent et températures, station par station, pour chacun des sept prochains jours.</p></div>
+<div><h3>La carte des pistes</h3><p>Les pistes et les remontées d’OpenSnowMap, posées sur un relief que l’on peut basculer en 3D.</p></div>
+<div><h3>La fiche station</h3><p>Les kilomètres de pistes par difficulté, une description et la météo de la semaine.</p></div>
+</div>
+</section>
+
+<section id="donnees" class="page bloc">
+<div class="ouvert">
+<div>
+<h2>Des données ouvertes, rien d’autre.</h2>
+<p>OpenSkiData reconstruit chaque jour domaines, pistes et remontées depuis OpenStreetMap et Skimap.org. La météo vient d’Open-Meteo.</p>
+</div>
+<dl>
+<div><dt>12 000+</dt><dd>domaines</dd></div>
+<div><dt>33 000+</dt><dd>remontées</dd></div>
+<div><dt>190 000+ km</dt><dd>de pistes</dd></div>
+</dl>
+</div>
+</section>
+</main>
+<footer>
+<span>ubac · le versant à l’ombre, là où la neige tient.</span>
+<span>© OpenStreetMap, OpenSkiData (ODbL), OpenSnowMap, Open-Meteo.</span>
+</footer>
+<script src="/commun.js"></script>
+<script>
+// Complète chaque carte de pays avec ses chiffres du jour ; sans réponse, le texte par défaut reste.
+(async () => {
+  let stations;
+  try { ({stations} = await lire('/api/stations')); } catch { return; }
+  document.querySelectorAll('[data-pays]').forEach(e => {
+    const du = stations.filter(s => s.pays === e.dataset.pays);
+    if (!du.length) return;
+    const max = Math.max(...du.map(s => s.jours[0].neige_cm));
+    e.textContent = `${du.length} station${du.length > 1 ? 's' : ''} · jusqu’à ${nb(max)} cm au sol`;
+  });
+})();
+</script>
+</html>

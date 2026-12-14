@@ -1,0 +1,58 @@
+// Fonctions partagées par les trois pages.
+const CLE_CARTO = '__CARTO_KEY__';
+const $ = q => document.querySelector(q);
+
+/** Crée un élément sans passer par innerHTML : les textes venus du réseau restent du texte. */
+function h(balise, attributs = {}, ...enfants) {
+  const e = document.createElement(balise);
+  for (const [cle, valeur] of Object.entries(attributs)) {
+    if (cle === 'class') e.className = valeur;
+    else if (cle.startsWith('on')) e[cle] = valeur;
+    else e.setAttribute(cle, valeur);
+  }
+  e.append(...enfants);
+  return e;
+}
+
+async function lire(url, options) {
+  const r = await fetch(url, options);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+const PAYS = {FR: 'France', ES: 'Espagne'};
+// « || 0 » évite d'afficher « -0 ».
+const nb = n => (Math.round(n) || 0).toLocaleString('fr-FR');
+const versDate = d => new Date(d + 'T12:00');
+const jourCourt = d => versDate(d).toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric'});
+const jourLong = d => {
+  const j = versDate(d).toLocaleDateString('fr-FR', {weekday: 'long'});
+  return j[0].toUpperCase() + j.slice(1);
+};
+/** Code météo WMO vers un mot. */
+const ciel = c => c === 0 ? 'Soleil' : c <= 3 ? 'Nuages' : c <= 48 ? 'Brouillard'
+  : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'Neige' : c >= 95 ? 'Orage' : 'Pluie';
+
+const PISTES = {
+  novice: ['Vertes', '#1E8E4A'], easy: ['Bleues', '#1D6FE0'], intermediate: ['Rouges', '#D4322A'],
+  advanced: ['Noires', '#111111'], autre: ['Autres', '#B45309'], remontee: ['Remontées', '#4A5D78'],
+};
+const pilule = ([nom, couleur]) => h('li', {}, h('span', {class: 'point', style: `--c:${couleur}`}), nom);
+
+/** Carte MapLibre d'une station : fond Carto, pistes OpenSnowMap, relief prêt pour la 3D. */
+function carteStation(conteneur, lat, lon) {
+  const carte = new maplibregl.Map({
+    container: conteneur, center: [lon, lat], zoom: 12.5, maxPitch: 75, cooperativeGestures: true,
+    style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key=' + CLE_CARTO,
+  });
+  carte.addControl(new maplibregl.NavigationControl({visualizePitch: true}));
+  const pret = new Promise(ok => carte.on('load', ok)).then(() => {
+    carte.addSource('relief', {type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 15,
+      tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+      attribution: 'Relief : Terrain Tiles (AWS Open Data)'});
+    carte.addSource('pistes', {type: 'raster', tileSize: 256, maxzoom: 18,
+      tiles: [location.origin + '/pistes/{z}/{x}/{y}'], attribution: '© OpenSnowMap'});
+    carte.addLayer({id: 'pistes', type: 'raster', source: 'pistes'});
+  });
+  return {carte, pret};
+}
