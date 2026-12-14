@@ -22,7 +22,19 @@ make worker-check   # build only
 make deploy         # build and deploy
 ```
 
-`CARTO_KEY` is optional: set it with `npx wrangler secret put CARTO_KEY`.
+### Carto key
+
+`CARTO_KEY` is optional. Without it, the server writes one log line and asks Carto for the map style with no key.
+
+The key stays on the server. The browser loads the map style from `/map/style.json`, and the server fetches it
+from Carto with the key. The key is never sent to the browser.
+
+- **Deployed Worker**: store it as a secret with `npx wrangler secret put CARTO_KEY`. Do not put it in
+  `wrangler.jsonc`.
+- **Rotation**: create a new key at Carto, run `npx wrangler secret put CARTO_KEY` again with the new value, then
+  revoke the old key at Carto. The new secret is live as soon as the command returns.
+- **`make worker-dev`**: copy `.dev.vars.example` to `.dev.vars` and set the value there. Git ignores `.dev.vars`.
+- **`make run`**: set the `CARTO_KEY` environment variable, for example `CARTO_KEY=<key> make run`.
 
 ## Contributing
 

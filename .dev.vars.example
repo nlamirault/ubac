@@ -1,0 +1,3 @@
+# Worker secrets for `make worker-dev`: copy this file to .dev.vars, which Git ignores.
+# CARTO_KEY is optional: left empty, the Carto style is requested without a key.
+CARTO_KEY=
