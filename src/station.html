@@ -104,11 +104,11 @@ async function domaine(carte, pret, lat, lon) {
   }
 }
 
-(async () => {
+(async function charger() {
   let s;
   try { s = await lire('/api/meteo/' + location.pathname.split('/').pop()); }
   catch {
-    $('#etat').textContent = 'Prévisions indisponibles. Rechargez la page dans quelques minutes.';
+    erreurChargement($('#etat'), charger);
     $('#carte').textContent = 'Carte indisponible.';
     return;
   }

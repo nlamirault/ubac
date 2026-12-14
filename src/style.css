@@ -135,3 +135,8 @@ footer{max-width:1240px;margin:0 auto;padding:72px 24px 56px;display:flex;flex-w
 .marque:hover{background:var(--accent);color:var(--nuit)}
 .liste-outils{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding-bottom:20px}
 .liste-outils .recherche{background:var(--voile)}
+
+/* Failed forecast load, on the band: the message and the retry button take the place of the loading line. */
+.erreur{display:grid;justify-items:start;gap:16px}
+.erreur p{color:var(--clair)}
+.erreur p:first-child{font:600 32px/1.1 var(--titre);color:#fff;padding-bottom:8px}
