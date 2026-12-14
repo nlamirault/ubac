@@ -314,11 +314,28 @@ async fn map_style(
     Ok(([(header::CONTENT_TYPE, content_type)], style.to_vec()))
 }
 
+/// Zoom le plus fin des tuiles de pistes, le même que le `maxzoom` de la carte dans `commun.js`.
+const ZOOM_MAX: u8 = 18;
+
+/// Dit si `z`, `x`, `y` désignent une tuile qui existe : au zoom `z`, la grille compte 2^z tuiles
+/// de côté.
+fn tuile_existe(z: u8, x: u32, y: u32) -> bool {
+    if z > ZOOM_MAX {
+        return false;
+    }
+    let cote = 1u32 << z;
+    x < cote && y < cote
+}
+
 /// Relais des tuiles OpenSnowMap : la carte 3D les charge ainsi depuis la même origine.
+/// Une tuile qui n'existe pas reçoit un 404 sans appel à OpenSnowMap.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 async fn pistes(
     Path((z, x, y)): Path<(u8, u32, u32)>,
 ) -> Result<([(header::HeaderName, &'static str); 2], Vec<u8>), StatusCode> {
+    if !tuile_existe(z, x, y) {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let url = format!("https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png");
     let image = async {
         CLIENT
@@ -410,8 +427,8 @@ async fn fetch(
 #[cfg(test)]
 mod tests {
     use super::{
-        Bulletin, DONNEES_STATIONS, STATIONS, carto_style_url, commun, echappe, lire_stations,
-        milliers, nom_pays, page_pays, page_station,
+        Bulletin, DONNEES_STATIONS, STATIONS, ZOOM_MAX, carto_style_url, commun, echappe,
+        lire_stations, milliers, nom_pays, page_pays, page_station, tuile_existe,
     };
     use std::collections::HashSet;
 
@@ -570,5 +587,41 @@ mod tests {
             "the browser would call Carto without the relay"
         );
         assert!(script.contains("'/map/style.json'"), "style relay");
+    }
+
+    #[test]
+    fn la_tuile_unique_du_zoom_zero_existe() {
+        assert!(tuile_existe(0, 0, 0), "la tuile 0/0/0 couvre le monde");
+        assert!(!tuile_existe(0, 1, 0), "x = 2^0 sort de la grille");
+        assert!(!tuile_existe(0, 0, 1), "y = 2^0 sort de la grille");
+    }
+
+    #[test]
+    fn le_zoom_est_borne_a_dix_huit() {
+        assert_eq!(ZOOM_MAX, 18);
+        assert!(tuile_existe(18, 0, 0), "le zoom 18 est servi");
+        assert!(!tuile_existe(19, 0, 0), "le zoom 19 n'est pas servi");
+        assert!(!tuile_existe(u8::MAX, 0, 0), "un zoom énorme est refusé");
+    }
+
+    #[test]
+    fn la_grille_compte_deux_puissance_z_tuiles_de_cote() {
+        for z in 0..=ZOOM_MAX {
+            let cote = 1u32 << z;
+
+            assert!(
+                tuile_existe(z, cote - 1, cote - 1),
+                "dernière tuile, zoom {z}"
+            );
+            assert!(!tuile_existe(z, cote, 0), "x = 2^z au zoom {z}");
+            assert!(!tuile_existe(z, 0, cote), "y = 2^z au zoom {z}");
+        }
+        assert!(!tuile_existe(18, u32::MAX, u32::MAX), "x et y énormes");
+    }
+
+    #[test]
+    fn une_tuile_des_pyrenees_existe() {
+        // Tuile qui contient La Pierre Saint-Martin au zoom 14.
+        assert!(tuile_existe(14, 8157, 6021));
     }
 }
