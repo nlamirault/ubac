@@ -87,9 +87,11 @@ repos:
   - id: rumdl-fmt
     name: "📝 rumdl / Markdown formatting"
     priority: 8
+    exclude: "^CHANGELOG\\.md$"
   - id: rumdl-check
     name: "✅ rumdl / Markdown linting"
     priority: 20
+    exclude: "^CHANGELOG\\.md$"
 # shuck check --fix applies only lint fixes: the second entry formats.
 - repo: https://github.com/ewhauser/shuck
   rev: a38852e92aff3e3d1a64ae8358602f4c675576bd # frozen: v0.2.12
