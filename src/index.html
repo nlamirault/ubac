@@ -67,12 +67,11 @@
 </footer>
 <script src="/commun.js"></script>
 <script>
-(async () => {
+(async function charger() {
   let dates, stations;
   try { ({dates, stations} = await lire('/api/stations')); }
   catch {
-    $('#jour').textContent = 'Prévisions indisponibles';
-    $('#detail').textContent = 'Rechargez la page dans quelques minutes.';
+    erreurChargement($('#jour'), charger);
     return;
   }
   // Le chiffre du jour : la neige fraîche si elle tombe quelque part, sinon la neige au sol.

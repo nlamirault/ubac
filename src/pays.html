@@ -63,15 +63,14 @@ const code = location.pathname.split('/').pop().toUpperCase();
 $('#selecteur').append(...Object.entries(PAYS).map(([c, nom]) =>
   h('a', {href: '/pays/' + c.toLowerCase(), ...(c === code ? {'aria-current': 'page'} : {})}, nom)));
 
-(async () => {
+(async function charger() {
   let dates, stations;
   try {
     ({dates, stations} = await lire('/api/stations'));
     stations = stations.filter(s => s.pays === code);
     if (!stations.length) throw new Error('aucune station');
   } catch {
-    $('#jour').textContent = 'Prévisions indisponibles';
-    $('#detail').textContent = 'Rechargez la page dans quelques minutes.';
+    erreurChargement($('#jour'), charger);
     $('#carte').textContent = 'Carte indisponible.';
     return;
   }

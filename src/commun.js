@@ -19,6 +19,33 @@ async function lire(url, options) {
   return r.json();
 }
 
+/**
+ * Error state of a failed forecast load: a message and a retry button take the place of `cible`,
+ * the "loading" line of the page. `recommencer` runs the load again, without reloading the page.
+ */
+function erreurChargement(cible, recommencer) {
+  const bouton = h('button', {class: 'bouton clair', type: 'button'}, 'Réessayer');
+  // The alert is inserted whole, text included: this is what makes screen readers announce it.
+  const bloc = h('div', {class: 'erreur'},
+    h('div', {role: 'alert'},
+      h('p', {}, 'Prévisions indisponibles'),
+      h('p', {}, 'Le chargement a échoué. Réessayez dans un instant.')),
+    bouton);
+  bouton.onclick = () => {
+    bloc.remove();
+    cible.hidden = false;
+    // The button is gone: focus moves to the loading line instead of falling back to the top of the page.
+    cible.tabIndex = -1;
+    cible.focus();
+    recommencer();
+  };
+  // A retry that fails again gives the focus back to the new button.
+  const apresEssai = document.activeElement === cible;
+  cible.hidden = true;
+  cible.after(bloc);
+  if (apresEssai) bouton.focus();
+}
+
 const PAYS = {FR: 'France', ES: 'Espagne'};
 // « || 0 » évite d'afficher « -0 ».
 const nb = n => (Math.round(n) || 0).toLocaleString('fr-FR');
