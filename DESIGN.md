@@ -455,8 +455,9 @@ holds, in order: the navigation, an optional back link or country selector, the 
 
 ### Navigation (`nav`)
 
-A wrapping flex row, `gap:8px 32px`, `padding:20px 0`. The logo "ubac" is lowercase, Bricolage Grotesque 800 26px,
-and pushes the links to the right (`margin-right:auto`). Links are white, without underline, 44px tall. The current
+A wrapping flex row, `gap:8px 32px`, `padding:20px 0`. The logo is the mountain mark
+(`assets/logo/ubac-dark.svg`, 32px, decorative: empty `alt`) followed 10px further by the word "ubac", lowercase,
+Bricolage Grotesque 800 26px. It links to the home page and pushes the links to the right (`margin-right:auto`). Links are white, without underline, 44px tall. The current
 page (`aria-current`) is weight 700 with an underline offset by 6px. There is no hamburger menu: links wrap.
 
 ### Buttons (`.bouton`)

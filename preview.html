@@ -22,7 +22,8 @@ h1,h2,h3{font-family:var(--titre)}
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 32px;padding:20px 0}
 nav a{color:#fff;text-decoration:none;line-height:44px}
 nav a[aria-current]{font-weight:700;text-decoration:underline;text-underline-offset:6px}
-nav .logo{font:800 26px/44px var(--titre);margin-right:auto}
+nav .logo{display:flex;align-items:center;gap:10px;font:800 26px/44px var(--titre);margin-right:auto}
+nav .logo img{width:32px;height:32px}
 .mot{font-size:clamp(56px,11vw,160px);font-weight:800;letter-spacing:-.05em;line-height:.9;color:var(--accent)}
 .geant{font:800 clamp(110px,21vw,300px)/.82 var(--titre);letter-spacing:-.05em;color:var(--accent);white-space:nowrap}
 .geant small{font-size:.28em;letter-spacing:0;color:#fff;margin-left:.2em}
@@ -102,7 +103,7 @@ footer{max-width:1240px;margin:0 auto;padding:72px 24px 56px;color:var(--gris);f
 
 <header class="bandeau"><div class="page">
 <nav aria-label="Catalog">
-<a class="logo" href="#">ubac</a>
+<a class="logo" href="#"><img src="assets/logo/ubac-dark.svg" alt="" width="32" height="32">ubac</a>
 <a href="#colors" aria-current="page">Colors</a>
 <a href="#type">Typography</a>
 <a href="#components">Components</a>

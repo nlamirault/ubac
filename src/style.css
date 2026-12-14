@@ -21,7 +21,8 @@ a{color:var(--nuit)}
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 32px;padding:20px 0}
 nav a{color:#fff;text-decoration:none;line-height:44px}
 nav a[aria-current]{font-weight:700;text-decoration:underline;text-underline-offset:6px}
-nav .logo{font:800 26px/44px var(--titre);margin-right:auto}
+nav .logo{display:flex;align-items:center;gap:10px;font:800 26px/44px var(--titre);margin-right:auto}
+nav .logo img{width:32px;height:32px}
 .accroche{font-size:clamp(30px,3.4vw,44px);font-weight:600;letter-spacing:-.01em;padding-top:40px;max-width:900px;text-wrap:balance}
 .mot{font-size:clamp(56px,11vw,160px);font-weight:800;letter-spacing:-.05em;line-height:.9;color:var(--accent);overflow-wrap:anywhere}
 .retour{display:inline-block;color:var(--clair);line-height:44px;margin-top:24px}
