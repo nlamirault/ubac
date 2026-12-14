@@ -13,25 +13,42 @@ use axum::{
     response::Html,
     routing::get,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::LazyLock;
 
-/// (nom, pays, latitude, longitude, altitude de référence en m) : valeurs approximatives.
+/// Station de ski, telle que décrite dans `stations.json`. Les valeurs sont approximatives.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Station {
+    nom: String,
+    /// Code du pays, à deux lettres.
+    pays: String,
+    /// Latitude, en degrés.
+    lat: f64,
+    /// Longitude, en degrés.
+    lon: f64,
+    /// Altitude de référence, en mètres.
+    alt: u32,
+}
+
+/// Fichier des stations, embarqué à la compilation : ajouter une station ne demande aucun
+/// changement de code. L'ordre compte, la position d'une station est son adresse, /station/{n}.
 /// Les Pyrénées servent de premier jeu de données, avant d'autres massifs et pays.
-const STATIONS: &[(&str, &str, f64, f64, u32)] = &[
-    ("La Pierre Saint-Martin", "FR", 42.978, -0.750, 1850),
-    ("Gourette", "FR", 42.958, -0.333, 1800),
-    ("Cauterets", "FR", 42.885, -0.140, 2000),
-    ("Luz-Ardiden", "FR", 42.887, -0.063, 2000),
-    ("Grand Tourmalet", "FR", 42.910, 0.178, 2000),
-    ("Piau-Engaly", "FR", 42.786, 0.158, 1950),
-    ("Saint-Lary", "FR", 42.813, 0.290, 2000),
-    ("Peyragudes", "FR", 42.794, 0.447, 1900),
-    ("Baqueira Beret", "ES", 42.699, 0.935, 2000),
-    ("Ax 3 Domaines", "FR", 42.694, 1.815, 2000),
-    ("Les Angles", "FR", 42.570, 2.060, 2000),
-];
+const DONNEES_STATIONS: &str = include_str!("stations.json");
+
+/// Lit la liste des stations à partir de son texte JSON.
+fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
+    serde_json::from_str(texte)
+}
+
+/// Stations suivies, lues une seule fois, au premier accès.
+///
+/// La lecture ne peut pas échouer à l'exécution : le texte est figé dans le binaire à la
+/// compilation, et le test `le_fichier_des_stations_est_lisible_et_sans_doublon` le lit en entier.
+static STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
+    lire_stations(DONNEES_STATIONS).expect("should parse the embedded stations.json")
+});
 
 /// (code, nom) des pays suivis. Les mêmes noms sont dans `PAYS`, dans `src/commun.js`.
 const PAYS: &[(&str, &str)] = &[("FR", "France"), ("ES", "Espagne")];
@@ -39,8 +56,8 @@ const PAYS: &[(&str, &str)] = &[("FR", "France"), ("ES", "Espagne")];
 /// Nom d'un pays à partir de son code à deux lettres ; à défaut, le code lui-même.
 fn nom_pays(code: &str) -> &str {
     PAYS.iter()
-        .find(|p| p.0.eq_ignore_ascii_case(code))
-        .map_or(code, |p| p.1)
+        .find(|(c, _)| c.eq_ignore_ascii_case(code))
+        .map_or(code, |(_, nom)| nom)
 }
 
 /// Texte sûr à poser dans une page HTML.
@@ -92,22 +109,21 @@ struct Jour {
     code: u64,
 }
 
+/// Bulletin d'une station : la station et ses prévisions, jour par jour.
 #[derive(Serialize)]
-struct Station {
+struct Bulletin {
     /// Position dans STATIONS : sert d'adresse à la fiche, /station/{id}.
     id: usize,
-    nom: &'static str,
-    pays: &'static str,
-    lat: f64,
-    lon: f64,
-    alt: u32,
+    /// Écrite à plat : nom, pays, lat, lon et alt sont au même niveau que `id` et `jours`.
+    #[serde(flatten)]
+    station: &'static Station,
     jours: Vec<Jour>,
 }
 
 #[derive(Serialize)]
 struct Reponse {
     dates: Vec<String>,
-    stations: Vec<Station>,
+    stations: Vec<Bulletin>,
 }
 
 async fn json(url: &str) -> Result<Value> {
@@ -122,16 +138,14 @@ async fn json(url: &str) -> Result<Value> {
 
 /// Prévisions sur 7 jours de toutes les stations, en un seul appel à Open-Meteo.
 async fn previsions() -> Result<Reponse> {
-    let liste = |f: fn(&(&str, &str, f64, f64, u32)) -> String| {
-        STATIONS.iter().map(f).collect::<Vec<_>>().join(",")
-    };
+    let liste = |f: fn(&Station) -> String| STATIONS.iter().map(f).collect::<Vec<_>>().join(",");
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&elevation={}\
          &hourly=snow_depth&daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
          &forecast_days=7&timezone=Europe%2FParis",
-        liste(|s| s.2.to_string()),
-        liste(|s| s.3.to_string()),
-        liste(|s| s.4.to_string()),
+        liste(|s| s.lat.to_string()),
+        liste(|s| s.lon.to_string()),
+        liste(|s| s.alt.to_string()),
     );
     let meteo = json(&url).await?;
     let meteo = meteo.as_array().context("réponse Open-Meteo inattendue")?;
@@ -150,18 +164,18 @@ async fn previsions() -> Result<Reponse> {
         .collect();
 
     let mut stations = Vec::new();
-    for (id, (s, m)) in STATIONS.iter().zip(meteo).enumerate() {
+    for (id, (station, m)) in STATIONS.iter().zip(meteo).enumerate() {
         let jour = |cle: &str, j: usize| {
             m["daily"][cle][j]
                 .as_f64()
-                .with_context(|| format!("{cle} absent pour {}", s.0))
+                .with_context(|| format!("{cle} absent pour {}", station.nom))
         };
         let mut jours = Vec::new();
         for j in 0..dates.len() {
             jours.push(Jour {
                 neige_cm: m["hourly"]["snow_depth"][j * 24 + 12]
                     .as_f64()
-                    .with_context(|| format!("neige absente pour {}", s.0))?
+                    .with_context(|| format!("neige absente pour {}", station.nom))?
                     * 100.0,
                 fraiche_cm: jour("snowfall_sum", j)?,
                 vent_kmh: jour("wind_speed_10m_max", j)?,
@@ -169,18 +183,10 @@ async fn previsions() -> Result<Reponse> {
                 temp_max: jour("temperature_2m_max", j)?,
                 code: m["daily"]["weather_code"][j]
                     .as_u64()
-                    .with_context(|| format!("code météo absent pour {}", s.0))?,
+                    .with_context(|| format!("code météo absent pour {}", station.nom))?,
             });
         }
-        stations.push(Station {
-            id,
-            nom: s.0,
-            pays: s.1,
-            lat: s.2,
-            lon: s.3,
-            alt: s.4,
-            jours,
-        });
+        stations.push(Bulletin { id, station, jours });
     }
     Ok(Reponse { dates, stations })
 }
@@ -207,20 +213,22 @@ async fn accueil() -> Html<&'static str> {
 /// Page du bulletin d'un pays, si une station au moins s'y trouve. Le nom du pays est écrit ici,
 /// côté serveur : le titre est lisible avant que les prévisions n'arrivent.
 fn page_pays(code: &str) -> Option<String> {
-    let station = STATIONS.iter().find(|s| s.1.eq_ignore_ascii_case(code))?;
-    Some(include_str!("pays.html").replace("__PAYS__", &echappe(nom_pays(station.1))))
+    let station = STATIONS
+        .iter()
+        .find(|s| s.pays.eq_ignore_ascii_case(code))?;
+    Some(include_str!("pays.html").replace("__PAYS__", &echappe(nom_pays(&station.pays))))
 }
 
 /// Page d'une station. Nom, pays et altitude sont connus sans appel réseau : ils sont écrits ici,
 /// et seuls les chiffres de la météo arrivent ensuite dans le navigateur.
 fn page_station(n: usize) -> Option<String> {
-    let &(nom, pays, _, _, alt) = STATIONS.get(n)?;
+    let station = STATIONS.get(n)?;
     Some(
         include_str!("station.html")
-            .replace("__NOM__", &echappe(nom))
-            .replace("__CODE__", &pays.to_ascii_lowercase())
-            .replace("__PAYS__", &echappe(nom_pays(pays)))
-            .replace("__ALT__", &milliers(alt)),
+            .replace("__NOM__", &echappe(&station.nom))
+            .replace("__CODE__", &station.pays.to_ascii_lowercase())
+            .replace("__PAYS__", &echappe(nom_pays(&station.pays)))
+            .replace("__ALT__", &milliers(station.alt)),
     )
 }
 
@@ -304,19 +312,25 @@ async fn pistes(
 /// Météo détaillée d'une station, pour sa fiche.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 async fn meteo(Path(n): Path<usize>) -> Result<Json<Value>, StatusCode> {
-    let &(nom, pays, lat, lon, alt) = STATIONS.get(n).ok_or(StatusCode::NOT_FOUND)?;
+    let station = STATIONS.get(n).ok_or(StatusCode::NOT_FOUND)?;
     let url = format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&elevation={alt}\
+        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&elevation={}\
          &hourly=snow_depth&daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-         &forecast_days=7&timezone=Europe%2FParis"
+         &forecast_days=7&timezone=Europe%2FParis",
+        station.lat, station.lon, station.alt,
     );
     let previsions = json(&url).await.map_err(|e| {
-        journal(&format!("météo {nom} : {e:#}"));
+        journal(&format!("météo {} : {e:#}", station.nom));
         StatusCode::BAD_GATEWAY
     })?;
-    Ok(Json(
-        serde_json::json!({"nom": nom, "pays": pays, "lat": lat, "lon": lon, "alt": alt, "meteo": previsions}),
-    ))
+    Ok(Json(serde_json::json!({
+        "nom": station.nom,
+        "pays": station.pays,
+        "lat": station.lat,
+        "lon": station.lon,
+        "alt": station.alt,
+        "meteo": previsions,
+    })))
 }
 
 /// Routes du site. `cle_carto` vient de `CARTO_KEY` : variable d'environnement en local,
@@ -354,7 +368,71 @@ async fn fetch(
 
 #[cfg(test)]
 mod tests {
-    use super::{STATIONS, cle_sure, echappe, milliers, nom_pays, page_pays, page_station};
+    use super::{
+        Bulletin, DONNEES_STATIONS, STATIONS, cle_sure, echappe, lire_stations, milliers, nom_pays,
+        page_pays, page_station,
+    };
+    use std::collections::HashSet;
+
+    #[test]
+    fn le_fichier_des_stations_est_lisible_et_sans_doublon() {
+        let stations = lire_stations(DONNEES_STATIONS).expect("should parse stations.json");
+
+        assert!(!stations.is_empty(), "aucune station dans le fichier");
+        let mut noms = HashSet::new();
+        let mut positions = HashSet::new();
+        for s in &stations {
+            assert!(!s.nom.trim().is_empty(), "station sans nom");
+            assert!(
+                (-90.0..=90.0).contains(&s.lat) && (-180.0..=180.0).contains(&s.lon),
+                "coordonnées hors bornes : {}",
+                s.nom
+            );
+            assert!(
+                noms.insert((s.nom.to_lowercase(), s.pays.to_uppercase())),
+                "station en double : {} ({})",
+                s.nom,
+                s.pays
+            );
+            assert!(
+                positions.insert((s.lat.to_bits(), s.lon.to_bits())),
+                "coordonnées en double : {}",
+                s.nom
+            );
+        }
+    }
+
+    #[test]
+    fn lire_stations_refuse_un_fichier_mal_forme() {
+        assert!(lire_stations("").is_err(), "texte vide");
+        assert!(
+            lire_stations(r#"[{"nom": "Gourette"}]"#).is_err(),
+            "champs absents"
+        );
+        assert!(
+            lire_stations(
+                r#"[{"nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "massif": "x"}]"#
+            )
+            .is_err(),
+            "champ inconnu"
+        );
+    }
+
+    #[test]
+    fn bulletin_garde_la_forme_json_de_l_api() {
+        let bulletin = Bulletin {
+            id: 1,
+            station: &STATIONS[1],
+            jours: Vec::new(),
+        };
+
+        let json = serde_json::to_string(&bulletin).expect("should serialize a bulletin");
+
+        assert_eq!(
+            json,
+            r#"{"id":1,"nom":"Gourette","pays":"FR","lat":42.958,"lon":-0.333,"alt":1800,"jours":[]}"#
+        );
+    }
 
     #[test]
     fn page_station_ecrit_le_nom_le_pays_et_l_altitude() {
@@ -384,8 +462,8 @@ mod tests {
 
     #[test]
     fn chaque_station_a_un_pays_nomme() {
-        for s in STATIONS {
-            assert_ne!(nom_pays(s.1), s.1, "pays sans nom : {}", s.1);
+        for s in STATIONS.iter() {
+            assert_ne!(nom_pays(&s.pays), s.pays, "pays sans nom : {}", s.pays);
         }
     }
 
