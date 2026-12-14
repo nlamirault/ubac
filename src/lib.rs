@@ -10,7 +10,7 @@ use axum::{
     Json, Router,
     extract::{Path, State},
     http::{HeaderValue, StatusCode, header},
-    response::Html,
+    response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,9 @@ use std::sync::{LazyLock, Once};
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Station {
+    /// Adresse stable de la station, /station/{slug} : minuscules ASCII, chiffres et tirets,
+    /// tirée du nom sans accents. Elle ne change plus une fois publiée.
+    slug: String,
     nom: String,
     /// Code du pays, à deux lettres.
     pays: String,
@@ -33,7 +36,8 @@ struct Station {
 }
 
 /// Fichier des stations, embarqué à la compilation : ajouter une station ne demande aucun
-/// changement de code. L'ordre compte, la position d'une station est son adresse, /station/{n}.
+/// changement de code. L'ordre ne compte pas pour les adresses : une station est désignée par son
+/// slug, /station/{slug}.
 /// Les Pyrénées servent de premier jeu de données, avant d'autres massifs et pays.
 const DONNEES_STATIONS: &str = include_str!("stations.json");
 
@@ -49,6 +53,36 @@ fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
 static STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
     lire_stations(DONNEES_STATIONS).expect("should parse the embedded stations.json")
 });
+
+/// Station désignée par son slug, s'il existe.
+fn station_par_slug(slug: &str) -> Option<&'static Station> {
+    STATIONS.iter().find(|s| s.slug == slug)
+}
+
+/// Slugs des stations aux anciennes adresses /station/{n}, n étant la position dans la liste
+/// d'alors. Ces adresses ont été publiques : elles renvoient à l'adresse par slug. La liste est
+/// figée, elle ne suit ni l'ordre ni les ajouts de `stations.json`.
+const ANCIENNES_POSITIONS: [&str; 11] = [
+    "la-pierre-saint-martin",
+    "gourette",
+    "cauterets",
+    "luz-ardiden",
+    "grand-tourmalet",
+    "piau-engaly",
+    "saint-lary",
+    "peyragudes",
+    "baqueira-beret",
+    "ax-3-domaines",
+    "les-angles",
+];
+
+/// Slug de la station qu'une ancienne adresse numérique désignait. Seule l'écriture d'origine
+/// compte : « 3 », pas « 03 » ni « +3 ».
+fn slug_ancienne_position(adresse: &str) -> Option<&'static str> {
+    let n: usize = adresse.parse().ok()?;
+    let slug = ANCIENNES_POSITIONS.get(n)?;
+    (n.to_string() == adresse).then_some(slug)
+}
 
 /// (code, nom) des pays suivis. Les mêmes noms sont dans `PAYS`, dans `src/commun.js`.
 const PAYS: &[(&str, &str)] = &[("FR", "France"), ("ES", "Espagne")];
@@ -112,9 +146,8 @@ struct Jour {
 /// Bulletin d'une station : la station et ses prévisions, jour par jour.
 #[derive(Serialize)]
 struct Bulletin {
-    /// Position dans STATIONS : sert d'adresse à la fiche, /station/{id}.
-    id: usize,
-    /// Écrite à plat : nom, pays, lat, lon et alt sont au même niveau que `id` et `jours`.
+    /// Écrite à plat : slug, nom, pays, lat, lon et alt sont au même niveau que `jours`. Le slug
+    /// sert d'adresse à la fiche, /station/{slug}.
     #[serde(flatten)]
     station: &'static Station,
     jours: Vec<Jour>,
@@ -164,7 +197,7 @@ async fn previsions() -> Result<Reponse> {
         .collect();
 
     let mut stations = Vec::new();
-    for (id, (station, m)) in STATIONS.iter().zip(meteo).enumerate() {
+    for (station, m) in STATIONS.iter().zip(meteo) {
         let jour = |cle: &str, j: usize| {
             m["daily"][cle][j]
                 .as_f64()
@@ -186,7 +219,7 @@ async fn previsions() -> Result<Reponse> {
                     .with_context(|| format!("code météo absent pour {}", station.nom))?,
             });
         }
-        stations.push(Bulletin { id, station, jours });
+        stations.push(Bulletin { station, jours });
     }
     Ok(Reponse { dates, stations })
 }
@@ -230,8 +263,8 @@ fn page_pays(code: &str) -> Option<String> {
 
 /// Page d'une station. Nom, pays et altitude sont connus sans appel réseau : ils sont écrits ici,
 /// et seuls les chiffres de la météo arrivent ensuite dans le navigateur.
-fn page_station(n: usize) -> Option<String> {
-    let station = STATIONS.get(n)?;
+fn page_station(slug: &str) -> Option<String> {
+    let station = station_par_slug(slug)?;
     Some(
         include_str!("station.html")
             .replace("__NOM__", &echappe(&station.nom))
@@ -246,9 +279,16 @@ async fn pays(Path(code): Path<String>) -> Result<Html<String>, StatusCode> {
     page_pays(&code).map(Html).ok_or(StatusCode::NOT_FOUND)
 }
 
-/// Page d'une station : /station/{n}, n étant sa position dans STATIONS.
-async fn fiche(Path(n): Path<usize>) -> Result<Html<String>, StatusCode> {
-    page_station(n).map(Html).ok_or(StatusCode::NOT_FOUND)
+/// Page d'une station : /station/{slug}. Une ancienne adresse numérique, /station/{n}, est
+/// redirigée pour de bon vers l'adresse par slug.
+async fn fiche(Path(slug): Path<String>) -> Response {
+    if let Some(page) = page_station(&slug) {
+        return Html(page).into_response();
+    }
+    match slug_ancienne_position(&slug) {
+        Some(slug) => Redirect::permanent(&format!("/station/{slug}")).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn style() -> ([(header::HeaderName, &'static str); 1], &'static str) {
@@ -359,10 +399,10 @@ async fn pistes(
     ))
 }
 
-/// Météo détaillée d'une station, pour sa fiche.
+/// Météo détaillée d'une station, pour sa fiche : /api/meteo/{slug}.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
-async fn meteo(Path(n): Path<usize>) -> Result<Json<Value>, StatusCode> {
-    let station = STATIONS.get(n).ok_or(StatusCode::NOT_FOUND)?;
+async fn meteo(Path(slug): Path<String>) -> Result<Json<Value>, StatusCode> {
+    let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&elevation={}\
          &hourly=snow_depth&daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
@@ -396,13 +436,13 @@ pub fn routeur(carto_key: &str) -> Router {
     Router::new()
         .route("/", get(accueil))
         .route("/pays/{code}", get(pays))
-        .route("/station/{n}", get(fiche))
+        .route("/station/{slug}", get(fiche))
         .route("/style.css", get(style))
         .route("/commun.js", get(commun))
         .route("/logo.svg", get(logo))
         .route("/favicon.svg", get(favicon))
         .route("/api/stations", get(api))
-        .route("/api/meteo/{n}", get(meteo))
+        .route("/api/meteo/{slug}", get(meteo))
         .route("/pistes/{z}/{x}/{y}", get(pistes))
         .route("/map/style.json", get(map_style))
         .with_state(carto_key.to_owned())
@@ -427,8 +467,9 @@ async fn fetch(
 #[cfg(test)]
 mod tests {
     use super::{
-        Bulletin, DONNEES_STATIONS, STATIONS, ZOOM_MAX, carto_style_url, commun, echappe,
-        lire_stations, milliers, nom_pays, page_pays, page_station, tuile_existe,
+        ANCIENNES_POSITIONS, Bulletin, DONNEES_STATIONS, STATIONS, ZOOM_MAX, carto_style_url,
+        commun, echappe, lire_stations, milliers, nom_pays, page_pays, page_station,
+        slug_ancienne_position, station_par_slug, tuile_existe,
     };
     use std::collections::HashSet;
 
@@ -461,6 +502,64 @@ mod tests {
     }
 
     #[test]
+    fn les_slugs_sont_uniques_et_bien_formes() {
+        let stations = lire_stations(DONNEES_STATIONS).expect("should parse stations.json");
+
+        let mut slugs = HashSet::new();
+        for s in &stations {
+            assert!(!s.slug.is_empty(), "station sans slug : {}", s.nom);
+            assert!(
+                s.slug
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+                "slug hors minuscules ASCII, chiffres et tirets : {}",
+                s.slug
+            );
+            assert!(
+                !s.slug.starts_with('-') && !s.slug.ends_with('-') && !s.slug.contains("--"),
+                "tiret en trop dans le slug : {}",
+                s.slug
+            );
+            assert!(
+                slug_ancienne_position(&s.slug).is_none(),
+                "slug pris pour une ancienne adresse numérique : {}",
+                s.slug
+            );
+            assert!(slugs.insert(s.slug.as_str()), "slug en double : {}", s.slug);
+        }
+    }
+
+    #[test]
+    fn station_par_slug_ne_depend_pas_de_l_ordre() {
+        for s in STATIONS.iter().rev() {
+            let trouvee = station_par_slug(&s.slug).expect("station du fichier");
+            assert_eq!(trouvee.nom, s.nom, "mauvaise station pour {}", s.slug);
+        }
+        assert!(station_par_slug("inconnue").is_none());
+        assert!(station_par_slug("Gourette").is_none(), "la casse compte");
+        assert!(
+            station_par_slug("3").is_none(),
+            "une position n'est pas un slug"
+        );
+    }
+
+    #[test]
+    fn les_anciennes_positions_menent_a_une_station() {
+        for (n, slug) in ANCIENNES_POSITIONS.iter().enumerate() {
+            assert_eq!(slug_ancienne_position(&n.to_string()), Some(*slug));
+            assert!(
+                station_par_slug(slug).is_some(),
+                "ancienne adresse {n} sans station : {slug}"
+            );
+        }
+        assert_eq!(slug_ancienne_position("1"), Some("gourette"));
+        assert_eq!(slug_ancienne_position("8"), Some("baqueira-beret"));
+        for adresse in ["11", "01", "+1", "-1", "", "gourette"] {
+            assert_eq!(slug_ancienne_position(adresse), None, "adresse {adresse:?}");
+        }
+    }
+
+    #[test]
     fn lire_stations_refuse_un_fichier_mal_forme() {
         assert!(lire_stations("").is_err(), "texte vide");
         assert!(
@@ -469,7 +568,14 @@ mod tests {
         );
         assert!(
             lire_stations(
-                r#"[{"nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "massif": "x"}]"#
+                r#"[{"nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800}]"#
+            )
+            .is_err(),
+            "slug absent"
+        );
+        assert!(
+            lire_stations(
+                r#"[{"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "massif": "x"}]"#
             )
             .is_err(),
             "champ inconnu"
@@ -479,8 +585,7 @@ mod tests {
     #[test]
     fn bulletin_garde_la_forme_json_de_l_api() {
         let bulletin = Bulletin {
-            id: 1,
-            station: &STATIONS[1],
+            station: station_par_slug("gourette").expect("station du fichier"),
             jours: Vec::new(),
         };
 
@@ -488,13 +593,13 @@ mod tests {
 
         assert_eq!(
             json,
-            r#"{"id":1,"nom":"Gourette","pays":"FR","lat":42.958,"lon":-0.333,"alt":1800,"jours":[]}"#
+            r#"{"slug":"gourette","nom":"Gourette","pays":"FR","lat":42.958,"lon":-0.333,"alt":1800,"jours":[]}"#
         );
     }
 
     #[test]
     fn page_station_ecrit_le_nom_le_pays_et_l_altitude() {
-        let page = page_station(0).expect("première station");
+        let page = page_station("la-pierre-saint-martin").expect("station du fichier");
         assert!(page.contains("<h1 class=\"mot\">La Pierre Saint-Martin</h1>"));
         assert!(page.contains("<title>Ubac : La Pierre Saint-Martin, météo et pistes</title>"));
         assert!(page.contains("href=\"/pays/fr\">← France : toutes les stations</a>"));
@@ -504,7 +609,11 @@ mod tests {
 
     #[test]
     fn page_station_inconnue() {
-        assert!(page_station(STATIONS.len()).is_none());
+        assert!(page_station("inconnue").is_none());
+        assert!(
+            page_station("0").is_none(),
+            "une position n'est pas un slug"
+        );
     }
 
     #[test]
