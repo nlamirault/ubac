@@ -69,3 +69,48 @@ jobs:
       run: |
         cargo install cargo-audit
         cargo audit
+
+  # The Cloudflare Worker is the library compiled for wasm32-unknown-unknown: it has its own
+  # dependencies and `cfg(target_arch = "wasm32")` code paths, which the native job never compiles.
+  # Only `--lib`: the binary and the integration tests are native only (tokio). No Cloudflare
+  # credential is needed, so the job also runs on pull requests from forks.
+  wasm:
+    name: Check the Worker (wasm32)
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      with:
+        toolchain: stable
+        targets: wasm32-unknown-unknown
+        components: clippy
+
+    - name: Cache cargo registry
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/registry
+        key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+
+    - name: Cache cargo index
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/git
+        key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
+
+    - name: Cache cargo build
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target
+        key: ${{ runner.os }}-cargo-build-target-wasm32-${{ hashFiles('**/Cargo.lock') }}
+
+    - name: Check
+      run: cargo check --target wasm32-unknown-unknown --all-features --lib
+
+    - name: Run clippy
+      run: cargo clippy --target wasm32-unknown-unknown --all-features --lib -- -D warnings
