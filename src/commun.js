@@ -1,4 +1,5 @@
-// Fonctions partagées par les trois pages. Les noms de PAYS sont aussi dans src/lib.rs.
+// Fonctions partagées par les trois pages. PAYS, {code: nom} des pays des stations, est écrit par
+// le serveur en tête de ce script (script_pays, dans src/lib.rs) : il n'y a pas de liste ici.
 const $ = q => document.querySelector(q);
 
 /** Crée un élément sans passer par innerHTML : les textes venus du réseau restent du texte. */
@@ -46,7 +47,6 @@ function erreurChargement(cible, recommencer) {
   if (apresEssai) bouton.focus();
 }
 
-const PAYS = {FR: 'France', ES: 'Espagne'};
 // « || 0 » évite d'afficher « -0 ».
 const nb = n => (Math.round(n) || 0).toLocaleString('fr-FR');
 const versDate = d => new Date(d + 'T12:00');
@@ -66,6 +66,15 @@ const MESURES = {
 };
 /** La station en tête pour une mesure, le jour i. */
 const enTete = (stations, i, cle) => stations.reduce((a, b) => b.jours[i][cle] > a.jours[i][cle] ? b : a);
+
+/**
+ * Ruban défilant : une station par étiquette, avec sa valeur. La série est écrite deux fois,
+ * la seconde cachée aux lecteurs d'écran, pour que l'animation boucle sans saut.
+ */
+function defiler(cible, stations, valeur) {
+  const serie = bis => stations.map(s => h('span', bis ? {class: 'bis', 'aria-hidden': 'true'} : {}, s.nom, h('b', {}, valeur(s))));
+  cible.replaceChildren(...serie(false), ...serie(true));
+}
 
 const PISTES = {
   novice: ['Vertes', '#1E8E4A'], easy: ['Bleues', '#1D6FE0'], intermediate: ['Rouges', '#D4322A'],
