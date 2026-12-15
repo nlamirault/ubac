@@ -335,7 +335,7 @@ There is one theme. The dark band and the white page are two parts of the same p
 
 ## Typography
 
-Two families, both from Google Fonts, loaded with `display=swap`:
+Two families, served by the site as WOFF2 files (`assets/fonts/`), loaded with `font-display: swap`:
 
 - **Bricolage Grotesque** (600, 800): every heading, number and name. Stack `--titre`:
   `'Bricolage Grotesque','DM Sans',system-ui,sans-serif`.

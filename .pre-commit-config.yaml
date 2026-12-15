@@ -13,6 +13,8 @@ repos:
   hooks:
   - id: trailing-whitespace
     name: "📁 filesystem /📝 files - check whitespace"
+    # The font licenses are kept as their authors published them, trailing spaces included.
+    exclude: "^assets/fonts/OFL-.*\\.txt$"
     priority: 0
   - id: end-of-file-fixer
     name: "📁 filesystem /📝 files - check end of file"

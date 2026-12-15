@@ -286,3 +286,97 @@ async fn tile_path_that_is_not_a_number_is_a_bad_request() {
         "x above u32"
     );
 }
+
+/// Les quatre fichiers de polices que `style.css` déclare.
+const POLICES: [&str; 4] = [
+    "/fonts/bricolage-grotesque-1.001-latin.woff2",
+    "/fonts/bricolage-grotesque-1.001-latin-ext.woff2",
+    "/fonts/dm-sans-4.004-latin.woff2",
+    "/fonts/dm-sans-4.004-latin-ext.woff2",
+];
+
+#[tokio::test]
+async fn police_servie_en_woff2_avec_un_cache_long() {
+    let base = serve("").await;
+    let client = client_without_redirect();
+
+    for chemin in POLICES {
+        let reponse = client
+            .get(format!("{base}{chemin}"))
+            .send()
+            .await
+            .expect("should reach the local server");
+
+        assert_eq!(
+            reponse.status(),
+            reqwest::StatusCode::OK,
+            "statut inattendu pour {chemin}"
+        );
+        let entetes = reponse.headers();
+        assert_eq!(
+            entetes
+                .get(reqwest::header::CONTENT_TYPE)
+                .expect("should carry a Content-Type header"),
+            "font/woff2",
+            "type de contenu de {chemin}"
+        );
+        assert_eq!(
+            entetes
+                .get(reqwest::header::CACHE_CONTROL)
+                .expect("should carry a Cache-Control header"),
+            "public, max-age=31536000, immutable",
+            "cache de {chemin}"
+        );
+        let octets = reponse.bytes().await.expect("should read the font");
+        assert!(
+            octets.starts_with(b"wOF2"),
+            "{chemin} n'est pas un fichier WOFF2"
+        );
+    }
+}
+
+#[tokio::test]
+async fn police_inconnue_donne_404() {
+    assert_eq!(
+        status("/fonts/inconnue.woff2").await,
+        reqwest::StatusCode::NOT_FOUND
+    );
+}
+
+/// Aucune page ni feuille de style servie ne renvoie le navigateur vers Google Fonts, et chaque
+/// police déclarée dans `style.css` est un fichier que le routeur sert.
+#[tokio::test]
+async fn aucune_page_n_appelle_google_fonts() {
+    let base = serve("").await;
+    let client = client_without_redirect();
+
+    for chemin in ["/", "/pays/fr", "/station/gourette", "/style.css"] {
+        let reponse = client
+            .get(format!("{base}{chemin}"))
+            .send()
+            .await
+            .expect("should reach the local server");
+
+        assert_eq!(
+            reponse.status(),
+            reqwest::StatusCode::OK,
+            "statut inattendu pour {chemin}"
+        );
+        let contenu = reponse.text().await.expect("should read the body");
+        for hote in ["fonts.googleapis.com", "fonts.gstatic.com"] {
+            assert!(!contenu.contains(hote), "{chemin} appelle encore {hote}");
+        }
+        if chemin == "/style.css" {
+            let declarees: std::collections::BTreeSet<&str> = contenu
+                .split("src:url(")
+                .skip(1)
+                .filter_map(|suite| suite.split(')').next())
+                .collect();
+            let servies: std::collections::BTreeSet<&str> = POLICES.into_iter().collect();
+            assert_eq!(
+                declarees, servies,
+                "style.css et le routeur ne nomment pas les mêmes polices"
+            );
+        }
+    }
+}

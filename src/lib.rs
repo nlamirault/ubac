@@ -554,6 +554,34 @@ async fn favicon() -> Svg {
     svg(include_str!("../assets/logo/favicon.svg"))
 }
 
+type Police = ([(header::HeaderName, &'static str); 2], &'static [u8]);
+
+/// Polices des pages, servies par le site : le navigateur n'appelle plus Google Fonts. Le nom
+/// du fichier porte la version de la police ; une nouvelle version change donc d'adresse, et le
+/// navigateur peut garder le fichier un an sans le redemander.
+async fn police(Path(fichier): Path<String>) -> Result<Police, StatusCode> {
+    let octets: &'static [u8] = match fichier.as_str() {
+        "bricolage-grotesque-1.001-latin.woff2" => {
+            include_bytes!("../assets/fonts/bricolage-grotesque-1.001-latin.woff2")
+        }
+        "bricolage-grotesque-1.001-latin-ext.woff2" => {
+            include_bytes!("../assets/fonts/bricolage-grotesque-1.001-latin-ext.woff2")
+        }
+        "dm-sans-4.004-latin.woff2" => include_bytes!("../assets/fonts/dm-sans-4.004-latin.woff2"),
+        "dm-sans-4.004-latin-ext.woff2" => {
+            include_bytes!("../assets/fonts/dm-sans-4.004-latin-ext.woff2")
+        }
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        octets,
+    ))
+}
+
 /// Script shared by the pages. It holds no key: the map loads its style from /map/style.json.
 async fn commun() -> ([(header::HeaderName, &'static str); 1], &'static str) {
     (
@@ -675,6 +703,7 @@ pub fn routeur(carto_key: &str) -> Router {
         .route("/commun.js", get(commun))
         .route("/logo.svg", get(logo))
         .route("/favicon.svg", get(favicon))
+        .route("/fonts/{fichier}", get(police))
         .route("/api/stations", get(api))
         .route("/api/meteo/{slug}", get(meteo))
         .route("/pistes/{z}/{x}/{y}", get(pistes))
@@ -702,8 +731,8 @@ async fn fetch(
 mod tests {
     use super::{
         ANCIENNES_POSITIONS, Bulletin, DONNEES_PAYS, DONNEES_STATIONS, STATIONS, Station, ZOOM_MAX,
-        carto_style_url, commun, echappe, host_is_sound, lire_stations, milliers, nom_pays, origin,
-        jours_communs, lire_pays, page_pays, page_station, script_pays, slug_ancienne_position,
+        carto_style_url, commun, echappe, host_is_sound, jours_communs, lire_pays, lire_stations,
+        milliers, nom_pays, origin, page_pays, page_station, script_pays, slug_ancienne_position,
         station_html, station_par_slug, tuile_existe,
     };
     use axum::http::{HeaderMap, HeaderValue, Uri, header};
