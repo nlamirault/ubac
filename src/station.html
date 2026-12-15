@@ -122,8 +122,12 @@ async function domaine(carte, pret, lat, lon) {
   }
   // Nom, pays et altitude sont déjà dans la page, écrits par le serveur : seuls les chiffres arrivent ici.
   const {daily: d, hourly: hh} = s.meteo;
-  const sol = i => hh.snow_depth[i * 24 + 12] * 100;
-  $('#sol').textContent = nb(sol(0)) + ' cm';
+  // Snow depth at 12:00 of day i, found by its timestamp in hourly.time: a day does not have to hold 24 values.
+  const sol = i => {
+    const m = hh.snow_depth[hh.time.indexOf(d.time[i] + 'T12:00')];
+    return m == null ? '– cm' : nb(m * 100) + ' cm';
+  };
+  $('#sol').textContent = sol(0);
   $('#fraiche').textContent = '+' + nb(d.snowfall_sum[0]) + ' cm';
   $('#vent').textContent = nb(d.wind_speed_10m_max[0]) + ' km/h';
   $('#etat').textContent = 'Prévision d’un modèle Open-Meteo, pas un relevé.';
@@ -133,7 +137,7 @@ async function domaine(carte, pret, lat, lon) {
     h('strong', {}, ciel(d.weather_code[i])),
     h('span', {}, `${nb(d.temperature_2m_min[i])} / ${nb(d.temperature_2m_max[i])} °C`),
     h('small', {}, `Vent ${nb(d.wind_speed_10m_max[i])} km/h`),
-    h('small', {}, `${nb(sol(i))} cm au sol`))));
+    h('small', {}, `${sol(i)} au sol`))));
   description(s.nom);
 
   let carte, pret;
