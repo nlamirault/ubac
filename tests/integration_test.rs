@@ -211,6 +211,64 @@ async fn weather_api_is_reached_by_slug() {
     }
 }
 
+// The router answers before any call to Open-Meteo: a country without a station is not found.
+#[tokio::test]
+async fn country_bulletin_of_an_unknown_country_is_not_found() {
+    assert_eq!(
+        status("/api/stations/xx").await,
+        reqwest::StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        status("/api/stations/france").await,
+        reqwest::StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn country_page_asks_for_the_stations_of_its_country_only() {
+    let base = serve("").await;
+
+    let country = page(&format!("{base}/pays/es")).await;
+
+    assert!(
+        country.contains("lire('/api/stations/' + code.toLowerCase())"),
+        "the country page does not ask for its own stations"
+    );
+    assert!(
+        !country.contains("lire('/api/stations')"),
+        "the country page still asks for every station"
+    );
+}
+
+/// A measure can be `null` in the API answers: the pages write figures through the helpers of
+/// the shared script, which show a dash for it.
+#[tokio::test]
+async fn pages_show_a_dash_for_a_missing_value() {
+    let base = serve("").await;
+
+    let script = page(&format!("{base}/commun.js")).await;
+
+    assert!(
+        script.contains("const nb = n => n == null ? '–' :"),
+        "a missing figure would be written as a zero"
+    );
+    assert!(
+        script.contains("const ciel = c => c == null ? '–' :"),
+        "a missing weather code would be written as a word"
+    );
+    for path in ["/", "/pays/fr", "/station/gourette"] {
+        let html = page(&format!("{base}{path}")).await;
+        assert!(
+            !html.contains("'+' + nb(") && !html.contains("+${nb("),
+            "{path} writes a sign in front of a value that can be missing"
+        );
+        assert!(
+            !html.contains("Math.max("),
+            "{path} compares values that can be missing as if they were zeros"
+        );
+    }
+}
+
 #[tokio::test]
 async fn shared_script_holds_no_key_and_no_placeholder() {
     let key = "test-key-123";
