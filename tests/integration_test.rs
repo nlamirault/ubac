@@ -3,12 +3,6 @@
 
 //! Integration tests for ubac
 
-#[test]
-fn test_basic() {
-    // Basic integration test
-    assert_eq!(2 + 2, 4);
-}
-
 /// Serves the router on a free local port and returns its base URL.
 async fn serve(carto_key: &str) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -186,29 +180,6 @@ async fn old_numeric_station_url_redirects_to_the_slug() {
         .get(reqwest::header::LOCATION)
         .expect("should carry a Location header");
     assert_eq!(location, "/station/gourette");
-}
-
-/// The handler calls Open-Meteo. Without network the relay answers 502, which still shows that
-/// the slug was resolved: an unknown slug answers 404 before any upstream call.
-#[tokio::test]
-async fn weather_api_is_reached_by_slug() {
-    let base = serve("").await;
-
-    let response = client_without_redirect()
-        .get(format!("{base}/api/meteo/gourette"))
-        .send()
-        .await
-        .expect("should reach the local server");
-
-    let status = response.status();
-    assert!(
-        status == reqwest::StatusCode::OK || status == reqwest::StatusCode::BAD_GATEWAY,
-        "unexpected status for a known slug: {status}"
-    );
-    if status == reqwest::StatusCode::OK {
-        let weather: serde_json::Value = response.json().await.expect("should read the JSON");
-        assert_eq!(weather["nom"], "Gourette");
-    }
 }
 
 // The router answers before any call to Open-Meteo: a country without a station is not found.

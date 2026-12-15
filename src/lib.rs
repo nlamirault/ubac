@@ -349,7 +349,8 @@ fn cached<T>(cache_control: &'static str, answer: T) -> Cached<T> {
     ([(header::CACHE_CONTROL, cache_control)], answer)
 }
 
-/// Open-Meteo forecast endpoint.
+/// Open-Meteo forecast endpoint. The router keeps it in its state, so a test can point the
+/// forecast routes at a local stand-in and never reach Open-Meteo.
 const FORECAST_ENDPOINT: &str = "https://api.open-meteo.com/v1/forecast";
 
 /// What every forecast request asks for: the series read into [`Forecast`], over 7 days, each
@@ -365,10 +366,10 @@ const FORECAST_PARAMETERS: &str = "hourly=snow_depth\
 /// stay near 3 kB, well under that.
 const MAX_LOCATIONS_PER_REQUEST: usize = 100;
 
-/// URL of the forecast of `stations`, the only place where the Open-Meteo query is written.
-/// Latitudes, longitudes and elevations are comma separated lists in the same order, and
+/// URL of the forecast of `stations` at `endpoint`, the only place where the Open-Meteo query is
+/// written. Latitudes, longitudes and elevations are comma separated lists in the same order, and
 /// Open-Meteo answers in that order.
-fn forecast_url(stations: &[&Station]) -> String {
+fn forecast_url(endpoint: &str, stations: &[&Station]) -> String {
     let list = |field: fn(&Station) -> String| {
         stations
             .iter()
@@ -377,7 +378,7 @@ fn forecast_url(stations: &[&Station]) -> String {
             .join(",")
     };
     format!(
-        "{FORECAST_ENDPOINT}?latitude={}&longitude={}&elevation={}&{FORECAST_PARAMETERS}",
+        "{endpoint}?latitude={}&longitude={}&elevation={}&{FORECAST_PARAMETERS}",
         list(|station| station.lat.to_string()),
         list(|station| station.lon.to_string()),
         list(|station| station.alt.to_string()),
@@ -395,11 +396,13 @@ async fn body(url: String) -> Result<String> {
         .await?)
 }
 
-/// Forecasts of `stations`, in their order, asked in requests of at most `size` locations.
+/// Forecasts of `stations`, in their order, asked at `endpoint` in requests of at most `size`
+/// locations.
 /// `fetch` answers the body of a URL: the network in the handlers, recorded answers in the tests.
 /// The requests run one after the other: this needs neither threads nor a runtime, so it works
 /// the same on the local server and on the Worker.
 async fn forecasts_in_batches<F, Fut>(
+    endpoint: &str,
     stations: &[&Station],
     size: usize,
     fetch: F,
@@ -410,15 +413,15 @@ where
 {
     let mut forecasts = Vec::with_capacity(stations.len());
     for batch in stations.chunks(size.max(1)) {
-        let answer = fetch(forecast_url(batch)).await?;
+        let answer = fetch(forecast_url(endpoint, batch)).await?;
         forecasts.extend(parse_forecasts(&answer, batch.len())?);
     }
     Ok(forecasts)
 }
 
-/// Forecasts of `stations`, in their order, from Open-Meteo.
-async fn fetch_forecasts(stations: &[&Station]) -> Result<Vec<Forecast>> {
-    forecasts_in_batches(stations, MAX_LOCATIONS_PER_REQUEST, body).await
+/// Forecasts of `stations`, in their order, from the Open-Meteo API at `endpoint`.
+async fn fetch_forecasts(endpoint: &str, stations: &[&Station]) -> Result<Vec<Forecast>> {
+    forecasts_in_batches(endpoint, stations, MAX_LOCATIONS_PER_REQUEST, body).await
 }
 
 /// Jours que toutes les stations ont en commun. Avec `timezone=auto`, Open-Meteo compte les jours
@@ -471,15 +474,16 @@ fn bulletins<'a>(stations: &[&'a Station], forecasts: &[Forecast]) -> Result<Rep
 
 /// Prévisions sur 7 jours de `stations`. Deux stations de fuseaux éloignés n'ont que 6 jours en
 /// commun pendant une partie de la journée.
-async fn previsions<'a>(stations: &[&'a Station]) -> Result<Reponse<'a>> {
-    bulletins(stations, &fetch_forecasts(stations).await?)
+async fn previsions<'a>(endpoint: &str, stations: &[&'a Station]) -> Result<Reponse<'a>> {
+    bulletins(stations, &fetch_forecasts(endpoint, stations).await?)
 }
 
 /// Bulletin of `stations` as an API answer; 502 when Open-Meteo cannot be read.
 async fn bulletin_response(
+    endpoint: &str,
     stations: &[&'static Station],
 ) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
-    previsions(stations)
+    previsions(endpoint, stations)
         .await
         .map(|bulletin| cached(CACHE_FORECAST, Json(bulletin)))
         .map_err(|e| {
@@ -490,9 +494,11 @@ async fn bulletin_response(
 
 /// Bulletin de toutes les stations : /api/stations.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
-async fn api() -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
+async fn api(
+    State(upstream): State<Upstream>,
+) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
     let stations: Vec<&Station> = STATIONS.iter().collect();
-    bulletin_response(&stations).await
+    bulletin_response(&upstream.forecast_endpoint, &stations).await
 }
 
 /// Stations of a country, by its two-letter code, whatever its case.
@@ -507,13 +513,14 @@ fn stations_in_country(code: &str) -> Vec<&'static Station> {
 /// stations only. A country without a station answers 404, before any call to Open-Meteo.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 async fn api_country(
+    State(upstream): State<Upstream>,
     Path(code): Path<String>,
 ) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
     let stations = stations_in_country(&code);
     if stations.is_empty() {
         return Err(StatusCode::NOT_FOUND);
     }
-    bulletin_response(&stations).await
+    bulletin_response(&upstream.forecast_endpoint, &stations).await
 }
 
 /// Basemap style, hosted by Carto.
@@ -699,11 +706,11 @@ async fn commun() -> Text {
 /// directly. The answer holds no key either, so it can be cached under its public address.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 async fn map_style(
-    State(carto_key): State<String>,
+    State(upstream): State<Upstream>,
 ) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), StatusCode> {
     let style = async {
         let response = CLIENT
-            .get(carto_style_url(&carto_key))
+            .get(carto_style_url(&upstream.carto_key))
             .send()
             .await?
             .error_for_status()?;
@@ -787,10 +794,11 @@ struct StationWeather<'a> {
 /// Météo détaillée d'une station, pour sa fiche : /api/meteo/{slug}.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 async fn meteo(
+    State(upstream): State<Upstream>,
     Path(slug): Path<String>,
 ) -> Result<Cached<Json<StationWeather<'static>>>, StatusCode> {
     let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
-    let forecast = fetch_forecasts(&[station])
+    let forecast = fetch_forecasts(&upstream.forecast_endpoint, &[station])
         .await
         .and_then(|forecasts| forecasts.into_iter().next().context("no forecast"))
         .map_err(|e| {
@@ -825,6 +833,21 @@ async fn no_store_by_default(mut response: Response) -> Response {
 /// Worker secret on Cloudflare. It is optional and never leaves the server: only the
 /// /map/style.json relay uses it.
 pub fn routeur(carto_key: &str) -> Router {
+    router_with(carto_key, FORECAST_ENDPOINT)
+}
+
+/// What the handlers that call another service read from the state of the router.
+#[derive(Clone)]
+struct Upstream {
+    /// Key of the Carto style, empty when there is none.
+    carto_key: String,
+    /// Address of the Open-Meteo forecast API.
+    forecast_endpoint: String,
+}
+
+/// The routes of [`routeur`], with the forecasts asked at `forecast_endpoint`: Open-Meteo for the
+/// site, a local stand-in for the tests.
+fn router_with(carto_key: &str, forecast_endpoint: &str) -> Router {
     let carto_key = carto_key.trim();
     if carto_key.is_empty() {
         CARTO_KEY_MISSING.call_once(|| {
@@ -846,7 +869,10 @@ pub fn routeur(carto_key: &str) -> Router {
         .route("/pistes/{z}/{x}/{y}", get(pistes))
         .route("/map/style.json", get(map_style))
         .layer(axum::middleware::map_response(no_store_by_default))
-        .with_state(carto_key.to_owned())
+        .with_state(Upstream {
+            carto_key: carto_key.to_owned(),
+            forecast_endpoint: forecast_endpoint.to_owned(),
+        })
 }
 
 /// Header that tells whether the Worker answered from its cache (`hit`) or asked upstream
@@ -1532,9 +1558,9 @@ mod tests {
 #[cfg(test)]
 mod forecast_tests {
     use super::{
-        Forecast, ForecastError, Hourly, MAX_LOCATIONS_PER_REQUEST, Station, bulletins,
-        forecast_url, forecasts_in_batches, lire_stations, parse_forecasts, snow_depth_at_noon,
-        station_par_slug,
+        FORECAST_ENDPOINT, Forecast, ForecastError, Hourly, MAX_LOCATIONS_PER_REQUEST, Station,
+        bulletins, forecast_url, forecasts_in_batches, lire_stations, parse_forecasts,
+        snow_depth_at_noon, station_par_slug,
     };
     use anyhow::Result;
     use serde_json::{Value, json};
@@ -1800,8 +1826,8 @@ mod forecast_tests {
     fn forecast_url_is_the_recorded_request() {
         let gourette = station_par_slug("gourette").expect("should be a known station");
 
-        let one = forecast_url(&[gourette]);
-        let three = forecast_url(&three_stations());
+        let one = forecast_url(FORECAST_ENDPOINT, &[gourette]);
+        let three = forecast_url(FORECAST_ENDPOINT, &three_stations());
 
         assert_eq!(
             one,
@@ -1855,9 +1881,14 @@ mod forecast_tests {
             async move { Result::<String>::Ok(Value::from(answer).to_string()) }
         };
 
-        let forecasts = forecasts_in_batches(&stations, MAX_LOCATIONS_PER_REQUEST, fetch)
-            .await
-            .expect("should read every batch");
+        let forecasts = forecasts_in_batches(
+            FORECAST_ENDPOINT,
+            &stations,
+            MAX_LOCATIONS_PER_REQUEST,
+            fetch,
+        )
+        .await
+        .expect("should read every batch");
 
         assert_eq!(MAX_LOCATIONS_PER_REQUEST, 100);
         assert_eq!(forecasts.len(), 250);
@@ -1893,7 +1924,7 @@ mod forecast_tests {
             async move { Result::<String>::Ok(body.to_owned()) }
         };
 
-        let forecasts = forecasts_in_batches(&stations, 3, fetch)
+        let forecasts = forecasts_in_batches(FORECAST_ENDPOINT, &stations, 3, fetch)
             .await
             .expect("should read both batches");
 
@@ -1929,7 +1960,7 @@ mod forecast_tests {
             }
         };
 
-        let forecasts = forecasts_in_batches(&stations, 2, fetch).await;
+        let forecasts = forecasts_in_batches(FORECAST_ENDPOINT, &stations, 2, fetch).await;
 
         assert!(
             forecasts.is_err(),
@@ -2128,5 +2159,256 @@ mod cache_tests {
     #[test]
     fn a_uri_without_a_host_has_no_cache_key() {
         assert_eq!(key("/api/stations"), None);
+    }
+}
+
+/// The routes through `tower::ServiceExt::oneshot`, without a socket for the router itself. The
+/// forecast routes ask a stand-in for Open-Meteo on a loopback port, which answers a recorded
+/// forecast and keeps the query of each request: no test here reaches another host.
+#[cfg(test)]
+mod router_tests {
+    use super::{CACHE_FORECAST, CACHE_NONE, STATIONS, router_with, routeur, stations_in_country};
+    use axum::Router;
+    use axum::body::Body;
+    use axum::extract::RawQuery;
+    use axum::http::{Request, StatusCode, header};
+    use axum::response::Response;
+    use axum::routing::get;
+    use serde_json::Value;
+    use std::sync::{Arc, Mutex};
+    use tower::ServiceExt as _;
+
+    /// Recorded answer for Gourette alone: a single object.
+    const ONE_STATION: &str = include_str!("../tests/fixtures/open-meteo-one-station-arome.json");
+
+    /// Queries received by a stand-in for Open-Meteo, in the order of the requests.
+    type Queries = Arc<Mutex<Vec<String>>>;
+
+    /// Number of locations a forecast query asks for.
+    fn locations(query: &str) -> usize {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("latitude="))
+            .map_or(0, |latitudes| latitudes.split(',').count())
+    }
+
+    /// Serves a stand-in for the Open-Meteo forecast API on a free loopback port. It answers
+    /// `status` and, as Open-Meteo does, one object for one location and a list for several, each
+    /// forecast being `forecast`. Returns its endpoint and the queries it receives.
+    async fn open_meteo_stand_in(status: StatusCode, forecast: &'static str) -> (String, Queries) {
+        let queries = Queries::default();
+        let received = Arc::clone(&queries);
+        let answer = move |RawQuery(query): RawQuery| {
+            let query = query.unwrap_or_default();
+            let count = locations(&query);
+            received
+                .lock()
+                .expect("should lock the queries")
+                .push(query);
+            let body = if count == 1 {
+                forecast.to_owned()
+            } else {
+                format!("[{}]", vec![forecast; count].join(","))
+            };
+            async move { (status, body) }
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("should bind a free loopback port");
+        let address = listener
+            .local_addr()
+            .expect("should read the local address");
+        let stand_in = Router::new().route("/v1/forecast", get(answer));
+        tokio::spawn(async move { axum::serve(listener, stand_in).await });
+        (format!("http://{address}/v1/forecast"), queries)
+    }
+
+    /// Answer of `router` to a GET on `path`.
+    async fn answer(router: Router, path: &str) -> Response {
+        let request = Request::builder()
+            .uri(path)
+            .header(header::HOST, "ubac.example")
+            .body(Body::empty())
+            .expect("should build the request");
+        router
+            .oneshot(request)
+            .await
+            .expect("should answer the request")
+    }
+
+    /// Value of the header `name` of `response`.
+    fn header_value(response: &Response, name: header::HeaderName) -> Option<&str> {
+        response
+            .headers()
+            .get(name)
+            .map(|value| value.to_str().expect("should be ASCII"))
+    }
+
+    /// Body of `response`, read as JSON.
+    async fn json(response: Response) -> Value {
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("should read the body");
+        serde_json::from_slice(&bytes).expect("should be JSON")
+    }
+
+    fn received(queries: &Queries) -> Vec<String> {
+        queries.lock().expect("should lock the queries").clone()
+    }
+
+    // The fonts are left out: `police_servie_en_woff2_avec_un_cache_long` reads the four of them.
+    #[tokio::test]
+    async fn static_routes_answer_with_their_content_type() {
+        let html = "text/html; charset=utf-8";
+        let svg = "image/svg+xml";
+
+        for (path, expected) in [
+            ("/", html),
+            ("/pays/fr", html),
+            ("/station/gourette", html),
+            ("/style.css", "text/css; charset=utf-8"),
+            ("/commun.js", "text/javascript; charset=utf-8"),
+            ("/logo.svg", svg),
+            ("/favicon.svg", svg),
+        ] {
+            let response = answer(routeur(""), path).await;
+
+            assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+            assert_eq!(
+                header_value(&response, header::CONTENT_TYPE),
+                Some(expected),
+                "content type of {path}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
+        let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+        let response = answer(router_with("", &endpoint), "/api/meteo/gourette").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_value(&response, header::CONTENT_TYPE),
+            Some("application/json")
+        );
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_FORECAST)
+        );
+        let weather = json(response).await;
+        assert_eq!(weather["nom"], "Gourette");
+        assert_eq!(weather["pays"], "FR");
+        assert_eq!(weather["alt"], 1800);
+        let recorded: Value = serde_json::from_str(ONE_STATION).expect("should be JSON");
+        assert_eq!(
+            weather["meteo"]["daily"]["time"], recorded["daily"]["time"],
+            "the forecast is not the one Open-Meteo answered"
+        );
+        let queries = received(&queries);
+        assert_eq!(queries.len(), 1, "one request for one station");
+        assert!(
+            queries[0].starts_with("latitude=42.958&longitude=-0.333&elevation=1800&"),
+            "the request is not for Gourette: {}",
+            queries[0]
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_slug_or_country_gives_404_without_an_upstream_call() {
+        let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+        for path in [
+            "/api/meteo/unknown",
+            "/api/meteo/Gourette",
+            "/api/meteo/1",
+            "/api/stations/zz",
+            "/api/stations/france",
+        ] {
+            let response = answer(router_with("", &endpoint), path).await;
+
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
+        }
+        assert!(
+            received(&queries).is_empty(),
+            "Open-Meteo was asked for something unknown"
+        );
+    }
+
+    #[tokio::test]
+    async fn country_bulletin_holds_the_stations_of_its_country_only() {
+        let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+        let spanish = stations_in_country("es");
+        assert!(
+            !spanish.is_empty() && spanish.len() < STATIONS.len(),
+            "the test needs stations in Spain and elsewhere"
+        );
+
+        let response = answer(router_with("", &endpoint), "/api/stations/ES").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let bulletin = json(response).await;
+        let names: Vec<&str> = bulletin["stations"]
+            .as_array()
+            .expect("should list the stations")
+            .iter()
+            .map(|station| station["nom"].as_str().expect("should name the station"))
+            .collect();
+        let expected: Vec<&str> = spanish.iter().map(|station| station.nom.as_str()).collect();
+        assert_eq!(names, expected);
+        assert_eq!(bulletin["dates"].as_array().map(Vec::len), Some(7));
+        let queries = received(&queries);
+        assert_eq!(queries.len(), 1, "one request for the whole country");
+        assert_eq!(locations(&queries[0]), spanish.len());
+    }
+
+    #[tokio::test]
+    async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
+        let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+        let response = answer(router_with("", &endpoint), "/api/stations").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_FORECAST)
+        );
+        let bulletin = json(response).await;
+        let names: Vec<&str> = bulletin["stations"]
+            .as_array()
+            .expect("should list the stations")
+            .iter()
+            .map(|station| station["nom"].as_str().expect("should name the station"))
+            .collect();
+        let expected: Vec<&str> = STATIONS
+            .iter()
+            .map(|station| station.nom.as_str())
+            .collect();
+        assert_eq!(names, expected);
+        assert_eq!(received(&queries).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn upstream_failure_gives_a_502_that_is_never_stored() {
+        let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
+        let (unreadable, _) = open_meteo_stand_in(StatusCode::OK, "\"not a forecast\"").await;
+
+        for endpoint in [failing, unreadable] {
+            for path in ["/api/meteo/gourette", "/api/stations/fr", "/api/stations"] {
+                let response = answer(router_with("", &endpoint), path).await;
+
+                assert_eq!(
+                    response.status(),
+                    StatusCode::BAD_GATEWAY,
+                    "status of {path}"
+                );
+                assert_eq!(
+                    header_value(&response, header::CACHE_CONTROL),
+                    Some(CACHE_NONE),
+                    "cache of {path}"
+                );
+            }
+        }
     }
 }
