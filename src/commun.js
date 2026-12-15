@@ -47,8 +47,16 @@ function erreurChargement(cible, recommencer) {
   if (apresEssai) bouton.focus();
 }
 
-// « || 0 » évite d'afficher « -0 ».
-const nb = n => (Math.round(n) || 0).toLocaleString('fr-FR');
+// « || 0 » évite d'afficher « -0 ». A missing value (null) shows an en dash, never a zero.
+const nb = n => n == null ? '–' : (Math.round(n) || 0).toLocaleString('fr-FR');
+/** Figure with its sign in front; a missing value keeps its dash alone, without the sign. */
+const signed = (sign, n) => (n == null ? '' : sign) + nb(n);
+/** Rank of a value in a sort or a comparison: a missing value comes after every figure. */
+const rank = n => n ?? -Infinity;
+/** Order of two values, the highest first; missing values go last. */
+const highestFirst = (a, b) => rank(b) - rank(a) || 0;
+/** Highest of the values, or null when every one is missing. */
+const highest = values => values.reduce((a, b) => rank(b) > rank(a) ? b : a, null);
 const versDate = d => new Date(d + 'T12:00');
 const jourCourt = d => versDate(d).toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric'});
 const jourLong = d => {
@@ -56,7 +64,7 @@ const jourLong = d => {
   return j[0].toUpperCase() + j.slice(1);
 };
 /** Code météo WMO vers un mot. */
-const ciel = c => c === 0 ? 'Soleil' : c <= 3 ? 'Nuages' : c <= 48 ? 'Brouillard'
+const ciel = c => c == null ? '–' : c === 0 ? 'Soleil' : c <= 3 ? 'Nuages' : c <= 48 ? 'Brouillard'
   : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'Neige' : c >= 95 ? 'Orage' : 'Pluie';
 
 /** Les deux mesures du bulletin : celle qui est choisie pilote le chiffre, la liste et la carte. */
@@ -64,8 +72,8 @@ const MESURES = {
   fraiche: {cle: 'fraiche_cm', nom: 'Neige fraîche', signe: '+'},
   sol: {cle: 'neige_cm', nom: 'Neige au sol', signe: ''},
 };
-/** La station en tête pour une mesure, le jour i. */
-const enTete = (stations, i, cle) => stations.reduce((a, b) => b.jours[i][cle] > a.jours[i][cle] ? b : a);
+/** La station en tête pour une mesure, le jour i. A station without the value never leads one that has it. */
+const enTete = (stations, i, cle) => stations.reduce((a, b) => rank(b.jours[i][cle]) > rank(a.jours[i][cle]) ? b : a);
 
 /**
  * Ruban défilant : une station par étiquette, avec sa valeur. La série est écrite deux fois,

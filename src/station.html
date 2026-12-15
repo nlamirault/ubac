@@ -133,12 +133,12 @@ async function domaine(carte, pret, lat, lon) {
     return m == null ? '– cm' : nb(m * 100) + ' cm';
   };
   $('#sol').textContent = sol(0);
-  $('#fraiche').textContent = '+' + nb(d.snowfall_sum[0]) + ' cm';
+  $('#fraiche').textContent = signed('+', d.snowfall_sum[0]) + ' cm';
   $('#vent').textContent = nb(d.wind_speed_10m_max[0]) + ' km/h';
   $('#etat').textContent = 'Prévision d’un modèle Open-Meteo, pas un relevé.';
   $('#jours').append(...d.time.map((t, i) => h('div', {class: d.snowfall_sum[i] >= 0.5 ? 'neige' : ''},
     h('small', {}, jourCourt(t)),
-    h('b', {}, '+' + nb(d.snowfall_sum[i]) + ' cm'),
+    h('b', {}, signed('+', d.snowfall_sum[i]) + ' cm'),
     h('strong', {}, ciel(d.weather_code[i])),
     h('span', {}, `${nb(d.temperature_2m_min[i])} / ${nb(d.temperature_2m_max[i])} °C`),
     h('small', {}, `Vent ${nb(d.wind_speed_10m_max[i])} km/h`),
