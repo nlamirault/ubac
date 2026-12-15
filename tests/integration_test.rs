@@ -50,6 +50,100 @@ async fn station_page_is_reached_by_slug() {
     );
 }
 
+/// Fetches a page of the local server and returns its HTML.
+async fn page(url: &str) -> String {
+    let response = client_without_redirect()
+        .get(url)
+        .send()
+        .await
+        .expect("should reach the local server");
+
+    assert_eq!(
+        response.status(),
+        reqwest::StatusCode::OK,
+        "status of {url}"
+    );
+    response.text().await.expect("should read the page")
+}
+
+/// Value of the `content` attribute of the first tag that carries `marker`.
+fn head_content<'a>(page: &'a str, marker: &str) -> &'a str {
+    let tag = page.split_once(marker).expect("should find the tag").1;
+    let value = tag
+        .split_once("content=\"")
+        .expect("should carry a content attribute")
+        .1;
+    value.split_once('"').expect("should close the attribute").0
+}
+
+#[tokio::test]
+async fn station_page_has_its_own_title() {
+    let base = serve("").await;
+
+    let page = page(&format!("{base}/station/gourette")).await;
+
+    assert!(
+        page.contains("<title>Ubac : Gourette, météo et pistes</title>"),
+        "the title does not name the station"
+    );
+}
+
+#[tokio::test]
+async fn two_station_pages_have_different_titles_and_descriptions() {
+    let base = serve("").await;
+
+    let gourette = page(&format!("{base}/station/gourette")).await;
+    let cauterets = page(&format!("{base}/station/cauterets")).await;
+
+    assert!(gourette.contains("<title>Ubac : Gourette, météo et pistes</title>"));
+    assert!(cauterets.contains("<title>Ubac : Cauterets, météo et pistes</title>"));
+    let description = "name=\"description\"";
+    assert!(head_content(&gourette, description).starts_with("Gourette (France)"));
+    assert!(head_content(&cauterets, description).starts_with("Cauterets (France)"));
+    assert_ne!(
+        head_content(&gourette, description),
+        head_content(&cauterets, description),
+        "two stations share a description"
+    );
+}
+
+// The server takes the origin from the Host header, which is the local address here.
+#[tokio::test]
+async fn station_and_country_pages_carry_an_absolute_canonical_url() {
+    let base = serve("").await;
+
+    let station = page(&format!("{base}/station/gourette")).await;
+    let country = page(&format!("{base}/pays/FR")).await;
+
+    let url = format!("{base}/station/gourette");
+    assert!(station.contains(&format!("<link rel=\"canonical\" href=\"{url}\">")));
+    assert_eq!(head_content(&station, "property=\"og:url\""), url);
+    let url = format!("{base}/pays/fr");
+    assert!(country.contains(&format!("<link rel=\"canonical\" href=\"{url}\">")));
+    assert_eq!(head_content(&country, "property=\"og:url\""), url);
+}
+
+// A Host header that is no plain host is not written into the page: the URL falls back to the
+// path alone.
+#[tokio::test]
+async fn unsound_host_header_is_not_written_into_the_page() {
+    let base = serve("").await;
+
+    let response = client_without_redirect()
+        .get(format!("{base}/station/gourette"))
+        .header(reqwest::header::HOST, "evil.example/\"><script>")
+        .send()
+        .await
+        .expect("should reach the local server");
+
+    let page = response.text().await.expect("should read the page");
+    assert!(!page.contains("evil.example"), "the Host header is echoed");
+    assert_eq!(
+        head_content(&page, "property=\"og:url\""),
+        "/station/gourette"
+    );
+}
+
 #[tokio::test]
 async fn unknown_slug_gives_404() {
     let base = serve("").await;
