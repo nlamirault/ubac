@@ -5,7 +5,8 @@
   "main": "build/index.js",
   "compatibility_date": "2026-12-01",
   "build": {
-    "command": "cargo install -q \"worker-build@^0.9\" && worker-build --release"
+    // The script installs the Rust toolchain when the build machine has none (Workers Builds).
+    "command": "./hack/worker-build.sh"
   },
   "observability": {
     "enabled": true
