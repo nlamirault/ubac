@@ -10,7 +10,10 @@
   },
   "observability": {
     "enabled": true
-  }
+  },
+  // `npx wrangler preview`, the deploy command of a branch build, refuses to run without this
+  // block. It can stay empty: a Preview takes its settings from the top level.
+  "previews": {}
   // CARTO_KEY (optional) is a secret, never a "vars" entry of this file:
   // `npx wrangler secret put CARTO_KEY`, or .dev.vars locally (template: .dev.vars.example).
   // The Worker keeps it to itself and uses it for the /map/style.json relay.
