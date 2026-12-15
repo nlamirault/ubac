@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111315">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <title>Ubac : toutes les stations de ski, piste par piste</title>
 <link rel="stylesheet" href="/style.css">
 <header class="bandeau"><div class="page">
@@ -13,33 +13,52 @@
 <a href="#pays">Pays</a>
 <a href="#contenu">Ce qu’on y trouve</a>
 <a href="#donnees">Données ouvertes</a>
+<a class="appel" href="#pays">Choisir un pays ›</a>
 </nav>
-<h1 class="accroche">Toutes les stations de ski, piste par piste.</h1>
-<div class="hero">
-<div class="geant" id="cm" aria-hidden="true">–<small>cm</small></div>
-<div class="resume">
+<div class="heros">
+<div>
+<p class="badge">Météo et carte des pistes OpenSnowMap, chaque jour</p>
+<h1 class="accroche">Toutes les stations de ski, <em>piste par piste.</em></h1>
+<p class="chapeau">Comparez la hauteur de neige, suivez le vent et les températures de la semaine, et parcourez les pistes de chaque domaine sur la carte.</p>
+<div class="actions">
+<a class="bouton rouge" href="#pays">Choisir un pays</a>
+<a class="bouton clair" href="#contenu">Ce qu’on y trouve</a>
+</div>
+<div class="stats">
+<div><b id="s-max">–</b><span>Hauteur max au sol</span></div>
+<div><b id="s-nb">–</b><span>Stations suivies</span></div>
+<div><b id="s-pays">–</b><span>Pays</span></div>
+</div>
+</div>
+<div class="fiche">
+<p class="surtitre">Bulletin du jour</p>
 <p class="jour" id="jour" role="status">Chargement des prévisions…</p>
+<div class="tuiles">
+<div><span id="cm-nom">Neige au sol</span><b id="cm" aria-hidden="true">–<small>cm</small></b></div>
+<div><span>Températures</span><b id="temp">–</b></div>
+</div>
 <p id="detail"></p>
 <p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>
 </div>
 </div>
-<p><a class="bouton clair" href="#pays">Choisir un pays</a></p>
 </div></header>
+<div class="page ruban"><div><div class="defile" id="defile"></div></div></div>
 
 <main>
 <section id="pays" class="page bloc">
 <div class="entete">
-<h2 class="grand">Choisir un pays.</h2>
+<div><p class="surtitre">Catalogue des domaines</p><h2 class="grand">Choisir un pays.</h2></div>
 <p>Les stations des Pyrénées, côté France et côté Espagne. D’autres massifs et pays ensuite.</p>
 </div>
 <ul class="pays-cartes">
-<li><a href="/pays/fr"><b>France</b><span data-pays="FR">Stations des Pyrénées</span><span class="suite">Voir le bulletin →</span></a></li>
-<li><a href="/pays/es"><b>Espagne</b><span data-pays="ES">Stations des Pyrénées</span><span class="suite">Voir le bulletin →</span></a></li>
+<li><a href="/pays/fr"><b>France</b><span data-pays="FR">Stations des Pyrénées</span><span class="suite">Voir le bulletin ›</span></a></li>
+<li><a href="/pays/es"><b>Espagne</b><span data-pays="ES">Stations des Pyrénées</span><span class="suite">Voir le bulletin ›</span></a></li>
 <li><div class="bientot"><b>À venir</b><span>D’autres pays et d’autres massifs, à partir des mêmes données ouvertes.</span></div></li>
 </ul>
 </section>
 
 <section id="contenu" class="page bloc">
+<div class="entete"><div><p class="surtitre">Ce qu’on y trouve</p><h2 class="grand">Trois vues par station.</h2></div></div>
 <div class="atouts">
 <div><h3>Le bulletin neige</h3><p>Neige au sol, neige fraîche, vent et températures, station par station, pour chacun des sept prochains jours.</p></div>
 <div><h3>La carte des pistes</h3><p>Les pistes et les remontées d’OpenSnowMap, posées sur un relief que l’on peut basculer en 3D.</p></div>
@@ -61,10 +80,10 @@
 </div>
 </section>
 </main>
-<footer>
-<span>ubac · le versant à l’ombre, là où la neige tient.</span>
+<footer><div class="page">
+<span><b>ubac</b> · le versant à l’ombre, là où la neige tient.</span>
 <span>© OpenStreetMap, OpenSkiData (ODbL), OpenSnowMap, Open-Meteo.</span>
-</footer>
+</div></footer>
 <script src="/commun.js"></script>
 <script>
 (async function charger() {
@@ -81,9 +100,17 @@
   const j = s.jours[0], lieu = `${s.nom} (${PAYS[s.pays] || s.pays}), vers ${nb(s.alt)} m`;
   $('#cm').replaceChildren(fraiche ? '+' + nb(j.fraiche_cm) : nb(j.neige_cm), h('small', {}, 'cm'));
   $('#jour').textContent = jourLong(dates[0]) + ' · ' + ciel(j.code);
+  $('#cm-nom').textContent = fraiche ? 'Neige fraîche' : 'Neige au sol';
+  $('#temp').textContent = `${nb(j.temp_min)} / ${nb(j.temp_max)} °C`;
   $('#detail').replaceChildren(
     fraiche ? `Neige fraîche attendue à ${lieu}.` : `Aucune chute de neige attendue. Le plus de neige au sol : ${lieu}.`,
-    ' ', h('a', {href: '/station/' + s.slug}, 'Voir la fiche →'));
+    ' ', h('a', {href: '/station/' + s.slug}, 'Voir la fiche ›'));
+  // Les trois chiffres du bandeau et le ruban : la neige au sol du jour, de la plus haute à la plus basse.
+  const sol = t => t.jours[0].neige_cm;
+  $('#s-max').textContent = nb(Math.max(...stations.map(sol))) + ' cm';
+  $('#s-nb').textContent = stations.length;
+  $('#s-pays').textContent = new Set(stations.map(t => t.pays)).size;
+  defiler($('#defile'), [...stations].sort((a, b) => sol(b) - sol(a)), t => nb(sol(t)) + ' cm');
   // Chaque carte de pays reçoit ses chiffres du jour ; sans réponse, le texte par défaut reste.
   document.querySelectorAll('[data-pays]').forEach(e => {
     const du = stations.filter(s => s.pays === e.dataset.pays);

@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111315">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <title>Ubac : __NOM__, météo et pistes</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/style.css">
@@ -14,35 +14,43 @@
 <a href="/pays/__CODE__">__PAYS__</a>
 <a href="#carte-pistes">Carte des pistes</a>
 <a href="#semaine">La semaine</a>
+<a class="appel" href="#carte-pistes">Ouvrir la carte ›</a>
 </nav>
+<div class="heros">
+<div>
 <a class="retour" href="/pays/__CODE__">← __PAYS__ : toutes les stations</a>
 <h1 class="mot">__NOM__</h1>
 <ul class="pilules"><li>__PAYS__</li><li>Pyrénées</li><li>Prévisions vers __ALT__ m</li></ul>
-<div class="chiffres">
-<div><b id="sol">– cm</b><span>de neige au sol</span></div>
-<div><b id="fraiche">– cm</b><span>attendus aujourd’hui</span></div>
-<div><b id="vent">– km/h</b><span>de vent au plus fort</span></div>
+</div>
+<div class="fiche large">
+<p class="surtitre">Bulletin du jour</p>
+<div class="tuiles">
+<div><span>Neige au sol</span><b id="sol">– cm</b></div>
+<div><span>Neige fraîche du jour</span><b id="fraiche">– cm</b></div>
+<div><span>Vent maximal</span><b id="vent">– km/h</b></div>
 </div>
 <p class="note" id="etat" role="status">Chargement des prévisions…</p>
+</div>
+</div>
 </div></header>
 
 <main>
-<section id="carte-pistes" class="page bloc">
+<section id="carte-pistes" class="page bloc"><div class="panneau">
 <div class="entete">
-<h2 class="grand">La carte des pistes.</h2>
+<div><p class="surtitre">Carte OpenSnowMap</p><h2 class="grand">La carte des pistes.</h2></div>
 <button class="bouton" id="vue" type="button" aria-pressed="false">Vue 3D</button>
 </div>
 <div class="carte" id="carte">Chargement de la carte…</div>
 <ul class="pilules" id="legende" style="padding-top:16px"></ul>
-</section>
+</div></section>
 
-<section class="page bloc duo haut">
-<div>
+<section class="page bloc duo">
+<div class="panneau">
 <h2 class="moyen">Le domaine.</h2>
 <ul class="domaine" id="domaine"><li><span></span><span>Chargement depuis OpenStreetMap…</span></li></ul>
 <p class="note">Longueurs approximatives, dans un rayon de 4 km : un domaine voisin peut s’y glisser, ou une partie manquer.</p>
 </div>
-<div class="large">
+<div class="panneau">
 <h2 class="moyen">La station.</h2>
 <p id="desc">Recherche sur Wikipédia…</p>
 <p class="note" id="source"></p>
@@ -50,15 +58,15 @@
 </section>
 
 <section id="semaine" class="page bloc">
-<div class="entete"><h2 class="grand">La semaine.</h2></div>
+<div class="entete"><div><p class="surtitre">Prévisions à sept jours</p><h2 class="grand">La semaine.</h2></div></div>
 <div class="semaine" id="jours"></div>
 <p class="note" style="padding-top:16px">Avant tout hors-piste, lisez le <a href="https://meteofrance.com/meteo-montagne">bulletin avalanche de Météo-France</a>.</p>
 </section>
 </main>
-<footer>
-<span>ubac · le versant à l’ombre, là où la neige tient.</span>
+<footer><div class="page">
+<span><b>ubac</b> · le versant à l’ombre, là où la neige tient.</span>
 <span>© OpenStreetMap, OpenSkiData (ODbL), OpenSnowMap, Open-Meteo.</span>
-</footer>
+</div></footer>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="/commun.js"></script>
 <script>
