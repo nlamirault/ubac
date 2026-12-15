@@ -1,7 +1,7 @@
 # MapLibre GL JS
 
 The map library of the country and station pages, served by the site itself. The files are embedded in the binary with
-`include_str!` (`src/lib.rs`). The browser calls no CDN, and the Content-Security-Policy of the site allows scripts and
+`include_str!` (`src/assets.rs`). The browser calls no CDN, and the Content-Security-Policy of the site allows scripts and
 style sheets from the site alone.
 
 | File                              | Served at                          | Size (bytes) | SHA-256                                                            |
@@ -43,7 +43,7 @@ developer tools of a browser ask for them and receive a 404, which changes nothi
 
 MapLibre publishes two builds. The default one, `maplibre-gl.js`, holds the code of its web worker as text and starts
 the worker from a `blob:` URL, which a policy has to allow with `worker-src blob:`. The CSP build is the same library
-in two files, and the worker is started from a file of the site: `carteStation`, in `src/commun.js`, gives its address
+in two files, and the worker is started from a file of the site: `carteStation`, in `web/commun.js`, gives its address
 with `maplibregl.setWorkerUrl`. The policy keeps `worker-src 'self'`.
 
 The cost is the size: 1,083,072 bytes for the two scripts, against 803,086 bytes for `maplibre-gl.js`.
@@ -56,7 +56,7 @@ the licenses of the code MapLibre GL JS contains.
 ## Updating MapLibre
 
 The version is part of each address because the files are served with `Cache-Control: immutable`. A new version needs
-new file names, in `src/lib.rs` (handlers, routes and tests), `src/pays.html`, `src/station.html`, `src/commun.js`
-(the address of the worker), `tests/integration_test.rs` and the table above. Then load a country page and a station
-page in a browser and read its console: a new version may load its tiles or its images another way, which the
-Content-Security-Policy has to allow.
+new file names, in `src/assets.rs` (handlers), `src/lib.rs` (routes), the tests under `src/`, `web/pays.html`,
+`web/station.html`, `web/commun.js` (the address of the worker), `tests/integration_test.rs` and the table above. Then
+load a country page and a station page in a browser and read its console: a new version may load its tiles or its
+images another way, which the Content-Security-Policy has to allow.
