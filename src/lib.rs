@@ -323,6 +323,32 @@ fn parse_forecasts(body: &str, expected: usize) -> Result<Vec<Forecast>, Forecas
     }
 }
 
+/// `Cache-Control` of the forecasts. Open-Meteo updates most of its models "Every hour" and the
+/// others every 3 to 12 hours (open-meteo.com/en/docs, "Data Sources", read on 2026-12-15): half
+/// an hour keeps a bulletin close to the latest run and well under the 10 000 calls a day of the
+/// free tier.
+const CACHE_FORECAST: &str = "public, max-age=1800";
+
+/// `Cache-Control` of what only changes with a deployment and has no version in its address: the
+/// pages, the style sheet and the shared script. The three share one short lifetime because a page
+/// calls functions of the script: a fresh page must not run long with a stale script.
+const CACHE_SITE: &str = "public, max-age=300";
+
+/// `Cache-Control` of what changes rarely: the logos, the piste tiles, the map style (Carto sends
+/// `public, max-age=86400` with it, read on 2026-12-15) and the permanent redirects.
+const CACHE_DAY: &str = "public, max-age=86400";
+
+/// `Cache-Control` of every answer that sets none: errors, unknown addresses and refused paths.
+const CACHE_NONE: &str = "no-store";
+
+/// An answer and its `Cache-Control` header.
+type Cached<T> = ([(header::HeaderName, &'static str); 1], T);
+
+/// `answer`, sent with `cache_control` as its `Cache-Control` header.
+fn cached<T>(cache_control: &'static str, answer: T) -> Cached<T> {
+    ([(header::CACHE_CONTROL, cache_control)], answer)
+}
+
 /// Open-Meteo forecast endpoint.
 const FORECAST_ENDPOINT: &str = "https://api.open-meteo.com/v1/forecast";
 
@@ -452,16 +478,19 @@ async fn previsions<'a>(stations: &[&'a Station]) -> Result<Reponse<'a>> {
 /// Bulletin of `stations` as an API answer; 502 when Open-Meteo cannot be read.
 async fn bulletin_response(
     stations: &[&'static Station],
-) -> Result<Json<Reponse<'static>>, StatusCode> {
-    previsions(stations).await.map(Json).map_err(|e| {
-        journal(&format!("erreur : {e:#}"));
-        StatusCode::BAD_GATEWAY
-    })
+) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
+    previsions(stations)
+        .await
+        .map(|bulletin| cached(CACHE_FORECAST, Json(bulletin)))
+        .map_err(|e| {
+            journal(&format!("erreur : {e:#}"));
+            StatusCode::BAD_GATEWAY
+        })
 }
 
 /// Bulletin de toutes les stations : /api/stations.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
-async fn api() -> Result<Json<Reponse<'static>>, StatusCode> {
+async fn api() -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
     let stations: Vec<&Station> = STATIONS.iter().collect();
     bulletin_response(&stations).await
 }
@@ -477,7 +506,9 @@ fn stations_in_country(code: &str) -> Vec<&'static Station> {
 /// Bulletin of the stations of one country: /api/stations/{code}. A country page asks for its own
 /// stations only. A country without a station answers 404, before any call to Open-Meteo.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
-async fn api_country(Path(code): Path<String>) -> Result<Json<Reponse<'static>>, StatusCode> {
+async fn api_country(
+    Path(code): Path<String>,
+) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
     let stations = stations_in_country(&code);
     if stations.is_empty() {
         return Err(StatusCode::NOT_FOUND);
@@ -501,8 +532,8 @@ fn carto_style_url(key: &str) -> reqwest::Url {
     url
 }
 
-async fn accueil() -> Html<&'static str> {
-    Html(include_str!("index.html"))
+async fn accueil() -> Cached<Html<&'static str>> {
+    cached(CACHE_SITE, Html(include_str!("index.html")))
 }
 
 /// Tells whether `host` is a plain `host` or `host:port`. It comes from the request, so anything
@@ -561,14 +592,16 @@ fn station_html(station: &Station, origin: &str) -> String {
 }
 
 /// Bulletin d'un pays : /pays/{code}, code à deux lettres, sans égard à la casse.
+/// The page holds the origin of the request: it may be kept by a cache whose key holds the host,
+/// as a browser or a proxy does, and it is never stored in the cache of the Worker.
 async fn pays(
     Path(code): Path<String>,
     uri: Uri,
     headers: HeaderMap,
-) -> Result<Html<String>, StatusCode> {
+) -> Result<Cached<Html<String>>, StatusCode> {
     let origin = origin(&uri, &headers).unwrap_or_default();
     page_pays(&code, &origin)
-        .map(Html)
+        .map(|page| cached(CACHE_SITE, Html(page)))
         .ok_or(StatusCode::NOT_FOUND)
 }
 
@@ -577,28 +610,36 @@ async fn pays(
 async fn fiche(Path(slug): Path<String>, uri: Uri, headers: HeaderMap) -> Response {
     let origin = origin(&uri, &headers).unwrap_or_default();
     if let Some(page) = page_station(&slug, &origin) {
-        return Html(page).into_response();
+        return cached(CACHE_SITE, Html(page)).into_response();
     }
     match slug_ancienne_position(&slug) {
-        Some(slug) => Redirect::permanent(&format!("/station/{slug}")).into_response(),
+        Some(slug) => {
+            cached(CACHE_DAY, Redirect::permanent(&format!("/station/{slug}"))).into_response()
+        }
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
-async fn style() -> ([(header::HeaderName, &'static str); 1], &'static str) {
+/// A text file embedded in the binary, with its `Content-Type` and `Cache-Control` headers.
+type Text = ([(header::HeaderName, &'static str); 2], &'static str);
+
+async fn style() -> Text {
     (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, CACHE_SITE),
+        ],
         include_str!("style.css"),
     )
 }
 
-type Svg = ([(header::HeaderName, &'static str); 2], &'static str);
+type Svg = Text;
 
 fn svg(image: &'static str) -> Svg {
     (
         [
             (header::CONTENT_TYPE, "image/svg+xml"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
+            (header::CACHE_CONTROL, CACHE_DAY),
         ],
         image,
     )
@@ -643,20 +684,23 @@ async fn police(Path(fichier): Path<String>) -> Result<Police, StatusCode> {
 }
 
 /// Script shared by the pages. It holds no key: the map loads its style from /map/style.json.
-async fn commun() -> ([(header::HeaderName, &'static str); 1], &'static str) {
+async fn commun() -> Text {
     (
-        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, CACHE_SITE),
+        ],
         SCRIPT_COMMUN.as_str(),
     )
 }
 
 /// Relay of the Carto style: the key stays on the server, the browser only receives the JSON.
 /// Carto serves the tiles, sprite and fonts of the style without a key, so the browser loads them
-/// directly.
+/// directly. The answer holds no key either, so it can be cached under its public address.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 async fn map_style(
     State(carto_key): State<String>,
-) -> Result<([(header::HeaderName, HeaderValue); 1], Vec<u8>), StatusCode> {
+) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), StatusCode> {
     let style = async {
         let response = CLIENT
             .get(carto_style_url(&carto_key))
@@ -673,7 +717,13 @@ async fn map_style(
     })?;
     let content_type =
         content_type.unwrap_or(HeaderValue::from_static("application/json; charset=utf-8"));
-    Ok(([(header::CONTENT_TYPE, content_type)], style.to_vec()))
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, HeaderValue::from_static(CACHE_DAY)),
+        ],
+        style.to_vec(),
+    ))
 }
 
 /// Zoom le plus fin des tuiles de pistes, le même que le `maxzoom` de la carte dans `commun.js`.
@@ -691,6 +741,8 @@ fn tuile_existe(z: u8, x: u32, y: u32) -> bool {
 
 /// Relais des tuiles OpenSnowMap : la carte 3D les charge ainsi depuis la même origine.
 /// Une tuile qui n'existe pas reçoit un 404 sans appel à OpenSnowMap.
+/// OpenSnowMap sends its tiles with a `max-age` that varies from one answer to the next
+/// (`Cache-Control: max-age=26297` and an `ETag`, read on 2026-12-15): the relay sets its own.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 async fn pistes(
     Path((z, x, y)): Path<(u8, u32, u32)>,
@@ -715,7 +767,7 @@ async fn pistes(
     Ok((
         [
             (header::CONTENT_TYPE, "image/png"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
+            (header::CACHE_CONTROL, CACHE_DAY),
         ],
         image.to_vec(),
     ))
@@ -734,7 +786,9 @@ struct StationWeather<'a> {
 
 /// Météo détaillée d'une station, pour sa fiche : /api/meteo/{slug}.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
-async fn meteo(Path(slug): Path<String>) -> Result<Json<StationWeather<'static>>, StatusCode> {
+async fn meteo(
+    Path(slug): Path<String>,
+) -> Result<Cached<Json<StationWeather<'static>>>, StatusCode> {
     let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
     let forecast = fetch_forecasts(&[station])
         .await
@@ -743,14 +797,28 @@ async fn meteo(Path(slug): Path<String>) -> Result<Json<StationWeather<'static>>
             journal(&format!("météo {} : {e:#}", station.nom));
             StatusCode::BAD_GATEWAY
         })?;
-    Ok(Json(StationWeather {
-        nom: &station.nom,
-        pays: &station.pays,
-        lat: station.lat,
-        lon: station.lon,
-        alt: station.alt,
-        meteo: forecast,
-    }))
+    Ok(cached(
+        CACHE_FORECAST,
+        Json(StationWeather {
+            nom: &station.nom,
+            pays: &station.pays,
+            lat: station.lat,
+            lon: station.lon,
+            alt: station.alt,
+            meteo: forecast,
+        }),
+    ))
+}
+
+/// Gives `Cache-Control: no-store` to an answer that has no `Cache-Control` header: every handler
+/// sets its own on success, so what is left is an error, an unknown address or a refused path.
+/// None of those may be kept, least of all a 502 that the next request can turn into an answer.
+async fn no_store_by_default(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static(CACHE_NONE));
+    response
 }
 
 /// Routes of the site. `carto_key` comes from `CARTO_KEY`: an environment variable locally, a
@@ -777,23 +845,130 @@ pub fn routeur(carto_key: &str) -> Router {
         .route("/api/meteo/{slug}", get(meteo))
         .route("/pistes/{z}/{x}/{y}", get(pistes))
         .route("/map/style.json", get(map_style))
+        .layer(axum::middleware::map_response(no_store_by_default))
         .with_state(carto_key.to_owned())
 }
 
+/// Header that tells whether the Worker answered from its cache (`hit`) or asked upstream
+/// (`miss`). It is absent from the routes the Worker does not cache and from the local server.
+#[cfg(target_arch = "wasm32")]
+const CACHE_STATUS: &str = "x-ubac-cache";
+
+/// Key of a request in the cache of the Worker, when its answer is one the Worker stores: the
+/// forecasts, the piste tiles and the map style, the three routes that call another service. The
+/// pages and the embedded files are not stored: building them costs less than a cache lookup, and
+/// a page holds the origin of its request.
+///
+/// The key is the public address without its query string. No route reads a query string, so
+/// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the Open-Meteo quota. The key
+/// holds the host, so two domains of the Worker never share an entry, and it never holds the
+/// Carto key, which only appears in the upstream URL of the map style.
+/// `None` for the other routes and for a URI without scheme and host.
+#[cfg(any(target_arch = "wasm32", test))]
+fn cache_key(uri: &Uri) -> Option<String> {
+    let path = uri.path();
+    let stored =
+        path.starts_with("/api/") || path.starts_with("/pistes/") || path == "/map/style.json";
+    if !stored {
+        return None;
+    }
+    Some(format!(
+        "{}://{}{path}",
+        uri.scheme_str()?,
+        uri.authority()?
+    ))
+}
+
+/// Copy of an answer for the cache of the Worker: the same headers and body, with the status 200.
+#[cfg(target_arch = "wasm32")]
+fn cache_copy(headers: &HeaderMap, body: &[u8]) -> worker::Result<worker::Response> {
+    let copy = worker::Headers::new();
+    for (name, value) in headers {
+        if let Ok(value) = value.to_str() {
+            copy.append(name.as_str(), value)?;
+        }
+    }
+    Ok(worker::Response::from_bytes(body.to_vec())?.with_headers(copy))
+}
+
+/// Answers through the cache of the Worker (`caches.default`), under `key`.
+///
+/// The cache sits here, around the router, and not around each upstream call: one lookup answers
+/// the request without parsing a forecast again, the key is a public address (the upstream URL of
+/// the map style holds the Carto key), and a bulletin made of several Open-Meteo batches is stored
+/// whole or not at all.
+///
+/// Only a 200 is stored, for the lifetime its `Cache-Control` gives: `cache.put` follows the
+/// `max-age` of the answer it receives. The lookup uses the key alone, without the headers of the
+/// request, so the cache always gives back the whole answer, never a 206 or a 304. A failure of
+/// the cache is logged and the request goes on to the router: the cache is never needed to answer.
+/// Where `caches.default` stores nothing (the dashboard editor, the previews), every request is a
+/// miss and the site still works.
+#[cfg(target_arch = "wasm32")]
+async fn through_cache(
+    key: String,
+    requete: worker::HttpRequest,
+    carto_key: &str,
+    ctx: &worker::Context,
+) -> worker::Result<Response> {
+    use tower_service::Service;
+    let status = header::HeaderName::from_static(CACHE_STATUS);
+    let cache = worker::Cache::default();
+    match cache.get(key.as_str(), false).await {
+        Ok(Some(stored)) => {
+            let mut response: Response = stored.into();
+            response
+                .headers_mut()
+                .insert(status, HeaderValue::from_static("hit"));
+            return Ok(response);
+        }
+        Ok(None) => {}
+        Err(e) => journal(&format!("cache read {key}: {e}")),
+    }
+    let response = routeur(carto_key).call(requete).await?;
+    if response.status() != StatusCode::OK {
+        return Ok(response);
+    }
+    let (mut parts, body) = response.into_parts();
+    let body = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .map_err(|e| worker::Error::RustError(format!("answer body: {e}")))?;
+    match cache_copy(&parts.headers, &body) {
+        // `wait_until`: the answer leaves now, the Worker stays alive until the copy is stored.
+        Ok(copy) => ctx.wait_until(async move {
+            if let Err(e) = cache.put(key.as_str(), copy).await {
+                journal(&format!("cache write {key}: {e}"));
+            }
+        }),
+        Err(e) => journal(&format!("cache copy {key}: {e}")),
+    }
+    parts
+        .headers
+        .insert(status, HeaderValue::from_static("miss"));
+    Ok(Response::from_parts(parts, axum::body::Body::from(body)))
+}
+
 /// Point d'entrée du Worker Cloudflare : chaque requête passe par le routeur axum.
+/// A GET request for a route the Worker stores goes through its cache first.
 #[cfg(target_arch = "wasm32")]
 #[worker::event(fetch)]
 async fn fetch(
     requete: worker::HttpRequest,
     env: worker::Env,
-    _ctx: worker::Context,
+    ctx: worker::Context,
 ) -> worker::Result<axum::http::Response<axum::body::Body>> {
     use tower_service::Service;
     let cle = env
         .secret("CARTO_KEY")
         .map(|secret| secret.to_string())
         .unwrap_or_default();
-    Ok(routeur(&cle).call(requete).await?)
+    let key = (requete.method() == axum::http::Method::GET)
+        .then(|| cache_key(requete.uri()))
+        .flatten();
+    match key {
+        Some(key) => through_cache(key, requete, &cle, &ctx).await,
+        None => Ok(routeur(&cle).call(requete).await?),
+    }
 }
 
 #[cfg(test)]
@@ -1760,5 +1935,198 @@ mod forecast_tests {
             forecasts.is_err(),
             "a partial list would shift the stations"
         );
+    }
+}
+
+/// Cache headers of the router, asked without a network: no test here reaches a route that calls
+/// another service with a valid address.
+#[cfg(test)]
+mod cache_tests {
+    use super::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, cache_key, cached, routeur};
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode, Uri, header};
+    use axum::response::IntoResponse;
+    use tower::ServiceExt;
+
+    /// Status and `Cache-Control` header of the answer of the router to a GET on `path`.
+    async fn cache_control(path: &str) -> (StatusCode, Option<String>) {
+        let request = Request::builder()
+            .uri(path)
+            .header(header::HOST, "ubac.example")
+            .body(Body::empty())
+            .expect("should build the request");
+        let response = routeur("")
+            .oneshot(request)
+            .await
+            .expect("should answer the request");
+        let value = response
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .map(|value| value.to_str().expect("should be ASCII").to_owned());
+        (response.status(), value)
+    }
+
+    #[tokio::test]
+    async fn pages_style_and_script_share_a_short_lifetime() {
+        for path in [
+            "/",
+            "/pays/fr",
+            "/station/gourette",
+            "/style.css",
+            "/commun.js",
+        ] {
+            assert_eq!(
+                cache_control(path).await,
+                (StatusCode::OK, Some(CACHE_SITE.to_owned())),
+                "{path}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn logos_are_kept_a_day_and_fonts_a_year() {
+        for path in ["/logo.svg", "/favicon.svg"] {
+            assert_eq!(
+                cache_control(path).await,
+                (StatusCode::OK, Some(CACHE_DAY.to_owned())),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            cache_control("/fonts/dm-sans-4.004-latin.woff2").await,
+            (
+                StatusCode::OK,
+                Some("public, max-age=31536000, immutable".to_owned())
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn permanent_redirect_is_kept_a_day() {
+        assert_eq!(
+            cache_control("/station/1").await,
+            (StatusCode::PERMANENT_REDIRECT, Some(CACHE_DAY.to_owned()))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_is_not_a_success_is_never_stored() {
+        let no_store = Some(CACHE_NONE.to_owned());
+        for (path, status) in [
+            ("/unknown", StatusCode::NOT_FOUND),
+            ("/pays/zz", StatusCode::NOT_FOUND),
+            ("/station/unknown", StatusCode::NOT_FOUND),
+            ("/fonts/unknown.woff2", StatusCode::NOT_FOUND),
+            ("/api/stations/zz", StatusCode::NOT_FOUND),
+            ("/api/meteo/unknown", StatusCode::NOT_FOUND),
+            ("/pistes/19/0/0", StatusCode::NOT_FOUND),
+            ("/pistes/a/0/0", StatusCode::BAD_REQUEST),
+        ] {
+            assert_eq!(
+                cache_control(path).await,
+                (status, no_store.clone()),
+                "{path}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_that_is_not_a_get_has_a_cache_control_too() {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/stations")
+            .body(Body::empty())
+            .expect("should build the request");
+
+        let response = routeur("")
+            .oneshot(request)
+            .await
+            .expect("should answer the request");
+
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .expect("should carry a Cache-Control header"),
+            CACHE_NONE
+        );
+    }
+
+    #[test]
+    fn forecasts_are_kept_half_an_hour() {
+        let response = cached(CACHE_FORECAST, "{}").into_response();
+
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .expect("should carry a Cache-Control header"),
+            "public, max-age=1800"
+        );
+    }
+
+    fn key(uri: &str) -> Option<String> {
+        cache_key(&uri.parse::<Uri>().expect("should parse the URI"))
+    }
+
+    #[test]
+    fn worker_stores_the_routes_that_call_another_service() {
+        for path in [
+            "/api/stations",
+            "/api/stations/fr",
+            "/api/meteo/gourette",
+            "/pistes/10/510/374",
+            "/map/style.json",
+        ] {
+            let uri = format!("https://ubac.example{path}");
+            assert_eq!(key(&uri), Some(uri.clone()), "{path}");
+        }
+    }
+
+    #[test]
+    fn worker_does_not_store_pages_and_embedded_files() {
+        for path in [
+            "/",
+            "/pays/fr",
+            "/station/gourette",
+            "/style.css",
+            "/commun.js",
+            "/logo.svg",
+            "/fonts/dm-sans-4.004-latin.woff2",
+            "/map/style.json/other",
+            "/apiary",
+        ] {
+            assert_eq!(key(&format!("https://ubac.example{path}")), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn cache_key_drops_the_query_string() {
+        assert_eq!(
+            key("https://ubac.example/api/stations?n=1&key=secret"),
+            Some("https://ubac.example/api/stations".to_owned())
+        );
+        assert_eq!(
+            key("https://ubac.example/map/style.json?key=secret"),
+            Some("https://ubac.example/map/style.json".to_owned())
+        );
+    }
+
+    #[test]
+    fn cache_key_holds_the_host() {
+        assert_ne!(
+            key("https://ubac.example/api/stations"),
+            key("https://other.example/api/stations")
+        );
+        assert_ne!(
+            key("https://ubac.example/api/stations"),
+            key("http://ubac.example/api/stations")
+        );
+    }
+
+    #[test]
+    fn a_uri_without_a_host_has_no_cache_key() {
+        assert_eq!(key("/api/stations"), None);
     }
 }

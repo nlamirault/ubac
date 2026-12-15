@@ -24,6 +24,33 @@ make worker-check   # build only
 make deploy         # build and deploy
 ```
 
+### Cache
+
+Every answer carries a `Cache-Control` header.
+
+| Route                                                              | `Cache-Control`                       | Worker cache |
+| ------------------------------------------------------------------ | ------------------------------------- | ------------ |
+| `/api/stations`, `/api/stations/{code}`, `/api/meteo/{slug}`       | `public, max-age=1800`                | yes          |
+| `/pistes/{z}/{x}/{y}`, `/map/style.json`                           | `public, max-age=86400`               | yes          |
+| `/logo.svg`, `/favicon.svg`, the redirect of `/station/{n}`        | `public, max-age=86400`               | no           |
+| `/fonts/{file}`                                                    | `public, max-age=31536000, immutable` | no           |
+| `/`, `/pays/{code}`, `/station/{slug}`, `/style.css`, `/commun.js` | `public, max-age=300`                 | no           |
+| errors, unknown addresses                                          | `no-store`                            | no           |
+
+On Cloudflare, the Worker keeps the answers of the routes that call another service (Open-Meteo, OpenSnowMap,
+Carto) in the [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) (`caches.default`), for the
+lifetime of their `Cache-Control`. Only a `200` is stored. The key is the address without its query string. Those
+answers carry `x-ubac-cache: hit` when they come from the cache and `x-ubac-cache: miss` when the Worker asked
+upstream:
+
+```sh
+curl -sI https://<host>/api/meteo/gourette | grep -i x-ubac-cache
+```
+
+The cache is local to each Cloudflare data center. Cloudflare documents it as working for a Worker on a custom
+domain or a route; on a `*.workers.dev` address its operations may have no effect, and every request is then a
+`miss`. The local server (`make run`) has no Cache API: it sends the same headers and calls upstream on every request.
+
 ### Carto key
 
 `CARTO_KEY` is optional. Without it, the server writes one log line and asks Carto for the map style with no key.
