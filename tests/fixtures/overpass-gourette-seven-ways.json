@@ -1,0 +1,323 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-15T17:52:06Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "way",
+      "id": 197589741,
+      "bounds": {
+        "minlat": 42.9576229,
+        "minlon": -0.3384198,
+        "maxlat": 42.9615998,
+        "maxlon": -0.334517
+      },
+      "geometry": [
+        {
+          "lat": 42.9615998,
+          "lon": -0.3384198
+        },
+        {
+          "lat": 42.9593236,
+          "lon": -0.336186
+        },
+        {
+          "lat": 42.9587705,
+          "lon": -0.3356432
+        },
+        {
+          "lat": 42.9577988,
+          "lon": -0.3346896
+        },
+        {
+          "lat": 42.9576229,
+          "lon": -0.334517
+        }
+      ],
+      "tags": {
+        "aerialway": "gondola",
+        "aerialway:capacity": "2500",
+        "aerialway:occupancy": "10",
+        "name": "Ley",
+        "oneway": "no",
+        "ref:FR:CAIRN": "649016"
+      }
+    },
+    {
+      "type": "way",
+      "id": 197595799,
+      "bounds": {
+        "minlat": 42.9367351,
+        "minlon": -0.3443514,
+        "maxlat": 42.9380881,
+        "maxlon": -0.3416452
+      },
+      "geometry": [
+        {
+          "lat": 42.9367351,
+          "lon": -0.3443514
+        },
+        {
+          "lat": 42.9371022,
+          "lon": -0.344051
+        },
+        {
+          "lat": 42.9373143,
+          "lon": -0.3437547
+        },
+        {
+          "lat": 42.9375373,
+          "lon": -0.3433427
+        },
+        {
+          "lat": 42.9378022,
+          "lon": -0.342816
+        },
+        {
+          "lat": 42.9379824,
+          "lon": -0.3420073
+        },
+        {
+          "lat": 42.9380881,
+          "lon": -0.3416452
+        }
+      ],
+      "tags": {
+        "highway": "track",
+        "name": "Pène Medaa",
+        "piste:difficulty": "intermediate",
+        "piste:name": "Pène Médaa",
+        "piste:type": "downhill"
+      }
+    },
+    {
+      "type": "way",
+      "id": 197595849,
+      "bounds": {
+        "minlat": 42.9495896,
+        "minlon": -0.3383047,
+        "maxlat": 42.9502684,
+        "maxlon": -0.3381929
+      },
+      "geometry": [
+        {
+          "lat": 42.9502684,
+          "lon": -0.3381929
+        },
+        {
+          "lat": 42.9495896,
+          "lon": -0.3383047
+        }
+      ],
+      "tags": {
+        "aerialway": "magic_carpet",
+        "name": "Lièvre",
+        "ref:FR:CAIRN": "649028"
+      }
+    },
+    {
+      "type": "way",
+      "id": 297579485,
+      "bounds": {
+        "minlat": 42.9477708,
+        "minlon": -0.3358281,
+        "maxlat": 42.9487421,
+        "maxlon": -0.3354558
+      },
+      "geometry": [
+        {
+          "lat": 42.9477708,
+          "lon": -0.3354558
+        },
+        {
+          "lat": 42.948335,
+          "lon": -0.3355348
+        },
+        {
+          "lat": 42.9485907,
+          "lon": -0.335615
+        },
+        {
+          "lat": 42.9487421,
+          "lon": -0.3358281
+        }
+      ],
+      "tags": {
+        "piste:difficulty": "easy",
+        "piste:type": "downhill"
+      }
+    },
+    {
+      "type": "way",
+      "id": 331974628,
+      "bounds": {
+        "minlat": 42.9565472,
+        "minlon": -0.3337657,
+        "maxlat": 42.956743,
+        "maxlon": -0.3325524
+      },
+      "geometry": [
+        {
+          "lat": 42.9565977,
+          "lon": -0.3337657
+        },
+        {
+          "lat": 42.9565559,
+          "lon": -0.3335491
+        },
+        {
+          "lat": 42.9565472,
+          "lon": -0.3333553
+        },
+        {
+          "lat": 42.956575,
+          "lon": -0.3331197
+        },
+        {
+          "lat": 42.9566865,
+          "lon": -0.3327904
+        },
+        {
+          "lat": 42.956743,
+          "lon": -0.3325524
+        }
+      ],
+      "tags": {
+        "highway": "track",
+        "piste:difficulty": "novice",
+        "piste:name": "La Balade",
+        "piste:type": "downhill",
+        "surface": "compacted",
+        "tracktype": "grade2"
+      }
+    },
+    {
+      "type": "way",
+      "id": 470686735,
+      "bounds": {
+        "minlat": 42.9374506,
+        "minlon": -0.3305983,
+        "maxlat": 42.9421605,
+        "maxlon": -0.3299199
+      },
+      "geometry": [
+        {
+          "lat": 42.9374506,
+          "lon": -0.3302856
+        },
+        {
+          "lat": 42.9375411,
+          "lon": -0.3304028
+        },
+        {
+          "lat": 42.9376574,
+          "lon": -0.3304005
+        },
+        {
+          "lat": 42.9378179,
+          "lon": -0.330331
+        },
+        {
+          "lat": 42.9381619,
+          "lon": -0.3302488
+        },
+        {
+          "lat": 42.9382186,
+          "lon": -0.3302505
+        },
+        {
+          "lat": 42.9383533,
+          "lon": -0.3302018
+        },
+        {
+          "lat": 42.938616,
+          "lon": -0.3301599
+        },
+        {
+          "lat": 42.9389753,
+          "lon": -0.330168
+        },
+        {
+          "lat": 42.939459,
+          "lon": -0.3302611
+        },
+        {
+          "lat": 42.9396309,
+          "lon": -0.330282
+        },
+        {
+          "lat": 42.9397712,
+          "lon": -0.3303169
+        },
+        {
+          "lat": 42.9400632,
+          "lon": -0.3304556
+        },
+        {
+          "lat": 42.9403584,
+          "lon": -0.3305068
+        },
+        {
+          "lat": 42.940685,
+          "lon": -0.330564
+        },
+        {
+          "lat": 42.9409829,
+          "lon": -0.3305983
+        },
+        {
+          "lat": 42.9412023,
+          "lon": -0.3305867
+        },
+        {
+          "lat": 42.9414184,
+          "lon": -0.330562
+        },
+        {
+          "lat": 42.9416628,
+          "lon": -0.3303731
+        },
+        {
+          "lat": 42.9421289,
+          "lon": -0.3299398
+        },
+        {
+          "lat": 42.9421605,
+          "lon": -0.3299199
+        }
+      ],
+      "tags": {
+        "name": "L'Edelweiss",
+        "piste:difficulty": "advanced",
+        "piste:name": "L'Edelweiss",
+        "piste:type": "downhill"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1038025277,
+      "bounds": {
+        "minlat": 42.9374506,
+        "minlon": -0.3302856,
+        "maxlat": 42.9375564,
+        "maxlon": -0.3302187
+      },
+      "geometry": [
+        {
+          "lat": 42.9375564,
+          "lon": -0.3302187
+        },
+        {
+          "lat": 42.9374506,
+          "lon": -0.3302856
+        }
+      ],
+      "tags": {
+        "piste:type": "downhill"
+      }
+    }
+  ]
+}

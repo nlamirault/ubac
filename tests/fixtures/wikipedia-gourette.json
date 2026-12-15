@@ -1,0 +1,28 @@
+{
+  "batchcomplete": true,
+  "continue": {
+    "gsroffset": 1,
+    "continue": "gsroffset||"
+  },
+  "query": {
+    "pages": [
+      {
+        "pageid": 437529,
+        "ns": 0,
+        "title": "Gourette",
+        "index": 1,
+        "extract": "Gourette (en occitan béarnais : Goreta) est une station de sports d'hiver des Pyrénées françaises, située, à 1 400 mètres d'altitude, dans le département des Pyrénées-Atlantiques en région Nouvelle-Aquitaine.\nElle fait partie de la commune des Eaux-Bonnes. Sur la route du col d'Aubisque, elle offre un domaine skiable de 140 hectares de superficie pour 42 km de pistes balisées. Le domaine s'étend entre 1 350 et 2 450 mètres d'altitude. Il fait partie du regroupement de stations N'PY.",
+        "contentmodel": "wikitext",
+        "pagelanguage": "fr",
+        "pagelanguagehtmlcode": "fr",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-12-14T21:46:20Z",
+        "lastrevid": 238039121,
+        "length": 24536,
+        "fullurl": "https://fr.wikipedia.org/wiki/Gourette",
+        "editurl": "https://fr.wikipedia.org/w/index.php?title=Gourette&action=edit",
+        "canonicalurl": "https://fr.wikipedia.org/wiki/Gourette"
+      }
+    ]
+  }
+}
