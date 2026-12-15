@@ -464,6 +464,8 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
         ("/station/unknown", not_found, "no-store"),
         ("/api/stations/zz", not_found, "no-store"),
         ("/api/meteo/unknown", not_found, "no-store"),
+        ("/api/pistes/unknown", not_found, "no-store"),
+        ("/api/resume/unknown", not_found, "no-store"),
         ("/pistes/19/0/0", not_found, "no-store"),
         (
             "/pistes/a/0/0",
@@ -501,8 +503,7 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
          img-src 'self' data: blob: https://tiles.basemaps.cartocdn.com \
          https://s3.amazonaws.com/elevation-tiles-prod/; \
          connect-src 'self' https://tiles.basemaps.cartocdn.com \
-         https://s3.amazonaws.com/elevation-tiles-prod/ https://overpass-api.de \
-         https://fr.wikipedia.org; \
+         https://s3.amazonaws.com/elevation-tiles-prod/; \
          font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'none'",
     ),
@@ -545,6 +546,8 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
         ("/station/unknown", not_found),
         ("/api/stations/zz", not_found),
         ("/api/meteo/unknown", not_found),
+        ("/api/pistes/unknown", not_found),
+        ("/api/resume/unknown", not_found),
         ("/pistes/19/0/0", not_found),
         ("/pistes/a/0/0", reqwest::StatusCode::BAD_REQUEST),
     ] {
@@ -602,5 +605,60 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
                 && html.contains("<link rel=\"stylesheet\" href=\"/maplibre-gl-4.7.1.css\">"),
             "{path} does not load MapLibre from the site"
         );
+    }
+}
+
+/// The station page asks the site for its pistes and its summary, by the slug of its address:
+/// the browser calls neither Overpass nor Wikipedia, and the policy would refuse it.
+#[tokio::test]
+async fn station_page_asks_only_the_site_for_pistes_and_summary() {
+    let base = serve("").await;
+    let client = client_without_redirect();
+
+    let response = client
+        .get(format!("{base}/station.js"))
+        .send()
+        .await
+        .expect("should reach the local server");
+    let policy = response
+        .headers()
+        .get("content-security-policy")
+        .expect("should carry a policy")
+        .to_str()
+        .expect("should be ASCII")
+        .to_owned();
+    let script = response.text().await.expect("should read the script");
+
+    for path in ["'/api/pistes/' + slug", "'/api/resume/' + slug"] {
+        assert!(script.contains(path), "station.js does not call {path}");
+    }
+    for host in ["overpass", "wikipedia.org"] {
+        assert!(!script.contains(host), "station.js still names {host}");
+        assert!(!policy.contains(host), "the policy still allows {host}");
+    }
+    assert!(
+        policy.contains(
+            "connect-src 'self' https://tiles.basemaps.cartocdn.com \
+             https://s3.amazonaws.com/elevation-tiles-prod/;"
+        ),
+        "connect-src allows more than the site and the map: {policy}"
+    );
+}
+
+/// The page keeps what it says while the pistes and the summary load, and where its text comes
+/// from: the script replaces these lines on success and on failure alike.
+#[tokio::test]
+async fn station_page_names_openstreetmap_and_wikipedia_before_any_answer() {
+    let base = serve("").await;
+
+    let html = page(&format!("{base}/station/gourette")).await;
+
+    for text in [
+        "Chargement depuis OpenStreetMap…",
+        "Recherche sur Wikipédia…",
+        "<p class=\"note\" id=\"source\"></p>",
+        "© OpenStreetMap",
+    ] {
+        assert!(html.contains(text), "the station page lost: {text}");
     }
 }

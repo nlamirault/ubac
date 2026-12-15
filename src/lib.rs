@@ -13,6 +13,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
+use core::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -150,11 +151,24 @@ fn milliers(n: u32) -> String {
     }
 }
 
+/// `User-Agent` of every request to another service: the name and version of the project, then
+/// its address as the contact, `<client name>/<version> (<contact information>)`. The Wikimedia
+/// User-Agent policy asks for this form and refuses a generic agent; the public Overpass servers
+/// ask for an agent "that identifies your app" (both read on 2026-12-15).
+const USER_AGENT: &str = concat!(
+    "ubac/",
+    env!("CARGO_PKG_VERSION"),
+    " (",
+    env!("CARGO_PKG_REPOSITORY"),
+    ")"
+);
+
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    let client = reqwest::Client::builder().user_agent(concat!("ubac/", env!("CARGO_PKG_VERSION")));
+    let client = reqwest::Client::builder().user_agent(USER_AGENT);
     // Sur Workers, c'est la plateforme qui borne la durée des sous-requêtes.
+    // The Overpass and Wikipedia requests set their own timeout, on both targets.
     #[cfg(not(target_arch = "wasm32"))]
-    let client = client.timeout(std::time::Duration::from_secs(15));
+    let client = client.timeout(Duration::from_secs(15));
     client.build().expect("client HTTP")
 });
 
@@ -337,6 +351,13 @@ const CACHE_SITE: &str = "public, max-age=300";
 /// `Cache-Control` of what changes rarely: the logos, the piste tiles, the map style (Carto sends
 /// `public, max-age=86400` with it, read on 2026-12-15) and the permanent redirects.
 const CACHE_DAY: &str = "public, max-age=86400";
+
+/// `Cache-Control` of the pistes and of the summary of a station. Pistes change about once a
+/// season and the introduction of a Wikipedia article rarely: a week keeps the calls to Overpass
+/// and Wikipedia to a few per station and per week, and a correction made in OpenStreetMap or in
+/// Wikipedia shows within a week. The Worker stores the answer for the same time: `cache.put`
+/// follows this `max-age`.
+const CACHE_WEEK: &str = "public, max-age=604800";
 
 /// `Cache-Control` of a file whose address holds its version, the fonts and MapLibre: a new version
 /// has a new address, so the browser may keep the file a year without asking again.
@@ -874,6 +895,364 @@ async fn meteo(
     ))
 }
 
+/// Overpass API endpoint, the public instance. The router keeps it in its state, so a test can
+/// point the piste route at a local stand-in and never reach Overpass.
+const OVERPASS_ENDPOINT: &str = "https://overpass-api.de/api/interpreter";
+
+/// Radius of the Overpass query around the coordinates of a station, in metres. `station.html`
+/// tells the visitor about it ("dans un rayon de 4 km").
+const DOMAIN_RADIUS_METRES: u32 = 4000;
+
+/// Longest run of the Overpass query on the Overpass server, in seconds: the `[timeout:…]` of the
+/// query.
+const OVERPASS_QUERY_SECONDS: u32 = 25;
+
+/// How long the server waits for Overpass. A request can wait 15 seconds for a slot on the
+/// Overpass server ("Requests stay enqueued up to 15 seconds", Overpass manual, "Commons"), then
+/// run for [`OVERPASS_QUERY_SECONDS`]; on 2026-12-15 the public instance took 35 to 40 seconds to
+/// answer this query. The visitor does not wait for it: the page shows its forecast first and
+/// asks for the pistes after.
+const OVERPASS_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Mean radius of the Earth in metres, the one MapLibre uses for `LngLat.distanceTo`: the
+/// lengths are the ones the browser computed before the server did.
+const EARTH_RADIUS_METRES: f64 = 6_371_008.8;
+
+/// Overpass query for the downhill pistes and the lifts around a station, with the tags and the
+/// geometry of each way.
+fn overpass_query(station: &Station) -> String {
+    let around = format!(
+        "(around:{DOMAIN_RADIUS_METRES},{},{})",
+        station.lat, station.lon
+    );
+    format!(
+        "[out:json][timeout:{OVERPASS_QUERY_SECONDS}];\
+         (way[\"piste:type\"=\"downhill\"]{around};way[\"aerialway\"]{around};);\
+         out tags geom;"
+    )
+}
+
+/// What is read from an Overpass answer in JSON. The other fields are skipped without being
+/// kept: version, generator, and for each way its id, its bounds and most of its tags.
+#[derive(Debug, Deserialize)]
+struct OverpassAnswer {
+    elements: Vec<OverpassWay>,
+    /// Message of a query that failed while it ran: Overpass still answers 200, with the
+    /// elements it had found so far (`Output_JSON::write_footer`, in the Overpass API source).
+    remark: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OverpassWay {
+    #[serde(default)]
+    geometry: Vec<OverpassPoint>,
+    #[serde(default)]
+    tags: OverpassTags,
+}
+
+#[derive(Debug, Deserialize)]
+struct OverpassPoint {
+    lat: f64,
+    lon: f64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct OverpassTags {
+    aerialway: Option<String>,
+    name: Option<String>,
+    #[serde(rename = "piste:name")]
+    piste_name: Option<String>,
+    #[serde(rename = "ref")]
+    reference: Option<String>,
+    #[serde(rename = "piste:difficulty")]
+    difficulty: Option<String>,
+}
+
+/// Kind of a way of a ski domain: a lift, or a piste by its difficulty. The names in the JSON are
+/// the keys of `PISTES` in `commun.js`, which holds the label and the colour of each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+enum WayCategory {
+    #[serde(rename = "novice")]
+    Novice,
+    #[serde(rename = "easy")]
+    Easy,
+    #[serde(rename = "intermediate")]
+    Intermediate,
+    #[serde(rename = "advanced")]
+    Advanced,
+    /// A piste with another difficulty (`expert`, `freeride`…) or with none.
+    #[serde(rename = "autre")]
+    Other,
+    #[serde(rename = "remontee")]
+    Lift,
+}
+
+impl OverpassTags {
+    fn category(&self) -> WayCategory {
+        if self.aerialway.is_some() {
+            return WayCategory::Lift;
+        }
+        match self.difficulty.as_deref() {
+            Some("novice") => WayCategory::Novice,
+            Some("easy") => WayCategory::Easy,
+            Some("intermediate") => WayCategory::Intermediate,
+            Some("advanced") => WayCategory::Advanced,
+            _ => WayCategory::Other,
+        }
+    }
+
+    /// Name to show for the way: its name, else its piste name, else its reference.
+    fn into_name(self) -> Option<String> {
+        [self.name, self.piste_name, self.reference]
+            .into_iter()
+            .flatten()
+            .find(|name| !name.is_empty())
+    }
+}
+
+/// Distance between two points in metres, on a sphere: the formula of MapLibre's
+/// `LngLat.distanceTo`.
+fn distance_metres(from: &OverpassPoint, to: &OverpassPoint) -> f64 {
+    let (from_lat, to_lat) = (from.lat.to_radians(), to.lat.to_radians());
+    let cosine = from_lat.sin() * to_lat.sin()
+        + from_lat.cos() * to_lat.cos() * (to.lon - from.lon).to_radians().cos();
+    EARTH_RADIUS_METRES * cosine.min(1.0).acos()
+}
+
+/// A piste or a lift of the answer of /api/pistes/{slug}.
+#[derive(Debug, Serialize)]
+struct DomainWay {
+    /// `null` for a way without a name: the page then shows the label of its category.
+    name: Option<String>,
+    category: WayCategory,
+    /// Points of the way, each `[longitude, latitude]`: the coordinates of a GeoJSON LineString.
+    line: Vec<[f64; 2]>,
+}
+
+/// Answer of /api/pistes/{slug}: what the station page shows of the Overpass answer, and nothing
+/// else.
+#[derive(Debug, Serialize)]
+struct SkiDomain {
+    /// Kilometres of ways of each category that has at least one way.
+    km: BTreeMap<WayCategory, f64>,
+    ways: Vec<DomainWay>,
+}
+
+/// Why the body of an Overpass answer could not be used.
+#[derive(Debug)]
+enum DomainError {
+    /// The body is not the JSON of an Overpass answer.
+    Json(serde_json::Error),
+    /// The query failed while it ran: the elements are missing or incomplete.
+    Remark(String),
+}
+
+impl core::fmt::Display for DomainError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Json(error) => write!(f, "unexpected Overpass answer: {error}"),
+            Self::Remark(remark) => write!(f, "Overpass could not run the query: {remark}"),
+        }
+    }
+}
+
+impl core::error::Error for DomainError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Json(error) => Some(error),
+            Self::Remark(_) => None,
+        }
+    }
+}
+
+impl From<serde_json::Error> for DomainError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
+}
+
+/// Reads the body of an Overpass answer into the ski domain the station page shows. No network
+/// here: the function is tested on a recorded answer.
+///
+/// An answer with a `remark` is refused even when it holds elements: stored for a week, it
+/// would show a part of the domain as the whole. An answer without any element is a domain
+/// without pistes, which the page says in its own words.
+fn parse_domain(body: &str) -> Result<SkiDomain, DomainError> {
+    let answer: OverpassAnswer = serde_json::from_str(body)?;
+    if let Some(remark) = answer.remark {
+        return Err(DomainError::Remark(remark));
+    }
+    let mut metres: BTreeMap<WayCategory, f64> = BTreeMap::new();
+    let ways = answer
+        .elements
+        .into_iter()
+        .map(|way| {
+            let category = way.tags.category();
+            let length: f64 = way
+                .geometry
+                .windows(2)
+                .map(|pair| distance_metres(&pair[0], &pair[1]))
+                .sum();
+            *metres.entry(category).or_default() += length;
+            DomainWay {
+                name: way.tags.into_name(),
+                category,
+                line: way
+                    .geometry
+                    .iter()
+                    .map(|point| [point.lon, point.lat])
+                    .collect(),
+            }
+        })
+        .collect();
+    // To the metre: the page shows a tenth of a kilometre.
+    let km = metres
+        .into_iter()
+        .map(|(category, metres)| (category, metres.round() / 1000.0))
+        .collect();
+    Ok(SkiDomain { km, ways })
+}
+
+/// Ski domain around `station`, asked to the Overpass API at `endpoint`.
+async fn fetch_domain(endpoint: &str, station: &Station) -> Result<SkiDomain> {
+    let body = CLIENT
+        .post(endpoint)
+        .timeout(OVERPASS_TIMEOUT)
+        .form(&[("data", overpass_query(station))])
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    Ok(parse_domain(&body)?)
+}
+
+/// Pistes and lifts around a station, read in OpenStreetMap through Overpass, for its page:
+/// /api/pistes/{slug}. An unknown slug answers 404 before any call to Overpass.
+///
+/// The server reduces the Overpass answer instead of relaying its bytes. It has to read it in
+/// any case, to refuse a failed query before the answer is stored for a week, and the page needs
+/// a part of it: for Gourette on 2026-12-15, 81 kB from Overpass became 32 kB here, and for Grand
+/// Tourmalet 117 kB became 48 kB. Reading and writing such an answer took 0.3 ms on a laptop,
+/// far from megabytes of geometry and from the 10 ms of CPU a Worker of the free plan has per
+/// request, and it happens once a week per station where the Worker cache stores.
+#[cfg_attr(target_arch = "wasm32", worker::send)]
+async fn ski_domain(
+    State(upstream): State<Upstream>,
+    Path(slug): Path<String>,
+) -> Result<Cached<Json<SkiDomain>>, StatusCode> {
+    let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
+    let domain = fetch_domain(&upstream.overpass_endpoint, station)
+        .await
+        .map_err(|e| {
+            journal(&format!("pistes of {}: {e:#}", station.slug));
+            StatusCode::BAD_GATEWAY
+        })?;
+    Ok(cached(CACHE_WEEK, Json(domain)))
+}
+
+/// MediaWiki Action API of the French Wikipedia. The router keeps it in its state, so a test can
+/// point the summary route at a local stand-in and never reach Wikipedia.
+const WIKIPEDIA_ENDPOINT: &str = "https://fr.wikipedia.org/w/api.php";
+
+/// How long the server waits for Wikipedia, which answered this query in under a second on
+/// 2026-12-15.
+const WIKIPEDIA_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What is read from the answer of the MediaWiki Action API, asked with `formatversion=2`. A
+/// search without a result has no `query` at all.
+#[derive(Debug, Deserialize)]
+struct WikipediaAnswer {
+    query: Option<WikipediaQuery>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WikipediaQuery {
+    #[serde(default)]
+    pages: Vec<WikipediaPage>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WikipediaPage {
+    title: String,
+    #[serde(default)]
+    extract: String,
+    #[serde(default)]
+    fullurl: String,
+}
+
+/// Answer of /api/resume/{slug}: the introduction of the Wikipedia article about a station, with
+/// what its attribution needs, the title and the address of the article (CC BY-SA).
+#[derive(Debug, Serialize)]
+struct Summary {
+    title: String,
+    extract: String,
+    url: String,
+}
+
+/// Reads the body of a Wikipedia answer; `None` when the search found no article with a text.
+/// The page writes the address of the article in a link: an address that is not `https://` is
+/// no article. No network here: the function is tested on recorded answers.
+fn parse_summary(body: &str) -> serde_json::Result<Option<Summary>> {
+    let answer: WikipediaAnswer = serde_json::from_str(body)?;
+    let page = answer
+        .query
+        .and_then(|query| query.pages.into_iter().next());
+    Ok(page
+        .filter(|page| !page.extract.is_empty() && page.fullurl.starts_with("https://"))
+        .map(|page| Summary {
+            title: page.title,
+            extract: page.extract,
+            url: page.fullurl,
+        }))
+}
+
+/// Summary of the first article the French Wikipedia finds for `station`, asked at `endpoint`:
+/// one request searches the article and reads the plain text of its introduction and its address.
+async fn fetch_summary(endpoint: &str, station: &Station) -> Result<Option<Summary>> {
+    let search = format!("{} station de ski", station.nom);
+    let body = CLIENT
+        .get(endpoint)
+        .timeout(WIKIPEDIA_TIMEOUT)
+        .query(&[
+            ("action", "query"),
+            ("format", "json"),
+            ("formatversion", "2"),
+            ("generator", "search"),
+            ("gsrsearch", search.as_str()),
+            ("gsrlimit", "1"),
+            ("prop", "extracts|info"),
+            ("exintro", "1"),
+            ("explaintext", "1"),
+            ("inprop", "url"),
+        ])
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    parse_summary(&body).context("unexpected Wikipedia answer")
+}
+
+/// Wikipedia summary of a station, for its page: /api/resume/{slug}. An unknown slug answers 404
+/// before any call to Wikipedia. A station for which Wikipedia finds no article answers 404 too:
+/// like every error it is not stored, so an article written later shows at once.
+#[cfg_attr(target_arch = "wasm32", worker::send)]
+async fn summary(
+    State(upstream): State<Upstream>,
+    Path(slug): Path<String>,
+) -> Result<Cached<Json<Summary>>, StatusCode> {
+    let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
+    let summary = fetch_summary(&upstream.wikipedia_endpoint, station)
+        .await
+        .map_err(|e| {
+            journal(&format!("summary of {}: {e:#}", station.slug));
+            StatusCode::BAD_GATEWAY
+        })?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(cached(CACHE_WEEK, Json(summary)))
+}
+
 /// Gives `Cache-Control: no-store` to an answer that has no `Cache-Control` header: every handler
 /// sets its own on success, so what is left is an error, an unknown address or a refused path.
 /// None of those may be kept, least of all a 502 that the next request can turn into an answer.
@@ -897,11 +1276,6 @@ const TERRAIN_TILES: &str = "https://s3.amazonaws.com/elevation-tiles-prod/";
 /// depending on the browser and on the tile: these sources are allowed for both.
 const MAP_SOURCES: [&str; 2] = [CARTO_TILES, TERRAIN_TILES];
 
-/// Services the station page still calls from the browser: Overpass for the pistes, Wikipedia for
-/// the description. Issue #16 moves both behind the server: this constant and its one use, in
-/// [`content_security_policy`], go away with it.
-const BROWSER_APIS: [&str; 2] = ["https://overpass-api.de", "https://fr.wikipedia.org"];
-
 /// The Content-Security-Policy of the site, one directive per line below.
 ///
 /// Scripts and style sheets only come from the site: no inline script, no inline style, no
@@ -910,7 +1284,6 @@ const BROWSER_APIS: [&str; 2] = ["https://overpass-api.de", "https://fr.wikipedi
 /// the policy does not restrict.
 fn content_security_policy() -> String {
     let map = MAP_SOURCES.join(" ");
-    let apis = BROWSER_APIS.join(" ");
     [
         // Whatever has no directive below (media, frames, manifests…) only comes from the site.
         "default-src 'self'".to_owned(),
@@ -919,7 +1292,9 @@ fn content_security_policy() -> String {
         // `data:`: the icons of the MapLibre style sheet. `blob:`: MapLibre turns a fetched tile
         // into an image through a `blob:` URL where `createImageBitmap` is missing.
         format!("img-src 'self' data: blob: {map}"),
-        format!("connect-src 'self' {map} {apis}"),
+        // The forecasts, the pistes and the summary of a station come from the site, which asks
+        // Open-Meteo, Overpass and Wikipedia itself: the browser only fetches the map elsewhere.
+        format!("connect-src 'self' {map}"),
         "font-src 'self'".to_owned(),
         "worker-src 'self'".to_owned(),
         "object-src 'none'".to_owned(),
@@ -994,7 +1369,7 @@ async fn security_headers(mut response: Response) -> Response {
 /// Worker secret on Cloudflare. It is optional and never leaves the server: only the
 /// /map/style.json relay uses it.
 pub fn routeur(carto_key: &str) -> Router {
-    router_with(carto_key, FORECAST_ENDPOINT)
+    router_with(Upstream::public(carto_key))
 }
 
 /// What the handlers that call another service read from the state of the router.
@@ -1004,13 +1379,28 @@ struct Upstream {
     carto_key: String,
     /// Address of the Open-Meteo forecast API.
     forecast_endpoint: String,
+    /// Address of the Overpass API.
+    overpass_endpoint: String,
+    /// Address of the MediaWiki Action API of Wikipedia.
+    wikipedia_endpoint: String,
 }
 
-/// The routes of [`routeur`], with the forecasts asked at `forecast_endpoint`: Open-Meteo for the
-/// site, a local stand-in for the tests.
-fn router_with(carto_key: &str, forecast_endpoint: &str) -> Router {
-    let carto_key = carto_key.trim();
-    if carto_key.is_empty() {
+impl Upstream {
+    /// The public services the site calls, with `carto_key` for the Carto style.
+    fn public(carto_key: &str) -> Self {
+        Self {
+            carto_key: carto_key.trim().to_owned(),
+            forecast_endpoint: FORECAST_ENDPOINT.to_owned(),
+            overpass_endpoint: OVERPASS_ENDPOINT.to_owned(),
+            wikipedia_endpoint: WIKIPEDIA_ENDPOINT.to_owned(),
+        }
+    }
+}
+
+/// The routes of [`routeur`], which call the services of `upstream`: the public ones for the
+/// site, local stand-ins for the tests.
+fn router_with(upstream: Upstream) -> Router {
+    if upstream.carto_key.is_empty() {
         CARTO_KEY_MISSING.call_once(|| {
             journal("CARTO_KEY is missing or empty: the Carto style is requested without a key");
         });
@@ -1033,14 +1423,13 @@ fn router_with(carto_key: &str, forecast_endpoint: &str) -> Router {
         .route("/api/stations", get(api))
         .route("/api/stations/{code}", get(api_country))
         .route("/api/meteo/{slug}", get(meteo))
+        .route("/api/pistes/{slug}", get(ski_domain))
+        .route("/api/resume/{slug}", get(summary))
         .route("/pistes/{z}/{x}/{y}", get(pistes))
         .route("/map/style.json", get(map_style))
         .layer(axum::middleware::map_response(no_store_by_default))
         .layer(axum::middleware::map_response(security_headers))
-        .with_state(Upstream {
-            carto_key: carto_key.to_owned(),
-            forecast_endpoint: forecast_endpoint.to_owned(),
-        })
+        .with_state(upstream)
 }
 
 /// Header that tells whether the Worker answered from its cache (`hit`) or asked upstream
@@ -1049,14 +1438,17 @@ fn router_with(carto_key: &str, forecast_endpoint: &str) -> Router {
 const CACHE_STATUS: &str = "x-ubac-cache";
 
 /// Key of a request in the cache of the Worker, when its answer is one the Worker stores: the
-/// forecasts, the piste tiles and the map style, the three routes that call another service. The
+/// forecasts, the pistes and the summary of a station, the piste tiles and the map style, the
+/// routes that call another service. A station is named by its slug, in the path: nothing the
+/// answer depends on is in a query string. The
 /// pages and the embedded files are not stored: building them costs less than a cache lookup, and
 /// a page holds the origin of its request.
 ///
 /// The key is the public address without its query string. No route reads a query string, so
-/// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the Open-Meteo quota. The key
-/// holds the host, so two domains of the Worker never share an entry, and it never holds the
-/// Carto key, which only appears in the upstream URL of the map style.
+/// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the Open-Meteo quota or the
+/// patience of Overpass. The key holds the host, so two domains of the Worker never share an
+/// entry, and it never holds the Carto key, which only appears in the upstream URL of the map
+/// style.
 /// `None` for the other routes and for a URI without scheme and host.
 #[cfg(any(target_arch = "wasm32", test))]
 fn cache_key(uri: &Uri) -> Option<String> {
@@ -2144,7 +2536,9 @@ mod forecast_tests {
 /// another service with a valid address.
 #[cfg(test)]
 mod cache_tests {
-    use super::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, cache_key, cached, routeur};
+    use super::{
+        CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK, cache_key, cached, routeur,
+    };
     use axum::body::Body;
     use axum::http::{Request, StatusCode, Uri, header};
     use axum::response::IntoResponse;
@@ -2232,6 +2626,8 @@ mod cache_tests {
             ("/fonts/unknown.woff2", StatusCode::NOT_FOUND),
             ("/api/stations/zz", StatusCode::NOT_FOUND),
             ("/api/meteo/unknown", StatusCode::NOT_FOUND),
+            ("/api/pistes/unknown", StatusCode::NOT_FOUND),
+            ("/api/resume/unknown", StatusCode::NOT_FOUND),
             ("/pistes/19/0/0", StatusCode::NOT_FOUND),
             ("/pistes/a/0/0", StatusCode::BAD_REQUEST),
         ] {
@@ -2279,6 +2675,19 @@ mod cache_tests {
         );
     }
 
+    #[test]
+    fn pistes_and_summary_are_kept_a_week() {
+        let response = cached(CACHE_WEEK, "{}").into_response();
+
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .expect("should carry a Cache-Control header"),
+            "public, max-age=604800"
+        );
+    }
+
     fn key(uri: &str) -> Option<String> {
         cache_key(&uri.parse::<Uri>().expect("should parse the URI"))
     }
@@ -2289,6 +2698,8 @@ mod cache_tests {
             "/api/stations",
             "/api/stations/fr",
             "/api/meteo/gourette",
+            "/api/pistes/gourette",
+            "/api/resume/gourette",
             "/pistes/10/510/374",
             "/map/style.json",
         ] {
@@ -2326,6 +2737,24 @@ mod cache_tests {
             key("https://ubac.example/map/style.json?key=secret"),
             Some("https://ubac.example/map/style.json".to_owned())
         );
+        for path in ["/api/pistes/gourette", "/api/resume/gourette"] {
+            assert_eq!(
+                key(&format!("https://ubac.example{path}?lat=1&lon=2")),
+                Some(format!("https://ubac.example{path}")),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_stations_never_share_a_cache_entry() {
+        for route in ["/api/pistes/", "/api/resume/"] {
+            assert_ne!(
+                key(&format!("https://ubac.example{route}gourette")),
+                key(&format!("https://ubac.example{route}cauterets")),
+                "{route}"
+            );
+        }
     }
 
     #[test]
@@ -2347,19 +2776,24 @@ mod cache_tests {
 }
 
 /// The routes through `tower::ServiceExt::oneshot`, without a socket for the router itself. The
-/// forecast routes ask a stand-in for Open-Meteo on a loopback port, which answers a recorded
-/// forecast and keeps the query of each request: no test here reaches another host.
+/// routes that call Open-Meteo, Overpass or Wikipedia ask a stand-in on a loopback port, which
+/// answers a recorded answer and keeps what each request asked: no test here reaches another
+/// host.
 #[cfg(test)]
 mod router_tests {
     use super::security_tests::assert_security_headers;
-    use super::{CACHE_FORECAST, CACHE_NONE, STATIONS, router_with, routeur, stations_in_country};
+    use super::{
+        CACHE_FORECAST, CACHE_NONE, CACHE_WEEK, STATIONS, USER_AGENT, Upstream, router_with,
+        routeur, stations_in_country,
+    };
     use axum::Router;
     use axum::body::Body;
     use axum::extract::RawQuery;
-    use axum::http::{Request, StatusCode, header};
+    use axum::http::{HeaderMap, Request, StatusCode, header};
     use axum::response::Response;
-    use axum::routing::get;
+    use axum::routing::{get, post};
     use serde_json::Value;
+    use std::collections::BTreeMap;
     use std::sync::{Arc, Mutex};
     use tower::ServiceExt as _;
 
@@ -2406,6 +2840,133 @@ mod router_tests {
         let stand_in = Router::new().route("/v1/forecast", get(answer));
         tokio::spawn(async move { axum::serve(listener, stand_in).await });
         (format!("http://{address}/v1/forecast"), queries)
+    }
+
+    /// An address where nothing listens, for the services a test must not call: a call fails at
+    /// once and never leaves the machine.
+    const NOWHERE: &str = "http://127.0.0.1:1/not-called";
+
+    /// The router with every service at [`NOWHERE`].
+    fn offline() -> Upstream {
+        Upstream {
+            carto_key: String::new(),
+            forecast_endpoint: NOWHERE.to_owned(),
+            overpass_endpoint: NOWHERE.to_owned(),
+            wikipedia_endpoint: NOWHERE.to_owned(),
+        }
+    }
+
+    /// The router with its forecasts asked at `endpoint`, and no other service.
+    fn forecasts_from(endpoint: &str) -> Router {
+        router_with(Upstream {
+            forecast_endpoint: endpoint.to_owned(),
+            ..offline()
+        })
+    }
+
+    /// The router with its pistes asked at `endpoint`, and no other service.
+    fn pistes_from(endpoint: &str) -> Router {
+        router_with(Upstream {
+            overpass_endpoint: endpoint.to_owned(),
+            ..offline()
+        })
+    }
+
+    /// The router with its summaries asked at `endpoint`, and no other service.
+    fn summaries_from(endpoint: &str) -> Router {
+        router_with(Upstream {
+            wikipedia_endpoint: endpoint.to_owned(),
+            ..offline()
+        })
+    }
+
+    /// Real Overpass answer for Gourette, recorded on 2026-12-15 and cut from 89 ways to 7: two
+    /// lifts, one piste of each difficulty and one without a difficulty. The ways are whole.
+    const OVERPASS_GOURETTE: &str =
+        include_str!("../tests/fixtures/overpass-gourette-seven-ways.json");
+
+    /// Real answer of the French Wikipedia to the search for Gourette, recorded on 2026-12-15.
+    const WIKIPEDIA_GOURETTE: &str = include_str!("../tests/fixtures/wikipedia-gourette.json");
+
+    /// Whole answer of the French Wikipedia to a search without a result, recorded on 2026-12-15.
+    const WIKIPEDIA_NO_RESULT: &str = r#"{"batchcomplete":true}"#;
+
+    /// An Overpass answer whose query ran out of time, in the shape `Output_JSON::write_footer`
+    /// of the Overpass API source gives it: status 200, the elements found so far, a `remark`.
+    /// Written by hand: the public instance was too busy to record one on 2026-12-15.
+    const OVERPASS_TIMED_OUT: &str = r#"{"version": 0.6, "elements": [],
+        "remark": "runtime error: Query timed out in \"query\" at line 1 after 26 seconds."}"#;
+
+    /// What a stand-in received with one request: its `User-Agent`, and the query string of a
+    /// GET or the form fields of a POST.
+    #[derive(Clone, Debug)]
+    struct Call {
+        user_agent: Option<String>,
+        fields: BTreeMap<String, String>,
+    }
+
+    /// Calls received by a stand-in, in the order of the requests.
+    type Calls = Arc<Mutex<Vec<Call>>>;
+
+    fn calls_of(calls: &Calls) -> Vec<Call> {
+        calls.lock().expect("should lock the calls").clone()
+    }
+
+    fn record(calls: &Calls, headers: &HeaderMap, fields: BTreeMap<String, String>) {
+        let user_agent = headers
+            .get(header::USER_AGENT)
+            .map(|value| value.to_str().expect("should be ASCII").to_owned());
+        calls
+            .lock()
+            .expect("should lock the calls")
+            .push(Call { user_agent, fields });
+    }
+
+    /// Names and values of `encoded`, a query string or the body of a POSTed form.
+    fn decoded(encoded: &str) -> BTreeMap<String, String> {
+        reqwest::Url::parse(&format!("http://stand-in/?{encoded}"))
+            .expect("should parse the fields")
+            .query_pairs()
+            .into_owned()
+            .collect()
+    }
+
+    /// Serves `stand_in` on a free loopback port and returns the address of its `path`.
+    async fn serve(stand_in: Router, path: &str) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("should bind a free loopback port");
+        let address = listener
+            .local_addr()
+            .expect("should read the local address");
+        tokio::spawn(async move { axum::serve(listener, stand_in).await });
+        format!("http://{address}{path}")
+    }
+
+    /// Serves a stand-in for the Overpass API, which takes a query as the `data` field of a
+    /// POSTed form. It answers `status` and `body`. Returns its endpoint and the calls it gets.
+    async fn overpass_stand_in(status: StatusCode, body: &'static str) -> (String, Calls) {
+        let calls = Calls::default();
+        let received = Arc::clone(&calls);
+        let answer = move |headers: HeaderMap, form: String| {
+            record(&received, &headers, decoded(&form));
+            async move { (status, [(header::CONTENT_TYPE, "application/json")], body) }
+        };
+        let stand_in = Router::new().route("/api/interpreter", post(answer));
+        (serve(stand_in, "/api/interpreter").await, calls)
+    }
+
+    /// Serves a stand-in for the MediaWiki Action API, which takes its parameters in the query
+    /// string. It answers `status` and `body`. Returns its endpoint and the calls it gets.
+    async fn wikipedia_stand_in(status: StatusCode, body: &'static str) -> (String, Calls) {
+        let calls = Calls::default();
+        let received = Arc::clone(&calls);
+        let answer = move |headers: HeaderMap, RawQuery(query): RawQuery| {
+            record(&received, &headers, decoded(&query.unwrap_or_default()));
+            async move { (status, [(header::CONTENT_TYPE, "application/json")], body) }
+        };
+        let stand_in = Router::new().route("/w/api.php", get(answer));
+        (serve(stand_in, "/w/api.php").await, calls)
     }
 
     /// Answer of `router` to a GET on `path`.
@@ -2483,7 +3044,7 @@ mod router_tests {
     async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
         let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
-        let response = answer(router_with("", &endpoint), "/api/meteo/gourette").await;
+        let response = answer(forecasts_from(&endpoint), "/api/meteo/gourette").await;
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
@@ -2523,7 +3084,7 @@ mod router_tests {
             "/api/stations/zz",
             "/api/stations/france",
         ] {
-            let response = answer(router_with("", &endpoint), path).await;
+            let response = answer(forecasts_from(&endpoint), path).await;
 
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
         }
@@ -2542,7 +3103,7 @@ mod router_tests {
             "the test needs stations in Spain and elsewhere"
         );
 
-        let response = answer(router_with("", &endpoint), "/api/stations/ES").await;
+        let response = answer(forecasts_from(&endpoint), "/api/stations/ES").await;
 
         assert_eq!(response.status(), StatusCode::OK);
         let bulletin = json(response).await;
@@ -2564,7 +3125,7 @@ mod router_tests {
     async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
         let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
-        let response = answer(router_with("", &endpoint), "/api/stations").await;
+        let response = answer(forecasts_from(&endpoint), "/api/stations").await;
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
@@ -2596,7 +3157,7 @@ mod router_tests {
             (failing, StatusCode::BAD_GATEWAY),
         ] {
             for path in ["/api/meteo/gourette", "/api/stations/fr", "/api/stations"] {
-                let response = answer(router_with("", &endpoint), path).await;
+                let response = answer(forecasts_from(&endpoint), path).await;
 
                 assert_eq!(response.status(), status, "status of {path}");
                 assert_security_headers(response.headers(), path);
@@ -2611,7 +3172,7 @@ mod router_tests {
 
         for endpoint in [failing, unreadable] {
             for path in ["/api/meteo/gourette", "/api/stations/fr", "/api/stations"] {
-                let response = answer(router_with("", &endpoint), path).await;
+                let response = answer(forecasts_from(&endpoint), path).await;
 
                 assert_eq!(
                     response.status(),
@@ -2626,6 +3187,299 @@ mod router_tests {
             }
         }
     }
+
+    #[tokio::test]
+    async fn pistes_of_a_known_slug_are_its_ways_and_their_lengths() {
+        let (endpoint, calls) = overpass_stand_in(StatusCode::OK, OVERPASS_GOURETTE).await;
+
+        let response = answer(pistes_from(&endpoint), "/api/pistes/gourette").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_value(&response, header::CONTENT_TYPE),
+            Some("application/json")
+        );
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_WEEK)
+        );
+        assert_security_headers(response.headers(), "/api/pistes/gourette");
+        let domain = json(response).await;
+        // Lengths computed from the recorded geometry with the formula of MapLibre, outside
+        // this code: two lifts of 544.44 m and 76.03 m, then one piste for each other key.
+        assert_eq!(
+            domain["km"],
+            serde_json::json!({
+                "novice": 0.103,
+                "easy": 0.116,
+                "intermediate": 0.276,
+                "advanced": 0.549,
+                "autre": 0.013,
+                "remontee": 0.62,
+            })
+        );
+        let ways = domain["ways"].as_array().expect("should list the ways");
+        let described: Vec<(Option<&str>, &str, usize)> = ways
+            .iter()
+            .map(|way| {
+                (
+                    way["name"].as_str(),
+                    way["category"].as_str().expect("should have a category"),
+                    way["line"].as_array().expect("should have a line").len(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            described,
+            [
+                (Some("Ley"), "remontee", 5),
+                (Some("Pène Medaa"), "intermediate", 7),
+                (Some("Lièvre"), "remontee", 2),
+                (None, "easy", 4),
+                (Some("La Balade"), "novice", 6),
+                (Some("L'Edelweiss"), "advanced", 21),
+                (None, "autre", 2),
+            ]
+        );
+        let recorded: Value = serde_json::from_str(OVERPASS_GOURETTE).expect("should be JSON");
+        let first = &recorded["elements"][0]["geometry"][0];
+        assert_eq!(
+            ways[0]["line"][0],
+            serde_json::json!([first["lon"], first["lat"]]),
+            "a point is not longitude then latitude"
+        );
+        let calls = calls_of(&calls);
+        assert_eq!(calls.len(), 1, "one request for one station");
+        assert_eq!(
+            calls[0].fields.get("data").map(String::as_str),
+            Some(
+                "[out:json][timeout:25];\
+                 (way[\"piste:type\"=\"downhill\"](around:4000,42.958,-0.333);\
+                 way[\"aerialway\"](around:4000,42.958,-0.333););out tags geom;"
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn station_without_a_way_has_an_empty_domain() {
+        let (endpoint, _) = overpass_stand_in(StatusCode::OK, r#"{"elements": []}"#).await;
+
+        let response = answer(pistes_from(&endpoint), "/api/pistes/gourette").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            json(response).await,
+            serde_json::json!({"km": {}, "ways": []})
+        );
+    }
+
+    #[tokio::test]
+    async fn summary_of_a_known_slug_is_the_introduction_of_its_article() {
+        let (endpoint, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+
+        let response = answer(summaries_from(&endpoint), "/api/resume/gourette").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_value(&response, header::CONTENT_TYPE),
+            Some("application/json")
+        );
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_WEEK)
+        );
+        assert_security_headers(response.headers(), "/api/resume/gourette");
+        let summary = json(response).await;
+        let recorded: Value = serde_json::from_str(WIKIPEDIA_GOURETTE).expect("should be JSON");
+        let page = &recorded["query"]["pages"][0];
+        assert_eq!(
+            summary,
+            serde_json::json!({
+                "title": "Gourette",
+                "extract": page["extract"],
+                "url": "https://fr.wikipedia.org/wiki/Gourette",
+            })
+        );
+        let calls = calls_of(&calls);
+        assert_eq!(calls.len(), 1, "one request for one station");
+        let expected: BTreeMap<String, String> = [
+            ("action", "query"),
+            ("format", "json"),
+            ("formatversion", "2"),
+            ("generator", "search"),
+            ("gsrsearch", "Gourette station de ski"),
+            ("gsrlimit", "1"),
+            ("prop", "extracts|info"),
+            ("exintro", "1"),
+            ("explaintext", "1"),
+            ("inprop", "url"),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect();
+        assert_eq!(calls[0].fields, expected);
+    }
+
+    #[tokio::test]
+    async fn overpass_and_wikipedia_receive_a_user_agent_that_names_the_project() {
+        let (overpass, overpass_calls) = overpass_stand_in(StatusCode::OK, OVERPASS_GOURETTE).await;
+        let (wikipedia, wikipedia_calls) =
+            wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+
+        answer(pistes_from(&overpass), "/api/pistes/gourette").await;
+        answer(summaries_from(&wikipedia), "/api/resume/gourette").await;
+
+        let expected = format!(
+            "ubac/{} (https://github.com/nlamirault/ubac)",
+            env!("CARGO_PKG_VERSION")
+        );
+        assert_eq!(USER_AGENT, expected);
+        for calls in [overpass_calls, wikipedia_calls] {
+            let agents: Vec<Option<String>> = calls_of(&calls)
+                .into_iter()
+                .map(|call| call.user_agent)
+                .collect();
+            assert_eq!(agents, [Some(expected.clone())]);
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_slug_gives_404_without_a_call_to_overpass_or_wikipedia() {
+        let (overpass, overpass_calls) = overpass_stand_in(StatusCode::OK, OVERPASS_GOURETTE).await;
+        let (wikipedia, wikipedia_calls) =
+            wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+        let router = router_with(Upstream {
+            overpass_endpoint: overpass,
+            wikipedia_endpoint: wikipedia,
+            ..offline()
+        });
+
+        for path in [
+            "/api/pistes/unknown",
+            "/api/pistes/Gourette",
+            "/api/pistes/1",
+            "/api/resume/unknown",
+            "/api/resume/Gourette",
+            "/api/resume/1",
+        ] {
+            let response = answer(router.clone(), path).await;
+
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
+            assert_eq!(
+                header_value(&response, header::CACHE_CONTROL),
+                Some(CACHE_NONE),
+                "cache of {path}"
+            );
+        }
+        assert!(
+            calls_of(&overpass_calls).is_empty(),
+            "Overpass was asked for an unknown station"
+        );
+        assert!(
+            calls_of(&wikipedia_calls).is_empty(),
+            "Wikipedia was asked for an unknown station"
+        );
+    }
+
+    #[tokio::test]
+    async fn overpass_failure_gives_a_502_that_is_never_stored() {
+        let (failing, _) = overpass_stand_in(StatusCode::BAD_GATEWAY, "at capacity").await;
+        let (rate_limited, _) = overpass_stand_in(StatusCode::TOO_MANY_REQUESTS, "").await;
+        let (unreadable, _) = overpass_stand_in(StatusCode::OK, "<html>not JSON</html>").await;
+        let (other_json, _) = overpass_stand_in(StatusCode::OK, r#"{"batchcomplete":true}"#).await;
+        let (timed_out, _) = overpass_stand_in(StatusCode::OK, OVERPASS_TIMED_OUT).await;
+
+        for endpoint in [
+            failing,
+            rate_limited,
+            unreadable,
+            other_json,
+            timed_out,
+            NOWHERE.to_owned(),
+        ] {
+            let response = answer(pistes_from(&endpoint), "/api/pistes/gourette").await;
+
+            assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{endpoint}");
+            assert_eq!(
+                header_value(&response, header::CACHE_CONTROL),
+                Some(CACHE_NONE),
+                "{endpoint}"
+            );
+            assert_security_headers(response.headers(), "/api/pistes/gourette");
+        }
+    }
+
+    #[tokio::test]
+    async fn wikipedia_failure_gives_a_502_that_is_never_stored() {
+        let (failing, _) = wikipedia_stand_in(StatusCode::SERVICE_UNAVAILABLE, "").await;
+        let (forbidden, _) = wikipedia_stand_in(StatusCode::FORBIDDEN, "").await;
+        let (unreadable, _) = wikipedia_stand_in(StatusCode::OK, "<html>not JSON</html>").await;
+
+        for endpoint in [failing, forbidden, unreadable, NOWHERE.to_owned()] {
+            let response = answer(summaries_from(&endpoint), "/api/resume/gourette").await;
+
+            assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{endpoint}");
+            assert_eq!(
+                header_value(&response, header::CACHE_CONTROL),
+                Some(CACHE_NONE),
+                "{endpoint}"
+            );
+            assert_security_headers(response.headers(), "/api/resume/gourette");
+        }
+    }
+
+    #[tokio::test]
+    async fn station_without_an_article_gives_a_404_that_is_never_stored() {
+        let no_text = r#"{"query": {"pages": [{"title": "Gourette", "extract": "",
+            "fullurl": "https://fr.wikipedia.org/wiki/Gourette"}]}}"#;
+        let no_safe_address = r#"{"query": {"pages": [{"title": "Gourette", "extract": "Text.",
+            "fullurl": "javascript:alert(1)"}]}}"#;
+
+        for body in [WIKIPEDIA_NO_RESULT, no_text, no_safe_address] {
+            let (endpoint, _) = wikipedia_stand_in(StatusCode::OK, body).await;
+
+            let response = answer(summaries_from(&endpoint), "/api/resume/gourette").await;
+
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{body}");
+            assert_eq!(
+                header_value(&response, header::CACHE_CONTROL),
+                Some(CACHE_NONE),
+                "{body}"
+            );
+        }
+    }
+
+    // One service down leaves the other route, and the page itself, as they are.
+    #[tokio::test]
+    async fn station_page_and_the_other_route_answer_when_one_service_fails() {
+        let (overpass, _) = overpass_stand_in(StatusCode::OK, OVERPASS_GOURETTE).await;
+        let (wikipedia, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+        let without_overpass = summaries_from(&wikipedia);
+        let without_wikipedia = pistes_from(&overpass);
+
+        for (router, working, failing) in [
+            (
+                without_overpass,
+                "/api/resume/gourette",
+                "/api/pistes/gourette",
+            ),
+            (
+                without_wikipedia,
+                "/api/pistes/gourette",
+                "/api/resume/gourette",
+            ),
+        ] {
+            for (path, status) in [
+                ("/station/gourette", StatusCode::OK),
+                (working, StatusCode::OK),
+                (failing, StatusCode::BAD_GATEWAY),
+            ] {
+                let response = answer(router.clone(), path).await;
+
+                assert_eq!(response.status(), status, "status of {path}");
+            }
+        }
+    }
 }
 
 /// Security headers and Content-Security-Policy, asked without a network: no test here reaches a
@@ -2633,8 +3487,8 @@ mod router_tests {
 #[cfg(test)]
 mod security_tests {
     use super::{
-        BROWSER_APIS, CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, SCRIPT_COMMUN,
-        TERRAIN_TILES, content_security_policy, page_pays, page_station, routeur,
+        CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, SCRIPT_COMMUN, TERRAIN_TILES,
+        content_security_policy, page_pays, page_station, routeur,
     };
     use axum::body::Body;
     use axum::http::{HeaderMap, Request, StatusCode, header};
@@ -2721,8 +3575,9 @@ mod security_tests {
         ]
     }
 
-    // The routes left out call another service: the forecast routes are read with a stand-in in
-    // `router_tests`, and a valid piste tile and the map style would reach OpenSnowMap and Carto.
+    // The routes left out call another service: the forecasts, the pistes and the summary of a
+    // station are read with a stand-in in `router_tests`, and a valid piste tile and the map
+    // style would reach OpenSnowMap and Carto.
     // The layer that sets the headers is on the whole router, so it covers them as well.
     #[tokio::test]
     async fn every_answer_of_the_router_carries_the_security_headers() {
@@ -2751,6 +3606,8 @@ mod security_tests {
             ("GET", "/fonts/unknown.woff2", not_found),
             ("GET", "/api/stations/zz", not_found),
             ("GET", "/api/meteo/unknown", not_found),
+            ("GET", "/api/pistes/unknown", not_found),
+            ("GET", "/api/resume/unknown", not_found),
             ("GET", "/pistes/19/0/0", not_found),
             ("GET", "/pistes/a/0/0", StatusCode::BAD_REQUEST),
             ("GET", "/map/style.json/other", not_found),
@@ -2824,13 +3681,40 @@ mod security_tests {
                 assert!(allowed.contains(&source), "{directive} lacks {source}");
             }
         }
-        let images = sources(&policy, "img-src");
-        for source in BROWSER_APIS {
-            assert!(
-                sources(&policy, "connect-src").contains(&source),
-                "connect-src lacks {source}"
-            );
-            assert!(!images.contains(&source), "img-src allows {source}");
+    }
+
+    // Issue #16: the server asks Overpass and Wikipedia, the browser asks the site.
+    #[test]
+    fn browser_is_allowed_its_own_origin_and_the_map_sources_only() {
+        let policy = content_security_policy();
+
+        assert_eq!(
+            sources(&policy, "connect-src"),
+            ["'self'", CARTO_TILES, TERRAIN_TILES]
+        );
+        for host in ["overpass", "wikipedia", "wikimedia", "open-meteo"] {
+            assert!(!policy.contains(host), "the policy names {host}: {policy}");
+        }
+    }
+
+    #[test]
+    fn station_script_asks_the_site_for_pistes_and_summary() {
+        let script = include_str!("station.js");
+
+        for path in ["'/api/pistes/' + slug", "'/api/resume/' + slug"] {
+            assert!(script.contains(path), "station.js does not call {path}");
+        }
+        for host in ["overpass", "wikipedia.org", "http://", "https://"] {
+            assert!(!script.contains(host), "station.js still names {host}");
+        }
+        // The two messages of a failed load, and the credit of the text (CC BY-SA).
+        for text in [
+            "Pistes indisponibles pour le moment. Rechargez la page dans une minute.",
+            "Description indisponible.",
+            "Source : Wikipédia, « ${page.title} » (CC BY-SA)",
+            "h('a', {href: page.url}",
+        ] {
+            assert!(script.contains(text), "station.js lost: {text}");
         }
     }
 
@@ -2866,15 +3750,17 @@ mod security_tests {
                 );
             }
         }
-        assert_eq!(
-            found, 3,
-            "addresses the scripts call: terrain, Wikipedia, Overpass"
-        );
+        assert_eq!(found, 1, "addresses the scripts call: terrain");
         assert!(!allowed_by(
             &connect,
             "https://s3.amazonaws.com/other-bucket/0/0/0.png"
         ));
-        assert!(!allowed_by(&connect, "https://overpass-api.de.example/api"));
+        for url in [
+            "https://overpass-api.de/api/interpreter",
+            "https://fr.wikipedia.org/w/api.php",
+        ] {
+            assert!(!allowed_by(&connect, url), "connect-src allows {url}");
+        }
     }
 
     #[test]

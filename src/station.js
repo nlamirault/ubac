@@ -1,34 +1,26 @@
 $('#legende').append(...['novice', 'easy', 'intermediate', 'advanced', 'remontee'].map(n => pilule(PISTES[n])));
-const km = g => g.slice(1).reduce((t, p, i) => t + new maplibregl.LngLat(g[i].lon, g[i].lat).distanceTo(new maplibregl.LngLat(p.lon, p.lat)), 0) / 1000;
-
-async function description(nom) {
+/** Summary of the station: the introduction of its Wikipedia article, asked to the server. */
+async function description(slug) {
   try {
-    const q = new URLSearchParams({action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: nom + ' station de ski', gsrlimit: 1, prop: 'extracts|info', exintro: 1, explaintext: 1, inprop: 'url'});
-    const page = Object.values((await lire('https://fr.wikipedia.org/w/api.php?' + q)).query.pages)[0];
+    const page = await lire('/api/resume/' + slug);
     $('#desc').textContent = page.extract;
-    $('#source').replaceChildren(h('a', {href: page.fullurl}, `Source : Wikipédia, « ${page.title} » (CC BY-SA)`));
+    $('#source').replaceChildren(h('a', {href: page.url}, `Source : Wikipédia, « ${page.title} » (CC BY-SA)`));
   } catch { $('#desc').textContent = 'Description indisponible.'; }
 }
 
-/** Pistes et remontées autour de la station, lues dans OpenStreetMap via Overpass. */
-async function domaine(carte, pret, lat, lon) {
+/** Pistes and lifts around the station, read in OpenStreetMap by the server (through Overpass). */
+async function domaine(carte, pret, slug) {
   try {
-    const requete = `[out:json][timeout:25];(way["piste:type"="downhill"](around:4000,${lat},${lon});way["aerialway"](around:4000,${lat},${lon}););out tags geom;`;
-    const {elements} = await lire('https://overpass-api.de/api/interpreter', {method: 'POST', body: new URLSearchParams({data: requete})});
-    const totaux = {};
-    const features = elements.map(e => {
-      const t = e.tags, d = t['piste:difficulty'];
-      const n = t.aerialway ? 'remontee' : PISTES[d] ? d : 'autre';
-      totaux[n] = (totaux[n] || 0) + km(e.geometry);
-      return {type: 'Feature', properties: {nom: t.name || t['piste:name'] || t.ref || PISTES[n][0]},
-        geometry: {type: 'LineString', coordinates: e.geometry.map(p => [p.lon, p.lat])}};
-    });
-    const lignes = Object.keys(PISTES).filter(n => totaux[n] >= 0.05).map(n => h('li', {},
+    const {km, ways} = await lire('/api/pistes/' + slug);
+    const lignes = Object.keys(PISTES).filter(n => km[n] >= 0.05).map(n => h('li', {},
       h('span', {class: 'point', style: `--c:${PISTES[n][1]}`}), h('span', {}, PISTES[n][0]),
-      h('b', {}, totaux[n].toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' km')));
+      h('b', {}, km[n].toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' km')));
     $('#domaine').replaceChildren(...(lignes.length ? lignes : [h('li', {}, h('span', {}), h('span', {}, 'Aucune piste trouvée dans OpenStreetMap.'))]));
     if (!carte) return;
     await pret;
+    // A way without a name shows the label of its category.
+    const features = ways.map(w => ({type: 'Feature', properties: {nom: w.name || PISTES[w.category][0]},
+      geometry: {type: 'LineString', coordinates: w.line}}));
     // Calque invisible et large : il rend les pistes cliquables par-dessus les tuiles.
     carte.addSource('domaine', {type: 'geojson', data: {type: 'FeatureCollection', features}});
     carte.addLayer({id: 'domaine', type: 'line', source: 'domaine', paint: {'line-width': 12, 'line-opacity': 0}});
@@ -42,7 +34,8 @@ async function domaine(carte, pret, lat, lon) {
 
 (async function charger() {
   let s;
-  try { s = await lire('/api/meteo/' + location.pathname.split('/').pop()); }
+  const slug = location.pathname.split('/').pop();
+  try { s = await lire('/api/meteo/' + slug); }
   catch {
     erreurChargement($('#etat'), charger);
     $('#carte').textContent = 'Carte indisponible.';
@@ -66,7 +59,7 @@ async function domaine(carte, pret, lat, lon) {
     h('span', {}, `${nb(d.temperature_2m_min[i])} / ${nb(d.temperature_2m_max[i])} °C`),
     h('small', {}, `Vent ${nb(d.wind_speed_10m_max[i])} km/h`),
     h('small', {}, `${sol(i)} au sol`))));
-  description(s.nom);
+  description(slug);
 
   let carte, pret;
   try {
@@ -85,5 +78,5 @@ async function domaine(carte, pret, lat, lon) {
     $('#carte').textContent = 'La carte 3D ne fonctionne pas sur ce navigateur.';
     $('#vue').hidden = true;
   }
-  domaine(carte, pret, s.lat, s.lon);
+  domaine(carte, pret, slug);
 })();
