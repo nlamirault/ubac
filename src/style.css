@@ -122,6 +122,8 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .pilules{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .pilules li{display:flex;align-items:center;gap:8px;background:var(--voile);border-radius:99px;padding:6px 14px;font-size:13px;font-weight:600}
 .bandeau .pilules li{background:var(--nuit2);border:1px solid var(--filet)}
+/* After .pilules, whose padding it adds to: a list or a note set apart from the map or the week above it. */
+.spaced{padding-top:16px}
 .point{width:12px;height:12px;border-radius:50%;background:var(--c);flex-shrink:0}
 .marque{display:block;font-size:14px;font-weight:800;line-height:1;white-space:nowrap;padding:8px 12px;border-radius:99px;background:var(--nuit);color:#fff;border:2px solid #fff;text-decoration:none;box-shadow:0 2px 8px #0006}
 .marque:hover{background:var(--accent);color:var(--nuit)}

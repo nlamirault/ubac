@@ -200,13 +200,18 @@ async fn country_page_asks_for_the_stations_of_its_country_only() {
     let base = serve("").await;
 
     let country = page(&format!("{base}/pays/es")).await;
+    let script = page(&format!("{base}/country.js")).await;
 
     assert!(
-        country.contains("lire('/api/stations/' + code.toLowerCase())"),
+        country.contains("<script src=\"/country.js\"></script>"),
+        "the country page does not load its script"
+    );
+    assert!(
+        script.contains("lire('/api/stations/' + code.toLowerCase())"),
         "the country page does not ask for its own stations"
     );
     assert!(
-        !country.contains("lire('/api/stations')"),
+        !script.contains("lire('/api/stations')"),
         "the country page still asks for every station"
     );
 }
@@ -227,14 +232,19 @@ async fn pages_show_a_dash_for_a_missing_value() {
         script.contains("const ciel = c => c == null ? '–' :"),
         "a missing weather code would be written as a word"
     );
-    for path in ["/", "/pays/fr", "/station/gourette"] {
-        let html = page(&format!("{base}{path}")).await;
+    // The script of each page, where the figures are written.
+    for path in ["/home.js", "/country.js", "/station.js"] {
+        let source = page(&format!("{base}{path}")).await;
         assert!(
-            !html.contains("'+' + nb(") && !html.contains("+${nb("),
+            source.contains("nb("),
+            "{path} no longer writes a figure: the checks below read nothing"
+        );
+        assert!(
+            !source.contains("'+' + nb(") && !source.contains("+${nb("),
             "{path} writes a sign in front of a value that can be missing"
         );
         assert!(
-            !html.contains("Math.max("),
+            !source.contains("Math.max("),
             "{path} compares values that can be missing as if they were zeros"
         );
     }
@@ -433,6 +443,7 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
     let not_found = reqwest::StatusCode::NOT_FOUND;
     let site = "public, max-age=300";
     let day = "public, max-age=86400";
+    let year = "public, max-age=31536000, immutable";
 
     for (path, status, expected) in [
         ("/", ok, site),
@@ -440,6 +451,12 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
         ("/station/gourette", ok, site),
         ("/style.css", ok, site),
         ("/commun.js", ok, site),
+        ("/home.js", ok, site),
+        ("/country.js", ok, site),
+        ("/station.js", ok, site),
+        ("/maplibre-gl-csp-4.7.1.js", ok, year),
+        ("/maplibre-gl-csp-worker-4.7.1.js", ok, year),
+        ("/maplibre-gl-4.7.1.css", ok, year),
         ("/logo.svg", ok, day),
         ("/favicon.svg", ok, day),
         ("/station/1", reqwest::StatusCode::PERMANENT_REDIRECT, day),
@@ -473,4 +490,117 @@ async fn local_server_has_no_worker_cache_header() {
         .expect("should reach the local server");
 
     assert!(response.headers().get("x-ubac-cache").is_none());
+}
+
+/// The security headers a browser receives from the local server, written out here and not read
+/// from the code: a change of the policy has to be made on purpose, in both places.
+const SECURITY_HEADERS: [(&str, &str); 6] = [
+    (
+        "content-security-policy",
+        "default-src 'self'; script-src 'self'; style-src 'self'; \
+         img-src 'self' data: blob: https://tiles.basemaps.cartocdn.com \
+         https://s3.amazonaws.com/elevation-tiles-prod/; \
+         connect-src 'self' https://tiles.basemaps.cartocdn.com \
+         https://s3.amazonaws.com/elevation-tiles-prod/ https://overpass-api.de \
+         https://fr.wikipedia.org; \
+         font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
+         form-action 'none'; frame-ancestors 'none'",
+    ),
+    ("x-content-type-options", "nosniff"),
+    ("referrer-policy", "strict-origin-when-cross-origin"),
+    ("strict-transport-security", "max-age=31536000"),
+    (
+        "permissions-policy",
+        "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), \
+         microphone=(), payment=(), usb=()",
+    ),
+    ("x-frame-options", "DENY"),
+];
+
+// None of these paths calls another service: the local server answers them by itself.
+#[tokio::test]
+async fn every_answer_of_the_local_server_carries_the_security_headers() {
+    let base = serve("").await;
+    let client = client_without_redirect();
+    let ok = reqwest::StatusCode::OK;
+    let not_found = reqwest::StatusCode::NOT_FOUND;
+
+    for (path, status) in [
+        ("/", ok),
+        ("/pays/fr", ok),
+        ("/station/gourette", ok),
+        ("/style.css", ok),
+        ("/commun.js", ok),
+        ("/home.js", ok),
+        ("/country.js", ok),
+        ("/station.js", ok),
+        ("/maplibre-gl-csp-4.7.1.js", ok),
+        ("/maplibre-gl-csp-worker-4.7.1.js", ok),
+        ("/maplibre-gl-4.7.1.css", ok),
+        ("/logo.svg", ok),
+        ("/favicon.svg", ok),
+        ("/fonts/dm-sans-4.004-latin.woff2", ok),
+        ("/station/1", reqwest::StatusCode::PERMANENT_REDIRECT),
+        ("/unknown", not_found),
+        ("/station/unknown", not_found),
+        ("/api/stations/zz", not_found),
+        ("/api/meteo/unknown", not_found),
+        ("/pistes/19/0/0", not_found),
+        ("/pistes/a/0/0", reqwest::StatusCode::BAD_REQUEST),
+    ] {
+        let response = client
+            .get(format!("{base}{path}"))
+            .send()
+            .await
+            .expect("should reach the local server");
+
+        assert_eq!(response.status(), status, "status of {path}");
+        for (name, expected) in SECURITY_HEADERS {
+            let values: Vec<&str> = response
+                .headers()
+                .get_all(name)
+                .iter()
+                .map(|value| value.to_str().expect("should be ASCII"))
+                .collect();
+            assert_eq!(values, [expected], "{name} of {path}");
+        }
+    }
+}
+
+/// No page sends the browser to another site for a script or a style sheet: MapLibre is served
+/// by the site, and each page loads its own script from a file.
+#[tokio::test]
+async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
+    let base = serve("").await;
+
+    for path in ["/", "/pays/fr", "/station/gourette"] {
+        let html = page(&format!("{base}{path}")).await;
+
+        assert!(!html.contains("jsdelivr"), "{path} still calls jsDelivr");
+        assert!(
+            !html.contains("<script>"),
+            "{path} holds an inline script, which the policy refuses"
+        );
+        for tag in html
+            .split('<')
+            .filter(|tag| tag.starts_with("script") || tag.starts_with("link rel=\"stylesheet\""))
+        {
+            assert!(
+                tag.contains(" src=\"/") || tag.contains(" href=\"/"),
+                "{path} loads <{tag} from another site"
+            );
+            assert!(
+                !tag.contains("=\"//"),
+                "{path} loads <{tag} from another site"
+            );
+        }
+    }
+    for path in ["/pays/fr", "/station/gourette"] {
+        let html = page(&format!("{base}{path}")).await;
+        assert!(
+            html.contains("<script src=\"/maplibre-gl-csp-4.7.1.js\"></script>")
+                && html.contains("<link rel=\"stylesheet\" href=\"/maplibre-gl-4.7.1.css\">"),
+            "{path} does not load MapLibre from the site"
+        );
+    }
 }

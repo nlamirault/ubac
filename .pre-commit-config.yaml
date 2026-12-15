@@ -13,17 +13,21 @@ repos:
   hooks:
   - id: trailing-whitespace
     name: "📁 filesystem /📝 files - check whitespace"
-    # The font licenses are kept as their authors published them, trailing spaces included.
-    exclude: "^assets/fonts/OFL-.*\\.txt$"
+    # The font licenses and MapLibre are kept as their authors published them, trailing spaces included.
+    exclude: "^assets/(fonts/OFL-.*\\.txt|maplibre/.*)$"
     priority: 0
   - id: end-of-file-fixer
     name: "📁 filesystem /📝 files - check end of file"
+    # The MapLibre files are the ones of the release, byte for byte (assets/maplibre/README.md).
+    exclude: "^assets/maplibre/"
     priority: 1
   - id: mixed-line-ending
     name: "📁 filesystem /📝 files - check line endings"
     priority: 2
   - id: check-added-large-files
     name: "📁 filesystem /📝 files - check large files"
+    # MapLibre is served by the site: its main script is one file of 731 kB.
+    exclude: "^assets/maplibre/"
     priority: 20
   - id: check-case-conflict
     name: "📁 filesystem /📝 files - check case conflicts"
