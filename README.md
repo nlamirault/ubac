@@ -67,7 +67,7 @@ the article), so the browser calls the site only:
 
 The public Overpass instance says it is "intended for browser-based and human-operated tools" and asks heavy users
 to run their own instance. With a week of cache the site sends it a few requests per station and per week; a site
-with many more stations should use another Overpass instance (`OVERPASS_ENDPOINT`, in `src/lib.rs`).
+with many more stations should use another Overpass instance (`OVERPASS_ENDPOINT`, in `src/domain.rs`).
 
 The cache is local to each Cloudflare data center. Cloudflare documents it as working for a Worker on a custom
 domain or a route; on a `*.workers.dev` address its operations may have no effect, and every request is then a
@@ -76,7 +76,7 @@ domain or a route; on a `*.workers.dev` address its operations may have no effec
 ### Security headers
 
 Every answer carries the same security headers: pages, files, API answers, errors and unknown addresses. One layer
-of the router sets them (`security_headers`, in `src/lib.rs`), so the local server and the Worker send the same ones.
+of the router sets them (`security_headers`, in `src/security.rs`), so the local server and the Worker send the same ones.
 An answer that the Worker takes from its cache receives them again when it leaves.
 
 | Header                      | Value                                                 | Why                                                                             |
@@ -91,7 +91,7 @@ An answer that the Worker takes from its cache receives them again when it leave
 `Strict-Transport-Security` has no `includeSubDomains` and no `preload`: both commit the whole domain the Worker is
 attached to. Browsers ignore the header over plain HTTP, so `make run` sends it without effect.
 
-The policy, built by `content_security_policy` in `src/lib.rs`:
+The policy, built by `content_security_policy` in `src/security.rs`:
 
 | Directive                                              | Sources                                           | Why                                                              |
 | ------------------------------------------------------ | ------------------------------------------------- | ---------------------------------------------------------------- |
@@ -111,7 +111,7 @@ To keep `script-src` and `style-src` at `'self'`:
 - MapLibre GL JS is served by the site, not by a CDN: see [assets/maplibre/README.md](assets/maplibre/README.md).
 - The script of each page is a file. A page holds no `<script>` block, no `style` attribute and no `on…` attribute;
   the scripts set styles and handlers through the DOM.
-- A script that calls a new host needs that host in the policy: a test of `src/lib.rs` reads the addresses the scripts
+- A script that calls a new host needs that host in the policy: a test of `src/security.rs` reads the addresses the scripts
   name and fails before a browser does.
 
 A policy is only proven in a browser. After a change to the policy, to the map or to MapLibre, run `make run`, load

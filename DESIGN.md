@@ -261,7 +261,7 @@ components:
 
 # Ubac Design System
 
-The source of truth for the interface is `src/style.css`. This file describes it: the tokens above mirror the CSS
+The source of truth for the interface is `web/style.css`. This file describes it: the tokens above mirror the CSS
 custom properties, and the sections below explain the intent. When the two disagree, fix one of them in the same
 change.
 
@@ -287,7 +287,7 @@ it says where each figure comes from ("Prévision d'un modèle Open-Meteo, pas u
 
 ## Colors
 
-All colors go through the custom properties of `:root` in `src/style.css`. Never write a hex value in a rule or in
+All colors go through the custom properties of `:root` in `web/style.css`. Never write a hex value in a rule or in
 markup when a variable exists.
 
 | Token                | CSS variable     | Hex       | Role                                                                |
@@ -314,7 +314,7 @@ Contrast pairs to keep (WCAG AA for normal text is 4.5:1):
 ### Piste colors
 
 The colors of piste difficulty are data, not brand. They follow the European convention and appear only as a 12px
-dot (`.point`) next to a label, and on the map tiles. They are defined in `PISTES` in `src/commun.js`.
+dot (`.point`) next to a label, and on the map tiles. They are defined in `PISTES` in `web/commun.js`.
 
 | Token                | Hex       | Label     |
 | -------------------- | --------- | --------- |
@@ -515,7 +515,7 @@ another measure than the one selected. The sentence under each section heading s
 ### Loading
 
 What the server already knows is in the HTML it sends: the station name, its country, its altitude and the page
-title. It is written in `src/lib.rs` in place of the `__NOM__`, `__PAYS__`, `__CODE__` and `__ALT__` markers. A
+title. It is written in `src/pages.rs` in place of the `__NOM__`, `__PAYS__`, `__CODE__` and `__ALT__` markers. A
 heading never shows a placeholder.
 
 A figure that comes from the network shows an en dash ("– cm") with its legend until it arrives, and a strip that

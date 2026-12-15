@@ -1,7 +1,7 @@
 # Fonts
 
 The two families of the site, served by the site itself at `/fonts/{file}`. They are embedded in the binary with
-`include_bytes!` (`src/lib.rs`) and declared in `src/style.css`.
+`include_bytes!` (`src/assets.rs`) and declared in `web/style.css`.
 
 | File                                        | Family              | Weights       | Characters | Size (bytes) |
 | ------------------------------------------- | ------------------- | ------------- | ---------- | ------------ |
@@ -68,4 +68,4 @@ range that Google also offered for Bricolage Grotesque is not kept: no page uses
 ## Updating a font
 
 The version is part of the file name because `/fonts/{file}` is served with `Cache-Control: immutable`. A new version
-needs a new file name, in `src/lib.rs`, `src/style.css` and `tests/integration_test.rs`.
+needs a new file name, in `src/assets.rs`, the tests under `src/`, `web/style.css` and `tests/integration_test.rs`.

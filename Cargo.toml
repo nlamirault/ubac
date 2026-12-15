@@ -8,7 +8,7 @@ edition = "2024"
 license = "Apache-2.0"
 name = "ubac"
 publish = false
-# Also the contact of the `User-Agent` sent to the services the server calls (src/lib.rs).
+# Also the contact of the `User-Agent` sent to the services the server calls (src/upstream.rs).
 repository = "https://github.com/nlamirault/ubac"
 rust-version = "1.91"
 version = "0.2.0"
