@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+# The toolchain every build of this repository uses: rustup reads this file and ignores its
+# default toolchain. The Cloudflare Workers Builds trigger installs rustup without a toolchain,
+# then runs `rustup toolchain install` with no argument, which installs what this file names.
+# Without the file that build has no toolchain at all.
+
+[toolchain]
+# A released stable version, at least the `rust-version` of Cargo.toml.
+channel = "1.100.1"
+# rustfmt and clippy: `make fmt-check`, `make clippy` and the prek hooks.
+components = ["clippy", "rustfmt"]
+profile = "minimal"
+# The Cloudflare Worker is the library compiled to WebAssembly.
+targets = ["wasm32-unknown-unknown"]

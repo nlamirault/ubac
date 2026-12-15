@@ -7,7 +7,8 @@
 # The Workers Builds image has no Rust toolchain, and wrangler runs this command in every step
 # that needs the Worker (build, deploy, preview), each in its own shell. So the script brings its
 # own toolchain: it loads the cargo environment when there is one and installs rustup when
-# `cargo` is still missing. On a machine that already has Rust it only builds.
+# `cargo` is still missing. The toolchain itself comes from rust-toolchain.toml, so the script
+# must run from the root of the repository, as wrangler runs it.
 
 set -euo pipefail
 
@@ -23,14 +24,20 @@ load_cargo_env() {
 
 load_cargo_env
 if ! command -v cargo >/dev/null 2>&1; then
-  echo "cargo not found: installing the Rust toolchain with rustup"
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  echo "cargo not found: installing rustup"
+  # No default toolchain: the next step installs the one rust-toolchain.toml names, and a
+  # default one would be a second download that nothing uses.
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+    sh -s -- -y --profile minimal --default-toolchain none
   load_cargo_env
 fi
 
-# A toolchain that does not come from rustup (a distribution package) manages its own targets.
+# Without an argument, rustup installs the channel, the wasm32 target and the components of
+# rust-toolchain.toml, and does nothing when they are already there (rustup 1.28 or later).
+# A toolchain that does not come from rustup (a distribution package) ignores that file and
+# manages its own targets.
 if command -v rustup >/dev/null 2>&1; then
-  rustup target add wasm32-unknown-unknown
+  rustup toolchain install
 fi
 
 cargo install -q "worker-build@^0.9"

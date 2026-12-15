@@ -15,9 +15,10 @@ make worker-dev   # Cloudflare Worker, http://localhost:8787
 ## Deploy
 
 The site runs as a Cloudflare Worker: the axum router of `src/lib.rs`, compiled to WebAssembly by
-`worker-build`. The build command is `hack/worker-build.sh`: it installs the Rust toolchain with rustup
-when `cargo` is missing, as on Cloudflare Workers Builds, and adds the `wasm32-unknown-unknown` target.
-Deploying also needs `npx`.
+`worker-build`. The Rust toolchain is pinned in `rust-toolchain.toml`: its version, the
+`wasm32-unknown-unknown` target, rustfmt and clippy. The build command is `hack/worker-build.sh`: it installs
+rustup when `cargo` is missing, as on Cloudflare Workers Builds, then the pinned toolchain with
+`rustup toolchain install` (rustup 1.28 or later). Deploying also needs `npx`.
 
 ```sh
 make worker-check   # build only
