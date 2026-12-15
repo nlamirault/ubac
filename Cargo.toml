@@ -9,7 +9,7 @@ license = "Apache-2.0"
 name = "ubac"
 publish = false
 rust-version = "1.91"
-version = "0.1.0"
+version = "0.2.0"
 
 [lib]
 bench = false
