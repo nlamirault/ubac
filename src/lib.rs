@@ -621,7 +621,7 @@ mod tests {
         for code in ["es", "ES"] {
             let page = page_pays(code).expect("pays suivi");
             assert!(page.contains("<title>Ubac : bulletin neige, Espagne</title>"));
-            assert!(page.contains("Espagne : le bulletin neige, jour par jour."));
+            assert!(page.contains("Espagne : le bulletin neige, <em>jour par jour.</em>"));
             assert!(!page.contains("__"), "il reste un repère non remplacé");
         }
         assert!(page_pays("xx").is_none());
