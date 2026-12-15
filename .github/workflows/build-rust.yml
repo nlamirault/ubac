@@ -9,6 +9,7 @@ on:
     - "src/**"
     - "Cargo.toml"
     - "Cargo.lock"
+    - "rust-toolchain.toml"
   push:
     branches:
     - main
@@ -24,6 +25,10 @@ jobs:
     strategy:
       matrix:
         rust-version: [stable, beta]
+    # rust-toolchain.toml takes precedence over `rustup default`, which is all the toolchain action
+    # sets: without this variable both entries of the matrix would build the pinned version.
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.rust-version }}
 
     steps:
     - name: Checkout code
@@ -84,12 +89,10 @@ jobs:
       with:
         persist-credentials: false
 
-    - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-      with:
-        toolchain: stable
-        targets: wasm32-unknown-unknown
-        components: clippy
+    # The toolchain of rust-toolchain.toml, which is the one Cloudflare builds the Worker with:
+    # without an argument, rustup installs its channel, its wasm32 target and its components.
+    - name: Install the pinned Rust toolchain
+      run: rustup toolchain install
 
     - name: Cache cargo registry
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
