@@ -330,13 +330,17 @@ fn parse_forecasts(body: &str, expected: usize) -> Result<Vec<Forecast>, Forecas
 const CACHE_FORECAST: &str = "public, max-age=1800";
 
 /// `Cache-Control` of what only changes with a deployment and has no version in its address: the
-/// pages, the style sheet and the shared script. The three share one short lifetime because a page
+/// pages, the style sheet, the shared script and the script of each page. They share one short lifetime because a page
 /// calls functions of the script: a fresh page must not run long with a stale script.
 const CACHE_SITE: &str = "public, max-age=300";
 
 /// `Cache-Control` of what changes rarely: the logos, the piste tiles, the map style (Carto sends
 /// `public, max-age=86400` with it, read on 2026-12-15) and the permanent redirects.
 const CACHE_DAY: &str = "public, max-age=86400";
+
+/// `Cache-Control` of a file whose address holds its version, the fonts and MapLibre: a new version
+/// has a new address, so the browser may keep the file a year without asking again.
+const CACHE_YEAR: &str = "public, max-age=31536000, immutable";
 
 /// `Cache-Control` of every answer that sets none: errors, unknown addresses and refused paths.
 const CACHE_NONE: &str = "no-store";
@@ -684,20 +688,72 @@ async fn police(Path(fichier): Path<String>) -> Result<Police, StatusCode> {
     Ok((
         [
             (header::CONTENT_TYPE, "font/woff2"),
-            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            (header::CACHE_CONTROL, CACHE_YEAR),
         ],
         octets,
     ))
 }
 
-/// Script shared by the pages. It holds no key: the map loads its style from /map/style.json.
-async fn commun() -> Text {
+/// A script embedded in the binary, sent with `cache_control`.
+fn script(cache_control: &'static str, source: &'static str) -> Text {
     (
         [
             (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
-            (header::CACHE_CONTROL, CACHE_SITE),
+            (header::CACHE_CONTROL, cache_control),
         ],
-        SCRIPT_COMMUN.as_str(),
+        source,
+    )
+}
+
+/// Script shared by the pages. It holds no key: the map loads its style from /map/style.json.
+async fn commun() -> Text {
+    script(CACHE_SITE, SCRIPT_COMMUN.as_str())
+}
+
+/// Script of the home page. The script of each page is a file and not a `<script>` block of the
+/// page, so that the Content-Security-Policy can refuse every inline script.
+async fn home_script() -> Text {
+    script(CACHE_SITE, include_str!("home.js"))
+}
+
+/// Script of a country page.
+async fn country_script() -> Text {
+    script(CACHE_SITE, include_str!("country.js"))
+}
+
+/// Script of a station page.
+async fn station_script() -> Text {
+    script(CACHE_SITE, include_str!("station.js"))
+}
+
+/// MapLibre GL JS, served by the site: the browser no longer calls a CDN, and the policy names no
+/// third-party origin for scripts. The files are the ones of the release, unchanged; see
+/// `assets/maplibre/README.md`. This is the "CSP" build of MapLibre: its worker is a file of the
+/// site, where the default build starts it from a `blob:` URL that the policy would have to allow.
+/// The version is part of each address, as for the fonts.
+async fn maplibre_script() -> Text {
+    script(
+        CACHE_YEAR,
+        include_str!("../assets/maplibre/maplibre-gl-csp-4.7.1.js"),
+    )
+}
+
+/// Worker of MapLibre, started by `carteStation` in `commun.js`.
+async fn maplibre_worker() -> Text {
+    script(
+        CACHE_YEAR,
+        include_str!("../assets/maplibre/maplibre-gl-csp-worker-4.7.1.js"),
+    )
+}
+
+/// Style sheet of MapLibre.
+async fn maplibre_style() -> Text {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, CACHE_YEAR),
+        ],
+        include_str!("../assets/maplibre/maplibre-gl-4.7.1.css"),
     )
 }
 
@@ -829,6 +885,111 @@ async fn no_store_by_default(mut response: Response) -> Response {
     response
 }
 
+/// Host of everything the Carto style names: vector tiles, sprite and glyphs. Read in the style
+/// that /map/style.json relays, on 2026-12-15. A style that names another host needs it here.
+const CARTO_TILES: &str = "https://tiles.basemaps.cartocdn.com";
+
+/// Terrain tiles of the 3D view, the `relief` source of `commun.js`. The path keeps the policy to
+/// this one bucket: the host alone would allow every bucket of Amazon S3.
+const TERRAIN_TILES: &str = "https://s3.amazonaws.com/elevation-tiles-prod/";
+
+/// What the map loads from another origin. MapLibre fetches a tile or loads it as an image,
+/// depending on the browser and on the tile: these sources are allowed for both.
+const MAP_SOURCES: [&str; 2] = [CARTO_TILES, TERRAIN_TILES];
+
+/// Services the station page still calls from the browser: Overpass for the pistes, Wikipedia for
+/// the description. Issue #16 moves both behind the server: this constant and its one use, in
+/// [`content_security_policy`], go away with it.
+const BROWSER_APIS: [&str; 2] = ["https://overpass-api.de", "https://fr.wikipedia.org"];
+
+/// The Content-Security-Policy of the site, one directive per line below.
+///
+/// Scripts and style sheets only come from the site: no inline script, no inline style, no
+/// `eval`, no third-party origin. The pages therefore hold no `<script>` block, no `style`
+/// attribute and no `on…` attribute; the scripts set styles and handlers through the DOM, which
+/// the policy does not restrict.
+fn content_security_policy() -> String {
+    let map = MAP_SOURCES.join(" ");
+    let apis = BROWSER_APIS.join(" ");
+    [
+        // Whatever has no directive below (media, frames, manifests…) only comes from the site.
+        "default-src 'self'".to_owned(),
+        "script-src 'self'".to_owned(),
+        "style-src 'self'".to_owned(),
+        // `data:`: the icons of the MapLibre style sheet. `blob:`: MapLibre turns a fetched tile
+        // into an image through a `blob:` URL where `createImageBitmap` is missing.
+        format!("img-src 'self' data: blob: {map}"),
+        format!("connect-src 'self' {map} {apis}"),
+        "font-src 'self'".to_owned(),
+        "worker-src 'self'".to_owned(),
+        "object-src 'none'".to_owned(),
+        // No page has a `<base>` or a form: neither can be added to send a visitor elsewhere.
+        "base-uri 'none'".to_owned(),
+        "form-action 'none'".to_owned(),
+        // No other site may show these pages in a frame (clickjacking).
+        "frame-ancestors 'none'".to_owned(),
+    ]
+    .join("; ")
+}
+
+/// The policy as a header value, built once. The same value goes with every answer, the worker
+/// script of MapLibre included: a browser applies to a worker the policy sent with its script, so
+/// the tiles the worker fetches are allowed by `connect-src` there too.
+static CONTENT_SECURITY_POLICY: LazyLock<HeaderValue> = LazyLock::new(|| {
+    HeaderValue::from_str(&content_security_policy())
+        .expect("should be a valid header value: the policy is visible ASCII")
+});
+
+/// `Strict-Transport-Security`: a browser that reached the site over HTTPS keeps to HTTPS for a
+/// year. No `includeSubDomains` and no `preload`: both commit the whole domain the Worker is
+/// attached to, which is not for this site to decide. Browsers ignore the header over plain
+/// HTTP, so the local server sends it without effect.
+const STRICT_TRANSPORT_SECURITY: &str = "max-age=31536000";
+
+/// `Referrer-Policy`: another site (the tile hosts, a followed link) learns the origin of the
+/// page and never its path; nothing is sent from HTTPS to HTTP.
+const REFERRER_POLICY: &str = "strict-origin-when-cross-origin";
+
+/// `Permissions-Policy`: the pages use none of these features, so no script, even one that
+/// should not be there, can ask the visitor for them.
+const PERMISSIONS_POLICY: &str = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), \
+    magnetometer=(), microphone=(), payment=(), usb=()";
+
+/// Sets the security headers of an answer, over any value already there.
+fn set_security_headers(headers: &mut HeaderMap) {
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        CONTENT_SECURITY_POLICY.clone(),
+    );
+    // The browser keeps to the `Content-Type` of the answer and never guesses another one.
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static(REFERRER_POLICY),
+    );
+    headers.insert(
+        header::STRICT_TRANSPORT_SECURITY,
+        HeaderValue::from_static(STRICT_TRANSPORT_SECURITY),
+    );
+    headers.insert(
+        header::HeaderName::from_static("permissions-policy"),
+        HeaderValue::from_static(PERMISSIONS_POLICY),
+    );
+    // Same rule as `frame-ancestors 'none'`, for the browsers that do not read it.
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+}
+
+/// Gives the security headers to every answer of the router: pages, files, API answers, errors
+/// and unknown addresses alike. A header that only matters for a page is harmless elsewhere, and
+/// one rule for all leaves no route to forget.
+async fn security_headers(mut response: Response) -> Response {
+    set_security_headers(response.headers_mut());
+    response
+}
+
 /// Routes of the site. `carto_key` comes from `CARTO_KEY`: an environment variable locally, a
 /// Worker secret on Cloudflare. It is optional and never leaves the server: only the
 /// /map/style.json relay uses it.
@@ -860,6 +1021,12 @@ fn router_with(carto_key: &str, forecast_endpoint: &str) -> Router {
         .route("/station/{slug}", get(fiche))
         .route("/style.css", get(style))
         .route("/commun.js", get(commun))
+        .route("/home.js", get(home_script))
+        .route("/country.js", get(country_script))
+        .route("/station.js", get(station_script))
+        .route("/maplibre-gl-csp-4.7.1.js", get(maplibre_script))
+        .route("/maplibre-gl-csp-worker-4.7.1.js", get(maplibre_worker))
+        .route("/maplibre-gl-4.7.1.css", get(maplibre_style))
         .route("/logo.svg", get(logo))
         .route("/favicon.svg", get(favicon))
         .route("/fonts/{fichier}", get(police))
@@ -869,6 +1036,7 @@ fn router_with(carto_key: &str, forecast_endpoint: &str) -> Router {
         .route("/pistes/{z}/{x}/{y}", get(pistes))
         .route("/map/style.json", get(map_style))
         .layer(axum::middleware::map_response(no_store_by_default))
+        .layer(axum::middleware::map_response(security_headers))
         .with_state(Upstream {
             carto_key: carto_key.to_owned(),
             forecast_endpoint: forecast_endpoint.to_owned(),
@@ -943,6 +1111,9 @@ async fn through_cache(
     match cache.get(key.as_str(), false).await {
         Ok(Some(stored)) => {
             let mut response: Response = stored.into();
+            // The copy did not go through the router: it gets the security headers of today, not
+            // the ones it was stored with, which a deployment may have changed since.
+            set_security_headers(response.headers_mut());
             response
                 .headers_mut()
                 .insert(status, HeaderValue::from_static("hit"));
@@ -2005,6 +2176,9 @@ mod cache_tests {
             "/station/gourette",
             "/style.css",
             "/commun.js",
+            "/home.js",
+            "/country.js",
+            "/station.js",
         ] {
             assert_eq!(
                 cache_control(path).await,
@@ -2015,7 +2189,7 @@ mod cache_tests {
     }
 
     #[tokio::test]
-    async fn logos_are_kept_a_day_and_fonts_a_year() {
+    async fn logos_are_kept_a_day_and_versioned_files_a_year() {
         for path in ["/logo.svg", "/favicon.svg"] {
             assert_eq!(
                 cache_control(path).await,
@@ -2023,13 +2197,21 @@ mod cache_tests {
                 "{path}"
             );
         }
-        assert_eq!(
-            cache_control("/fonts/dm-sans-4.004-latin.woff2").await,
-            (
-                StatusCode::OK,
-                Some("public, max-age=31536000, immutable".to_owned())
-            )
-        );
+        for path in [
+            "/fonts/dm-sans-4.004-latin.woff2",
+            "/maplibre-gl-csp-4.7.1.js",
+            "/maplibre-gl-csp-worker-4.7.1.js",
+            "/maplibre-gl-4.7.1.css",
+        ] {
+            assert_eq!(
+                cache_control(path).await,
+                (
+                    StatusCode::OK,
+                    Some("public, max-age=31536000, immutable".to_owned())
+                ),
+                "{path}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -2123,6 +2305,8 @@ mod cache_tests {
             "/station/gourette",
             "/style.css",
             "/commun.js",
+            "/station.js",
+            "/maplibre-gl-csp-4.7.1.js",
             "/logo.svg",
             "/fonts/dm-sans-4.004-latin.woff2",
             "/map/style.json/other",
@@ -2167,6 +2351,7 @@ mod cache_tests {
 /// forecast and keeps the query of each request: no test here reaches another host.
 #[cfg(test)]
 mod router_tests {
+    use super::security_tests::assert_security_headers;
     use super::{CACHE_FORECAST, CACHE_NONE, STATIONS, router_with, routeur, stations_in_country};
     use axum::Router;
     use axum::body::Body;
@@ -2268,6 +2453,18 @@ mod router_tests {
             ("/station/gourette", html),
             ("/style.css", "text/css; charset=utf-8"),
             ("/commun.js", "text/javascript; charset=utf-8"),
+            ("/home.js", "text/javascript; charset=utf-8"),
+            ("/country.js", "text/javascript; charset=utf-8"),
+            ("/station.js", "text/javascript; charset=utf-8"),
+            (
+                "/maplibre-gl-csp-4.7.1.js",
+                "text/javascript; charset=utf-8",
+            ),
+            (
+                "/maplibre-gl-csp-worker-4.7.1.js",
+                "text/javascript; charset=utf-8",
+            ),
+            ("/maplibre-gl-4.7.1.css", "text/css; charset=utf-8"),
             ("/logo.svg", svg),
             ("/favicon.svg", svg),
         ] {
@@ -2390,6 +2587,24 @@ mod router_tests {
     }
 
     #[tokio::test]
+    async fn forecast_answers_carry_the_security_headers_on_success_and_on_failure() {
+        let (working, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+        let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
+
+        for (endpoint, status) in [
+            (working, StatusCode::OK),
+            (failing, StatusCode::BAD_GATEWAY),
+        ] {
+            for path in ["/api/meteo/gourette", "/api/stations/fr", "/api/stations"] {
+                let response = answer(router_with("", &endpoint), path).await;
+
+                assert_eq!(response.status(), status, "status of {path}");
+                assert_security_headers(response.headers(), path);
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn upstream_failure_gives_a_502_that_is_never_stored() {
         let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
         let (unreadable, _) = open_meteo_stand_in(StatusCode::OK, "\"not a forecast\"").await;
@@ -2409,6 +2624,335 @@ mod router_tests {
                     "cache of {path}"
                 );
             }
+        }
+    }
+}
+
+/// Security headers and Content-Security-Policy, asked without a network: no test here reaches a
+/// route that calls another service with a valid address.
+#[cfg(test)]
+mod security_tests {
+    use super::{
+        BROWSER_APIS, CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, SCRIPT_COMMUN,
+        TERRAIN_TILES, content_security_policy, page_pays, page_station, routeur,
+    };
+    use axum::body::Body;
+    use axum::http::{HeaderMap, Request, StatusCode, header};
+    use axum::response::Response;
+    use tower::ServiceExt as _;
+
+    /// Checks that `headers` holds every security header, with the value the site sends.
+    /// `context` names the answer in the message of a failure.
+    pub(super) fn assert_security_headers(headers: &HeaderMap, context: &str) {
+        let policy = content_security_policy();
+        for (name, expected) in [
+            ("content-security-policy", policy.as_str()),
+            ("x-content-type-options", "nosniff"),
+            ("referrer-policy", "strict-origin-when-cross-origin"),
+            ("strict-transport-security", "max-age=31536000"),
+            (
+                "permissions-policy",
+                "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), \
+                 microphone=(), payment=(), usb=()",
+            ),
+            ("x-frame-options", "DENY"),
+        ] {
+            let values: Vec<&str> = headers
+                .get_all(name)
+                .iter()
+                .map(|value| value.to_str().expect("should be ASCII"))
+                .collect();
+            assert_eq!(values, [expected], "{name} of {context}");
+        }
+    }
+
+    /// Answer of the router to a request with `method` on `path`.
+    async fn answer(method: &str, path: &str) -> Response {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "ubac.example")
+            .body(Body::empty())
+            .expect("should build the request");
+        routeur("")
+            .oneshot(request)
+            .await
+            .expect("should answer the request")
+    }
+
+    /// Body of `response`, as text.
+    async fn text(response: Response) -> String {
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("should read the body");
+        String::from_utf8(bytes.to_vec()).expect("should be UTF-8")
+    }
+
+    /// Sources of the directive `name` in `policy`; empty when the policy has no such directive.
+    fn sources<'a>(policy: &'a str, name: &str) -> Vec<&'a str> {
+        policy
+            .split(';')
+            .map(|directive| directive.split_whitespace().collect::<Vec<&str>>())
+            .find(|words| words.first() == Some(&name))
+            .map(|words| words[1..].to_vec())
+            .unwrap_or_default()
+    }
+
+    /// Values of the attribute `name` in `html`, in the order of the text.
+    fn attribute_values<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+        html.split(&format!(" {name}=\""))
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect()
+    }
+
+    /// The three pages as the router writes them, with the name of each.
+    fn pages() -> [(&'static str, String); 3] {
+        [
+            ("index.html", include_str!("index.html").to_owned()),
+            (
+                "pays.html",
+                page_pays("fr", "https://ubac.example").expect("should find the country"),
+            ),
+            (
+                "station.html",
+                page_station("gourette", "https://ubac.example").expect("should find the station"),
+            ),
+        ]
+    }
+
+    // The routes left out call another service: the forecast routes are read with a stand-in in
+    // `router_tests`, and a valid piste tile and the map style would reach OpenSnowMap and Carto.
+    // The layer that sets the headers is on the whole router, so it covers them as well.
+    #[tokio::test]
+    async fn every_answer_of_the_router_carries_the_security_headers() {
+        let ok = StatusCode::OK;
+        let not_found = StatusCode::NOT_FOUND;
+
+        for (method, path, status) in [
+            ("GET", "/", ok),
+            ("GET", "/pays/fr", ok),
+            ("GET", "/station/gourette", ok),
+            ("GET", "/style.css", ok),
+            ("GET", "/commun.js", ok),
+            ("GET", "/home.js", ok),
+            ("GET", "/country.js", ok),
+            ("GET", "/station.js", ok),
+            ("GET", "/maplibre-gl-csp-4.7.1.js", ok),
+            ("GET", "/maplibre-gl-csp-worker-4.7.1.js", ok),
+            ("GET", "/maplibre-gl-4.7.1.css", ok),
+            ("GET", "/logo.svg", ok),
+            ("GET", "/favicon.svg", ok),
+            ("GET", "/fonts/dm-sans-4.004-latin.woff2", ok),
+            ("GET", "/station/1", StatusCode::PERMANENT_REDIRECT),
+            ("GET", "/unknown", not_found),
+            ("GET", "/pays/zz", not_found),
+            ("GET", "/station/unknown", not_found),
+            ("GET", "/fonts/unknown.woff2", not_found),
+            ("GET", "/api/stations/zz", not_found),
+            ("GET", "/api/meteo/unknown", not_found),
+            ("GET", "/pistes/19/0/0", not_found),
+            ("GET", "/pistes/a/0/0", StatusCode::BAD_REQUEST),
+            ("GET", "/map/style.json/other", not_found),
+            ("POST", "/api/stations", StatusCode::METHOD_NOT_ALLOWED),
+            ("POST", "/", StatusCode::METHOD_NOT_ALLOWED),
+            ("HEAD", "/", ok),
+        ] {
+            let response = answer(method, path).await;
+
+            assert_eq!(response.status(), status, "status of {method} {path}");
+            assert_security_headers(response.headers(), &format!("{method} {path}"));
+        }
+    }
+
+    #[test]
+    fn policy_is_a_valid_header_value_with_one_directive_of_each_name() {
+        let policy = content_security_policy();
+
+        assert_eq!(
+            CONTENT_SECURITY_POLICY
+                .to_str()
+                .expect("should be visible ASCII"),
+            policy
+        );
+        let mut names: Vec<&str> = policy
+            .split(';')
+            .filter_map(|directive| directive.split_whitespace().next())
+            .collect();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "a directive is written twice: {policy}");
+    }
+
+    #[test]
+    fn scripts_and_styles_only_come_from_the_site() {
+        let policy = content_security_policy();
+
+        for directive in [
+            "default-src",
+            "script-src",
+            "style-src",
+            "font-src",
+            "worker-src",
+        ] {
+            assert_eq!(sources(&policy, directive), ["'self'"], "{directive}");
+        }
+        for directive in ["object-src", "base-uri", "form-action", "frame-ancestors"] {
+            assert_eq!(sources(&policy, directive), ["'none'"], "{directive}");
+        }
+        for refused in ["'unsafe-inline'", "'unsafe-eval'", "*", "http:", "https:"] {
+            assert!(
+                !policy.split([' ', ';']).any(|word| word == refused),
+                "the policy holds {refused}: {policy}"
+            );
+        }
+        assert!(
+            !policy.contains("cdn.jsdelivr.net"),
+            "the CDN is still allowed: {policy}"
+        );
+    }
+
+    #[test]
+    fn map_sources_are_allowed_as_requests_and_as_images() {
+        let policy = content_security_policy();
+
+        assert_eq!(MAP_SOURCES, [CARTO_TILES, TERRAIN_TILES]);
+        for directive in ["connect-src", "img-src"] {
+            let allowed = sources(&policy, directive);
+            for source in MAP_SOURCES {
+                assert!(allowed.contains(&source), "{directive} lacks {source}");
+            }
+        }
+        let images = sources(&policy, "img-src");
+        for source in BROWSER_APIS {
+            assert!(
+                sources(&policy, "connect-src").contains(&source),
+                "connect-src lacks {source}"
+            );
+            assert!(!images.contains(&source), "img-src allows {source}");
+        }
+    }
+
+    /// Whether `connect-src` allows a request to `url`: a source that ends with `/` allows what
+    /// is under its path, a source without a path allows its whole origin.
+    fn allowed_by(connect: &[&str], url: &str) -> bool {
+        connect.iter().any(|source| {
+            source.starts_with("https://")
+                && url.starts_with(source)
+                && (source.ends_with('/') || url[source.len()..].starts_with('/'))
+        })
+    }
+
+    // A script that calls a new host fails here before it fails in a browser.
+    #[test]
+    fn every_address_a_script_calls_is_allowed_by_connect_src() {
+        let policy = content_security_policy();
+        let connect = sources(&policy, "connect-src");
+
+        let mut found = 0;
+        for (name, script) in [
+            ("commun.js", SCRIPT_COMMUN.as_str()),
+            ("home.js", include_str!("home.js")),
+            ("country.js", include_str!("country.js")),
+            ("station.js", include_str!("station.js")),
+        ] {
+            for rest in script.split("'https://").skip(1) {
+                let url = format!("https://{}", rest.split('\'').next().unwrap_or_default());
+                found += 1;
+                assert!(
+                    allowed_by(&connect, &url),
+                    "{name} calls {url}, which connect-src refuses: {connect:?}"
+                );
+            }
+        }
+        assert_eq!(
+            found, 3,
+            "addresses the scripts call: terrain, Wikipedia, Overpass"
+        );
+        assert!(!allowed_by(
+            &connect,
+            "https://s3.amazonaws.com/other-bucket/0/0/0.png"
+        ));
+        assert!(!allowed_by(&connect, "https://overpass-api.de.example/api"));
+    }
+
+    #[test]
+    fn pages_hold_no_inline_script_style_or_handler() {
+        for (name, page) in pages() {
+            let scripts = page.matches("<script").count();
+            assert_eq!(
+                scripts,
+                page.matches("<script src=\"/").count(),
+                "{name} holds an inline script or a script of another origin"
+            );
+            assert_eq!(
+                scripts,
+                page.matches("\"></script>").count(),
+                "{name} holds a script element with a body"
+            );
+            assert!(!page.contains("<style"), "{name} holds a style element");
+            assert!(!page.contains(" style="), "{name} holds a style attribute");
+            assert!(
+                !page.contains("javascript:"),
+                "{name} holds a javascript: URL"
+            );
+            // An attribute such as onclick= or onload=: a space, "on", letters, then "=".
+            let handler = page.split(" on").skip(1).any(|rest| {
+                let letters = rest.chars().take_while(char::is_ascii_lowercase).count();
+                letters > 0 && rest[letters..].starts_with('=')
+            });
+            assert!(!handler, "{name} holds an inline event handler");
+        }
+    }
+
+    #[tokio::test]
+    async fn every_script_and_style_sheet_of_a_page_is_served_by_the_site() {
+        for (name, page) in pages() {
+            let scripts = attribute_values(&page, "src")
+                .into_iter()
+                .filter(|address| address.ends_with(".js"));
+            let sheets = page
+                .split("<link rel=\"stylesheet\"")
+                .skip(1)
+                .filter_map(|rest| attribute_values(rest, "href").into_iter().next());
+            let mut count = 0;
+            for (address, content_type) in scripts
+                .map(|address| (address, "text/javascript; charset=utf-8"))
+                .chain(sheets.map(|address| (address, "text/css; charset=utf-8")))
+            {
+                let response = answer("GET", address).await;
+
+                count += 1;
+                assert_eq!(response.status(), StatusCode::OK, "{name} loads {address}");
+                assert_eq!(
+                    response.headers().get(header::CONTENT_TYPE),
+                    Some(&header::HeaderValue::from_static(content_type)),
+                    "{name} loads {address}"
+                );
+            }
+            assert!(count >= 3, "{name} loads {count} scripts and style sheets");
+        }
+    }
+
+    // The worker of MapLibre is not named by a page: the shared script gives its address.
+    #[tokio::test]
+    async fn shared_script_starts_the_map_worker_from_a_file_of_the_site() {
+        let worker = "/maplibre-gl-csp-worker-4.7.1.js";
+
+        assert!(
+            SCRIPT_COMMUN.contains(&format!("maplibregl.setWorkerUrl('{worker}')")),
+            "commun.js does not set the address of the worker"
+        );
+        let response = answer("GET", worker).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let script = text(response).await;
+        let library = text(answer("GET", "/maplibre-gl-csp-4.7.1.js").await).await;
+        for (file, source) in [("worker", &script), ("library", &library)] {
+            assert!(
+                source.contains("github.com/maplibre/maplibre-gl-js/blob/v4.7.1/LICENSE.txt"),
+                "the {file} is not MapLibre GL JS 4.7.1"
+            );
         }
     }
 }

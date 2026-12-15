@@ -8,6 +8,8 @@ function h(balise, attributs = {}, ...enfants) {
   for (const [cle, valeur] of Object.entries(attributs)) {
     if (cle === 'class') e.className = valeur;
     else if (cle.startsWith('on')) e[cle] = valeur;
+    // Set through the DOM: the Content-Security-Policy refuses a style attribute, not this.
+    else if (cle === 'style') e.style.cssText = valeur;
     else e.setAttribute(cle, valeur);
   }
   e.append(...enfants);
@@ -95,6 +97,8 @@ const pilule = ([nom, couleur]) => h('li', {}, h('span', {class: 'point', style:
  * The Carto style goes through the server (/map/style.json), which keeps the key to itself.
  */
 function carteStation(conteneur, lat, lon) {
+  // CSP build of MapLibre: its worker is a file of the site, not a blob: URL.
+  maplibregl.setWorkerUrl('/maplibre-gl-csp-worker-4.7.1.js');
   const carte = new maplibregl.Map({
     container: conteneur, center: [lon, lat], zoom: 12.5, maxPitch: 75, cooperativeGestures: true,
     style: location.origin + '/map/style.json',
