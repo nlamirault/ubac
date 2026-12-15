@@ -438,3 +438,68 @@ async fn aucune_page_n_appelle_google_fonts() {
         }
     }
 }
+
+/// Status and `Cache-Control` header of the answer of the local server to `path`.
+async fn cache_control(base: &str, path: &str) -> (reqwest::StatusCode, Option<String>) {
+    let response = client_without_redirect()
+        .get(format!("{base}{path}"))
+        .send()
+        .await
+        .expect("should reach the local server");
+    let value = response
+        .headers()
+        .get(reqwest::header::CACHE_CONTROL)
+        .map(|value| value.to_str().expect("should be ASCII").to_owned());
+    (response.status(), value)
+}
+
+// None of these paths calls another service: the local server answers them by itself, and it
+// has no Cache API.
+#[tokio::test]
+async fn every_answer_of_the_local_server_carries_a_cache_control() {
+    let base = serve("").await;
+    let ok = reqwest::StatusCode::OK;
+    let not_found = reqwest::StatusCode::NOT_FOUND;
+    let site = "public, max-age=300";
+    let day = "public, max-age=86400";
+
+    for (path, status, expected) in [
+        ("/", ok, site),
+        ("/pays/fr", ok, site),
+        ("/station/gourette", ok, site),
+        ("/style.css", ok, site),
+        ("/commun.js", ok, site),
+        ("/logo.svg", ok, day),
+        ("/favicon.svg", ok, day),
+        ("/station/1", reqwest::StatusCode::PERMANENT_REDIRECT, day),
+        ("/unknown", not_found, "no-store"),
+        ("/station/unknown", not_found, "no-store"),
+        ("/api/stations/zz", not_found, "no-store"),
+        ("/api/meteo/unknown", not_found, "no-store"),
+        ("/pistes/19/0/0", not_found, "no-store"),
+        (
+            "/pistes/a/0/0",
+            reqwest::StatusCode::BAD_REQUEST,
+            "no-store",
+        ),
+    ] {
+        assert_eq!(
+            cache_control(&base, path).await,
+            (status, Some(expected.to_owned())),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn local_server_has_no_worker_cache_header() {
+    let base = serve("").await;
+
+    let response = client_without_redirect()
+        .get(format!("{base}/api/stations/zz"))
+        .send()
+        .await
+        .expect("should reach the local server");
+
+    assert!(response.headers().get("x-ubac-cache").is_none());
+}
