@@ -132,7 +132,7 @@ pub(crate) mod security_tests {
     use crate::assets::SCRIPT_COMMUN;
     use crate::forecast::tests_support::{gourette_bulletin, three_bulletins};
     use crate::map::SATELLITE_TILES;
-    use crate::pages::{Choice, page_accueil, page_pays, page_station};
+    use crate::pages::{Choice, page_about, page_accueil, page_pays, page_station};
     use crate::router_with;
     use crate::summary::Summary;
     use crate::upstream::Upstream;
@@ -244,6 +244,7 @@ pub(crate) mod security_tests {
                 "station.html without forecast",
                 page_station("gourette", origin, None, None),
             ),
+            ("a-propos.html", page_about(origin)),
         ]
         .into_iter()
         .map(|(name, page)| (name, page.expect("should write the page")))
@@ -261,6 +262,8 @@ pub(crate) mod security_tests {
 
         for (method, path, status) in [
             ("GET", "/", ok),
+            ("GET", "/a-propos", ok),
+            ("GET", "/a-propos/autre", not_found),
             ("GET", "/pays/fr", ok),
             ("GET", "/station/gourette", ok),
             ("GET", "/style.css", ok),
@@ -622,8 +625,9 @@ pub(crate) mod security_tests {
                     "{name} loads {address}"
                 );
             }
-            // The home page has no script: its style sheet alone.
-            let expected = if name.starts_with("index.html") { 1 } else { 5 };
+            // The home page and the About page have no script: their style sheet alone.
+            let without_script = name.starts_with("index.html") || name == "a-propos.html";
+            let expected = if without_script { 1 } else { 5 };
             assert_eq!(count, expected, "scripts and style sheets of {name}");
         }
     }

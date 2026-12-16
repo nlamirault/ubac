@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! The HTML pages: the home page, the page of a country and the page of a station.
+//! The HTML pages: the home page, the page of a country, the page of a station and the About
+//! page.
 //!
 //! The server writes a page whole: its head, its figures, its sentences and its lists. Each page
 //! has a module that turns the forecasts into the texts of the page (`home`, `country`,
-//! `station`) and a template of `web/` that places them. The templates are compiled into the
+//! `station`) and a template of `web/` that places them. The About page (`about`) has no
+//! forecast: its texts are in its template. The templates are compiled into the
 //! binary by Askama, which escapes every value it writes: no text reaches a page as markup.
+mod about;
 mod country;
 mod home;
 mod station;
@@ -98,6 +101,19 @@ pub(crate) async fn accueil(State(upstream): State<Upstream>, uri: Uri) -> Respo
         .inspect_err(|e| journal(&format!("home page: {e:#}")))
         .ok();
     page_response(page_accueil(bulletins.as_ref()), bulletins.is_some())
+}
+
+/// HTML of the About page: the data sources of the site. `origin` starts the
+/// canonical URL, /a-propos; empty, the URL is the path alone. The page needs no other service.
+pub(crate) fn page_about(origin: &str) -> Result<String, PageError> {
+    Ok(about::AboutPage::new(origin).render()?)
+}
+
+/// The About page: /a-propos. It calls no other service, so it is always complete and kept as
+/// long as the other pages. It holds the origin of the request, as a country page does.
+pub(crate) async fn about(uri: Uri, headers: HeaderMap) -> Response {
+    let origin = origin(&uri, &headers).unwrap_or_default();
+    page_response(page_about(&origin), true)
 }
 
 /// Tells whether `host` is a plain `host` or `host:port`. It comes from the request, so anything
@@ -291,8 +307,8 @@ mod tests {
     use super::country::CountryPage;
     use super::home::HomePage;
     use super::{
-        Choice, PageError, host_is_sound, milliers, origin, page_accueil, page_pays, page_station,
-        station_html,
+        Choice, PageError, host_is_sound, milliers, origin, page_about, page_accueil, page_pays,
+        page_station, station_html,
     };
     use crate::forecast::tests_support::{
         bulletins_of, day, gourette_bulletin, three_bulletins, three_stations,
@@ -490,6 +506,143 @@ mod tests {
             );
             assert_ne!(page, default, "the view shows the default bulletin");
         }
+    }
+
+    /// Values of the attribute `name` in `html`, in the order of the text.
+    fn attribute_values<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+        html.split(&format!(" {name}=\""))
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect()
+    }
+
+    /// Text of every `<h3>` of `section`, without its link.
+    fn entry_names(section: &str) -> Vec<&str> {
+        section
+            .split("<h3><a href=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("\">")?.1.split("</a>").next())
+            .collect()
+    }
+
+    #[test]
+    fn about_page_has_its_own_title_description_and_canonical_url() {
+        let about = page_about("https://ubac.example").expect("should write the page");
+        let home = page_accueil(None).expect("should write the page");
+
+        let title = "Ubac : à propos, les sources de données";
+        assert!(about.contains(&format!("<title>{title}</title>")));
+        assert_eq!(head_content(&about, "property=\"og:title\""), title);
+        assert!(about.contains("<h1 class=\"mot\">À propos</h1>"));
+        assert_ne!(
+            head_content(&about, "name=\"description\""),
+            head_content(&home, "name=\"description\""),
+            "the About page shares the description of the home page"
+        );
+        assert_eq!(
+            head_content(&about, "property=\"og:description\""),
+            head_content(&about, "name=\"description\""),
+            "og:description differs from the description"
+        );
+        assert!(about.contains("<link rel=\"canonical\" href=\"https://ubac.example/a-propos\">"));
+        assert_eq!(
+            head_content(&about, "property=\"og:url\""),
+            "https://ubac.example/a-propos"
+        );
+        assert_eq!(head_content(&about, "property=\"og:type\""), "website");
+        assert_finished(&about);
+    }
+
+    // The list is the inventory of the sources the maps, the pistes and the forecasts come from:
+    // a source that is added to the site, or dropped from it, changes this test with the page.
+    #[test]
+    fn about_page_lists_each_data_source_once() {
+        let page = page_about("").expect("should write the page");
+        let (_, body) = page
+            .split_once("<section id=\"sources\"")
+            .expect("should hold the data sources");
+        let (sources, _) = body
+            .split_once("</section>")
+            .expect("should close the section");
+
+        assert_eq!(
+            entry_names(sources),
+            [
+                "Open-Meteo",
+                "OpenSkiData",
+                "OpenStreetMap",
+                "Skimap.org",
+                "OpenSnowMap",
+                "CARTO",
+                "Mapterhorn",
+                "MapTiler",
+            ]
+        );
+        assert!(!page.contains("id=\"outils\""), "the tools are back");
+        // Every entry says what it is used for: a name alone is not an entry.
+        assert_eq!(
+            page.matches("</h3><p>").count(),
+            entry_names(&page).len(),
+            "an entry has no text"
+        );
+    }
+
+    #[test]
+    fn about_page_links_to_other_sites_over_https_and_loads_nothing_from_them() {
+        let page = page_about("https://ubac.example").expect("should write the page");
+        let (_, body) = page
+            .split_once("<header")
+            .expect("should hold a header after its head");
+
+        let links = attribute_values(body, "href");
+        let external: Vec<&str> = links
+            .iter()
+            .copied()
+            .filter(|href| !href.starts_with('/') && !href.starts_with('#'))
+            .collect();
+        assert!(external.len() >= 8, "one link per entry: {external:?}");
+        for href in &external {
+            assert!(href.starts_with("https://"), "{href} is not an https link");
+        }
+        // The Content-Security-Policy stays as it is: the page only links to the other sites.
+        assert_eq!(attribute_values(&page, "src"), ["/logo.svg"]);
+        assert!(!page.contains("<script"), "the About page needs no script");
+        for sheet in page.split("<link rel=\"stylesheet\"").skip(1) {
+            assert!(sheet.starts_with(" href=\"/style.css\">"), "style sheet");
+        }
+    }
+
+    #[test]
+    fn every_page_links_to_the_about_page_from_its_footer() {
+        let pages = [
+            page_accueil(None),
+            page_pays("fr", "", Choice::default(), None),
+            page_station("gourette", "", None, None),
+            page_about(""),
+        ];
+
+        for page in pages {
+            let page = page.expect("should write the page");
+            let (_, footer) = page.split_once("<footer>").expect("should hold a footer");
+
+            assert!(
+                footer.contains("<a href=\"/a-propos\">À propos</a>"),
+                "a footer lost its link to the About page"
+            );
+        }
+    }
+
+    #[test]
+    fn home_page_points_to_the_about_page_for_its_open_data() {
+        let page = page_accueil(None).expect("should write the page");
+        let (_, section) = page
+            .split_once("<section id=\"donnees\"")
+            .expect("should hold the open data section");
+
+        assert!(section.contains(
+            "La météo vient d’Open-Meteo. \
+             <a href=\"/a-propos\">Toutes les sources ›</a></p>"
+        ));
     }
 
     #[test]

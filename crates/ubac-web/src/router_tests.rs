@@ -214,6 +214,7 @@ async fn static_routes_answer_with_their_content_type() {
 
     for (path, expected) in [
         ("/", html),
+        ("/a-propos", html),
         ("/pays/fr", html),
         ("/pays/fr/sol", html),
         ("/pays/fr/fraiche/3", html),
@@ -682,6 +683,46 @@ async fn home_page_is_written_with_the_forecast_of_every_station() {
     let queries = received(&queries);
     assert_eq!(queries.len(), 1, "one request for every station");
     assert_eq!(locations(&queries[0]), STATIONS.len());
+}
+
+// The About page is the same whatever the other services answer: it asks none of them.
+#[tokio::test]
+async fn about_page_answers_without_a_call_to_another_service() {
+    let (forecasts, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let (summaries, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+
+    let response = answer(site_from(&forecasts, &summaries), "/a-propos").await;
+    let offline_response = answer(router_with(offline()), "/a-propos").await;
+
+    for response in [&response, &offline_response] {
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_value(response, header::CONTENT_TYPE),
+            Some("text/html; charset=utf-8")
+        );
+        assert_eq!(
+            header_value(response, header::CACHE_CONTROL),
+            Some(CACHE_SITE),
+            "the About page is kept like a file of the site"
+        );
+        assert_security_headers(response.headers(), "/a-propos");
+    }
+    let page = text(response).await;
+    assert_eq!(
+        page,
+        text(offline_response).await,
+        "the page depends on another service"
+    );
+    for expected in [
+        "<title>Ubac : à propos, les sources de données</title>",
+        "<link rel=\"canonical\" href=\"http://ubac.example/a-propos\">",
+        "<h2 class=\"grand\">Les sources de données.</h2>",
+    ] {
+        assert!(page.contains(expected), "the About page lacks: {expected}");
+    }
+    assert!(!page.contains("role=\"alert\""));
+    assert_eq!(received(&queries), Vec::<String>::new(), "Open-Meteo");
+    assert!(calls_of(&calls).is_empty(), "Wikipedia");
 }
 
 #[tokio::test]

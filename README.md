@@ -98,8 +98,9 @@ Every answer carries a `Cache-Control` header.
 | a page that lacks its forecast or its summary                      | `no-store`                            | no           |
 | errors, unknown addresses                                          | `no-store`                            | no           |
 
-The pages are `/`, `/pays/{code}` and its views, and `/station/{slug}`. The scripts are `/commun.js`, shared by the
-two pages that show a map, `/country.js` and `/station.js`. The home page has no script.
+The pages are `/`, `/a-propos`, `/pays/{code}` and its views, and `/station/{slug}`. The scripts are `/commun.js`,
+shared by the two pages that show a map, `/country.js` and `/station.js`. The home page and the About page have no
+script.
 
 ### Pages
 
@@ -127,6 +128,10 @@ the same Worker cache entries: `/pays/fr` uses the stored answer of `/api/statio
 and 3 seconds for Wikipedia. When a service fails, the page still answers `200` with its frame, "Prévisions
 indisponibles" or "Description indisponible." in place of the block that failed, the other block as usual, and
 `no-store`, so that no cache keeps it. A station without an article is not a failure.
+
+`/a-propos`, the About page, lists the data sources of the maps, the pistes and the forecasts: what each one gives,
+its license and the credit it asks for. It asks no other service, so it is always complete. A new data source goes
+into `web/a-propos.html` and into the test of `crates/ubac-web/src/pages.rs` that reads the list.
 
 The `/api/` routes are all kept. The pages call `/api/pistes/{slug}` only; the others stay as a JSON form of the
 same data.
