@@ -38,11 +38,22 @@ try {
   ({carte, pret} = carteStation('carte', Number(lat), Number(lon)));
   $('#vue').onclick = () => {
     if (!carte.getSource('relief')) return;
-    const actif = !carte.getTerrain();
-    carte.setTerrain(actif ? {source: 'relief', exaggeration: 1.3} : null);
-    carte.easeTo({pitch: actif ? 65 : 0, bearing: actif ? -20 : 0});
+    const actif = $('#vue').getAttribute('aria-pressed') !== 'true';
     $('#vue').setAttribute('aria-pressed', actif);
     $('#vue').textContent = actif ? 'Vue à plat' : 'Vue 3D';
+    // The camera tilts once the relief is drawn: tilted before, it is placed for sea level and
+    // ends up under the ground. The relief then stays, and seen from above it is the flat map:
+    // taking it away and back leaves the camera a stale altitude.
+    const incliner = () => {
+      if ($('#vue').getAttribute('aria-pressed') === 'true') carte.easeTo({pitch: 60, bearing: -20, zoom: carte.getZoom() + 1});
+    };
+    // One zoom level closer in 3D: over ground at 2 000 m the tilted camera looks from far away.
+    if (!actif) carte.easeTo({pitch: 0, bearing: 0, zoom: carte.getZoom() - (carte.getPitch() ? 1 : 0)});
+    else if (carte.getTerrain()) incliner();
+    else {
+      carte.setTerrain({source: 'relief', exaggeration: 1.3});
+      carte.once('idle', incliner);
+    }
   };
 } catch {
   carte = null;
