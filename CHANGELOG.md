@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/nlamirault/ubac/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### 🚀 Features
+
+* **map:** use Mapterhorn elevation tiles for the 3D terrain ([#61](https://github.com/nlamirault/ubac/issues/61)) ([f73082a](https://github.com/nlamirault/ubac/commit/f73082acdcc563e51ffd82020616e8de833f6986)), closes [#54](https://github.com/nlamirault/ubac/issues/54)
+* **station:** link the official piste map from Skimap.org ([#59](https://github.com/nlamirault/ubac/issues/59)) ([a56a3a6](https://github.com/nlamirault/ubac/commit/a56a3a65720859d7b0b01221b855c2e68deccb4a)), closes [#55](https://github.com/nlamirault/ubac/issues/55)
+
 ## [0.3.0](https://github.com/nlamirault/ubac/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
