@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/nlamirault/ubac/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### 🚀 Features
+
+* **cache:** cache forecasts, piste tiles and static assets ([#42](https://github.com/nlamirault/ubac/issues/42)) ([d601a62](https://github.com/nlamirault/ubac/commit/d601a626586bcbf66c9a04e0eb28099cfd3b8ab4)), closes [#8](https://github.com/nlamirault/ubac/issues/8)
+* **map:** add MapTiler satellite imagery support ([#52](https://github.com/nlamirault/ubac/issues/52)) ([4772097](https://github.com/nlamirault/ubac/commit/47720972004992632b7a725e63ba07bbffec4261))
+* **openskidata:** add OpenSkiData domain support ([#51](https://github.com/nlamirault/ubac/issues/51)) ([c5c2f58](https://github.com/nlamirault/ubac/commit/c5c2f587885026a2ed5667e50faad8b54e3c68db)), closes [#50](https://github.com/nlamirault/ubac/issues/50)
+* serve piste and station summaries through the worker ([#47](https://github.com/nlamirault/ubac/issues/47)) ([30f9ea7](https://github.com/nlamirault/ubac/commit/30f9ea784eb2c6a97ce2651435e8c6ddf14ffdb8)), closes [#16](https://github.com/nlamirault/ubac/issues/16)
+
+
+### 🐛 Bug Fixes
+
+* **security:** enforce security headers and localize map assets ([#46](https://github.com/nlamirault/ubac/issues/46)) ([c9d007c](https://github.com/nlamirault/ubac/commit/c9d007c401c9de67124187ab2268f7e88f8dd736)), closes [#18](https://github.com/nlamirault/ubac/issues/18)
+* use pinned Rust toolchain for Worker builds ([#45](https://github.com/nlamirault/ubac/issues/45)) ([b325810](https://github.com/nlamirault/ubac/commit/b3258102900b7d5c78543d750c2e00a576d00989))
+* **web:** fix 3d terrain view transitions ([#49](https://github.com/nlamirault/ubac/issues/49)) ([e1d9fd1](https://github.com/nlamirault/ubac/commit/e1d9fd16edc308a16633b0ff90e70bbcdd49d3e1))
+
 ## [0.2.0](https://github.com/nlamirault/ubac/compare/v0.1.0...v0.2.0) (2026-12-15)
 
 
