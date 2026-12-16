@@ -6,10 +6,10 @@ name: Build / Rust
 on:
   pull_request:
     # Every path the build or the tests read. crates/ holds the code of each crate, with its
-    # tests/, its examples/ (clippy --all-targets compiles them) and its askama.toml. ubac-core
-    # embeds the station and country files of data/ with include_str!. ubac-web embeds files of
-    # assets/, data/domains, web/ and of its tests/fixtures/ with include_str! and include_bytes!,
-    # and askama compiles the pages of web/.
+    # tests/ and its askama.toml. ubac-core embeds the station and country files of data/ with
+    # include_str!. ubac-web embeds files of assets/, data/domains, web/ and of its tests/fixtures/
+    # with include_str! and include_bytes!, and askama compiles the pages of web/. The tests of
+    # ubac-openskidata embed its tests/fixtures/ and read the files of data/domains.
     paths:
     - "crates/**"
     - "assets/**"
@@ -85,7 +85,9 @@ jobs:
 
   # The Cloudflare Worker is the library of ubac-web compiled for wasm32-unknown-unknown: it has its own
   # dependencies and `cfg(target_arch = "wasm32")` code paths, which the native job never compiles.
-  # Only `--lib`: the binary and the integration tests are native only (tokio). No Cloudflare
+  # Only `--lib`: the binary and the integration tests are native only (tokio). The packages are
+  # named, never `--workspace`: ubac-openskidata, the generator of the domain files, is a native
+  # crate that ubac-web does not depend on, so this job does not compile it. No Cloudflare
   # credential is needed, so the job also runs on pull requests from forks.
   wasm:
     name: Check the Worker (wasm32)

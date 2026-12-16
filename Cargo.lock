@@ -1324,18 +1324,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ubac-openskidata"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "flate2",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "ubac-core",
+]
+
+[[package]]
 name = "ubac-web"
 version = "0.3.0"
 dependencies = [
  "anyhow",
  "askama",
  "axum",
- "flate2",
  "futures-util",
  "reqwest",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "tower",
  "tower-service",
