@@ -4,15 +4,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111315">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<title>Ubac : bulletin neige, __PAYS__</title>
+<title>Ubac : bulletin neige, {{ country }}</title>
 <link rel="stylesheet" href="/maplibre-gl-4.7.1.css">
 <link rel="stylesheet" href="/style.css">
-<meta name="description" content="__PAYS__ : le bulletin neige des stations de ski, jour par jour sur 7 jours, avec la carte des stations.">
-<link rel="canonical" href="__URL__">
+<meta name="description" content="{{ country }} : le bulletin neige des stations de ski, jour par jour sur 7 jours, avec la carte des stations.">
+<link rel="canonical" href="{{ url }}">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Ubac : bulletin neige, __PAYS__">
-<meta property="og:description" content="__PAYS__ : le bulletin neige des stations de ski, jour par jour sur 7 jours, avec la carte des stations.">
-<meta property="og:url" content="__URL__">
+<meta property="og:title" content="Ubac : bulletin neige, {{ country }}">
+<meta property="og:description" content="{{ country }} : le bulletin neige des stations de ski, jour par jour sur 7 jours, avec la carte des stations.">
+<meta property="og:url" content="{{ url }}">
 <header class="bandeau"><div class="page">
 <nav aria-label="Navigation principale">
 <a class="logo" href="/"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
@@ -23,53 +23,80 @@
 </nav>
 <div class="heros">
 <div>
-<div class="selecteur" id="selecteur" role="group" aria-label="Pays"></div>
-<h1 class="accroche">__PAYS__ : le bulletin neige, <em>jour par jour.</em></h1>
+<div class="selecteur" role="group" aria-label="Pays">{% for link in countries %}<a href="{{ link.href }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a>{% endfor %}</div>
+<h1 class="accroche">{{ country }} : le bulletin neige, <em>jour par jour.</em></h1>
 <p class="chapeau">Comparez la neige au sol et la neige fraîche de chaque station, puis ouvrez sa fiche pour la carte des pistes.</p>
 <div class="boite">
 <label class="cache" for="q">Chercher une station</label>
-<input id="q" type="search" placeholder="Chercher une station…" autocomplete="off">
+<input id="q" type="search" placeholder="Chercher une station…" autocomplete="off" hidden>
 <a class="bouton" href="#stations">Voir les stations</a>
 </div>
-<div class="stats">
-<div><b id="s-max">–</b><span>Hauteur max au sol</span></div>
-<div><b id="s-nb">–</b><span>Stations suivies</span></div>
-<div><b id="s-fraiche">–</b><span>Neige fraîche max</span></div>
+{% if let Some(figures) = figures %}<div class="stats">
+<div><b>{{ figures.highest_ground }}</b><span>Hauteur max au sol</span></div>
+<div><b>{{ figures.station_count }}</b><span>Stations suivies</span></div>
+<div><b>{{ figures.highest_fresh }}</b><span>Neige fraîche max</span></div>
 </div>
 </div>
 <div class="fiche">
 <p class="surtitre">Bulletin du jour</p>
-<p class="jour" id="jour" role="status">Chargement des prévisions…</p>
+<p class="jour">{{ figures.day }}</p>
 <div class="tuiles">
-<div><span id="cm-nom">Neige au sol</span><b id="cm" aria-hidden="true">–<small>cm</small></b></div>
-<div><span>Températures</span><b id="temp">–</b></div>
+<div><span>{{ measure }}</span><b aria-hidden="true">{{ figures.figure }}<small>cm</small></b></div>
+<div><span>Températures</span><b>{{ figures.temperatures }}</b></div>
+</div>
+<p id="detail">{{ figures.detail }}</p>
+<p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>
+</div>
+</div>
+<div class="reglages">
+<div class="filtres" role="group" aria-label="Mesure du bulletin">{% for link in figures.measures %}<a href="{{ link.href }}"{% if link.current %} aria-current="true"{% endif %}>{{ link.label }}</a>{% endfor %}</div>
+<div class="onglets" role="group" aria-label="Jour du bulletin">{% for link in figures.days %}<a href="{{ link.href }}"{% if link.current %} aria-current="true"{% endif %}><span>{{ link.day }}</span><b>{{ link.value }}</b></a>{% endfor %}</div>
+</div>
+</div></header>
+<div class="page ruban"><div><div class="defile">{% for tag in figures.ribbon %}<span>{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}{% for tag in figures.ribbon %}<span class="bis" aria-hidden="true">{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}</div></div></div>
+{% else %}<div class="stats">
+<div><b>–</b><span>Hauteur max au sol</span></div>
+<div><b>–</b><span>Stations suivies</span></div>
+<div><b>–</b><span>Neige fraîche max</span></div>
+</div>
+</div>
+<div class="fiche">
+<p class="surtitre">Bulletin du jour</p>
+{% include "erreur.html" %}
+<div class="tuiles">
+<div><span>{{ measure }}</span><b aria-hidden="true">–<small>cm</small></b></div>
+<div><span>Températures</span><b>–</b></div>
 </div>
 <p id="detail"></p>
 <p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>
 </div>
 </div>
 <div class="reglages">
-<div class="filtres" id="mesures" role="group" aria-label="Mesure du bulletin"></div>
-<div class="onglets" id="jours" role="group" aria-label="Jour du bulletin"></div>
+<div class="filtres"></div>
+<div class="onglets"></div>
 </div>
 </div></header>
-<div class="page ruban"><div><div class="defile" id="defile"></div></div></div>
-
+<div class="page ruban"><div><div class="defile"></div></div></div>
+{% endif %}
 <main>
 <section id="stations" class="page bloc">
 <div class="entete">
 <div><p class="surtitre">Catalogue des domaines</p><h2 class="grand">Les stations.</h2></div>
-<p id="compte" role="status"></p>
+{% if let Some(figures) = figures %}<p id="compte" role="status" data-tri="{{ figures.sorted_by }}">{{ figures.count }}</p>
 </div>
-<ol class="cartes" id="liste"></ol>
+<ol class="cartes" id="liste">
+{% for card in figures.cards %}<li data-lat="{{ card.lat }}" data-lon="{{ card.lon }}" data-valeur="{{ card.marker }}"><a class="station" href="{{ card.href }}"><div class="haut"><b>{{ card.figure }}<small>{{ card.unit }}</small></b><span>{{ card.sky }}</span></div><div class="bas"><div><p class="surtitre">{{ card.overline }}</p><h3>{{ card.name }}</h3></div><div class="trio"><div><span>{{ card.other_name }}</span><b>{{ card.other }}</b></div><div><span>Temp.</span><b>{{ card.temperatures }}</b></div><div><span>Vent</span><b>{{ card.wind }}</b></div></div><span class="suite">Voir la fiche et les pistes ›</span></div></a></li>
+{% endfor %}</ol>{% else %}<p id="compte" role="status"></p>
+</div>
+<ol class="cartes" id="liste"></ol>{% endif %}
 </section>
 
 <section id="carte-pays" class="page bloc"><div class="panneau">
 <div class="entete">
 <div><p class="surtitre">Carte OpenSnowMap</p><h2 class="grand">La carte.</h2></div>
-<p id="carte-note">Un clic sur une station ouvre sa fiche.</p>
+<p>{% if let Some(figures) = figures %}{{ figures.map_note }}{% else %}Un clic sur une station ouvre sa fiche.{% endif %}</p>
 </div>
-<div class="carte" id="carte">Chargement de la carte…</div>
+<div class="carte" id="carte">{% if figures.is_some() %}Chargement de la carte…{% else %}Carte indisponible.{% endif %}</div>
 <p class="note spaced">Avant tout hors-piste, lisez le <a href="https://meteofrance.com/meteo-montagne">bulletin avalanche de Météo-France</a>.</p>
 </div></section>
 </main>

@@ -3,17 +3,23 @@
 
 //! Integration tests for ubac
 
-/// Serves the router on a free local port and returns its base URL.
-async fn serve(carto_key: &str) -> String {
+/// Serves `router` on a free local port and returns its base URL.
+async fn serve_router(router: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("should bind a free local port");
     let address = listener
         .local_addr()
         .expect("should read the local address");
-    let router = ubac::routeur(carto_key);
     tokio::spawn(async move { axum::serve(listener, router).await });
     format!("http://{address}")
+}
+
+/// Serves the site without any other service and returns its base URL. The server writes the
+/// forecast into the pages: with the real router, reading a page would call Open-Meteo. Here a
+/// page is written without its forecast, and no test reaches another host.
+async fn serve() -> String {
+    serve_router(ubac::offline_router()).await
 }
 
 /// HTTP client that follows no redirect, so a test can read one.
@@ -28,7 +34,7 @@ fn client_without_redirect() -> reqwest::Client {
 
 #[tokio::test]
 async fn station_page_is_reached_by_slug() {
-    let base = serve("").await;
+    let base = serve().await;
 
     let response = client_without_redirect()
         .get(format!("{base}/station/gourette"))
@@ -72,7 +78,7 @@ fn head_content<'a>(page: &'a str, marker: &str) -> &'a str {
 
 #[tokio::test]
 async fn station_page_has_its_own_title() {
-    let base = serve("").await;
+    let base = serve().await;
 
     let page = page(&format!("{base}/station/gourette")).await;
 
@@ -84,7 +90,7 @@ async fn station_page_has_its_own_title() {
 
 #[tokio::test]
 async fn two_station_pages_have_different_titles_and_descriptions() {
-    let base = serve("").await;
+    let base = serve().await;
 
     let gourette = page(&format!("{base}/station/gourette")).await;
     let cauterets = page(&format!("{base}/station/cauterets")).await;
@@ -104,7 +110,7 @@ async fn two_station_pages_have_different_titles_and_descriptions() {
 // The server takes the origin from the Host header, which is the local address here.
 #[tokio::test]
 async fn station_and_country_pages_carry_an_absolute_canonical_url() {
-    let base = serve("").await;
+    let base = serve().await;
 
     let station = page(&format!("{base}/station/gourette")).await;
     let country = page(&format!("{base}/pays/FR")).await;
@@ -121,7 +127,7 @@ async fn station_and_country_pages_carry_an_absolute_canonical_url() {
 // path alone.
 #[tokio::test]
 async fn unsound_host_header_is_not_written_into_the_page() {
-    let base = serve("").await;
+    let base = serve().await;
 
     let response = client_without_redirect()
         .get(format!("{base}/station/gourette"))
@@ -140,7 +146,7 @@ async fn unsound_host_header_is_not_written_into_the_page() {
 
 #[tokio::test]
 async fn unknown_slug_gives_404() {
-    let base = serve("").await;
+    let base = serve().await;
     let client = client_without_redirect();
 
     for path in [
@@ -166,7 +172,7 @@ async fn unknown_slug_gives_404() {
 
 #[tokio::test]
 async fn old_numeric_station_url_redirects_to_the_slug() {
-    let base = serve("").await;
+    let base = serve().await;
 
     let response = client_without_redirect()
         .get(format!("{base}/station/1"))
@@ -195,9 +201,10 @@ async fn country_bulletin_of_an_unknown_country_is_not_found() {
     );
 }
 
+// The server writes the bulletin: the script of a country page asks for no forecast.
 #[tokio::test]
-async fn country_page_asks_for_the_stations_of_its_country_only() {
-    let base = serve("").await;
+async fn country_page_holds_its_bulletin_and_its_script_asks_for_none() {
+    let base = serve().await;
 
     let country = page(&format!("{base}/pays/es")).await;
     let script = page(&format!("{base}/country.js")).await;
@@ -207,53 +214,95 @@ async fn country_page_asks_for_the_stations_of_its_country_only() {
         "the country page does not load its script"
     );
     assert!(
-        script.contains("lire('/api/stations/' + code.toLowerCase())"),
-        "the country page does not ask for its own stations"
+        country.contains("<a href=\"/pays/es\" aria-current=\"page\">Espagne</a>"),
+        "the server does not write the country selector"
     );
-    assert!(
-        !script.contains("lire('/api/stations')"),
-        "the country page still asks for every station"
-    );
+    for call in ["fetch(", "/api/"] {
+        assert!(!script.contains(call), "country.js still holds {call}");
+    }
 }
 
-/// A measure can be `null` in the API answers: the pages write figures through the helpers of
-/// the shared script, which show a dash for it.
+/// The server writes every figure, and a dash for a missing one (`src/format.rs`): no script
+/// formats a number or a date, and the home page has no script at all.
 #[tokio::test]
-async fn pages_show_a_dash_for_a_missing_value() {
-    let base = serve("").await;
+async fn scripts_write_no_figure_of_the_forecast() {
+    let base = serve().await;
 
-    let script = page(&format!("{base}/commun.js")).await;
-
-    assert!(
-        script.contains("const nb = n => n == null ? '–' :"),
-        "a missing figure would be written as a zero"
-    );
-    assert!(
-        script.contains("const ciel = c => c == null ? '–' :"),
-        "a missing weather code would be written as a word"
-    );
-    // The script of each page, where the figures are written.
-    for path in ["/home.js", "/country.js", "/station.js"] {
+    let home = page(&format!("{base}/")).await;
+    assert!(!home.contains("<script"), "the home page loads a script");
+    assert_eq!(status("/home.js").await, reqwest::StatusCode::NOT_FOUND);
+    for path in ["/commun.js", "/country.js"] {
         let source = page(&format!("{base}{path}")).await;
+        for call in ["toLocale", "Math.round", "nb(", "ciel("] {
+            assert!(!source.contains(call), "{path} still holds {call}");
+        }
+    }
+    // The pistes are the one list a script still writes, from the answer of /api/pistes.
+    let station = page(&format!("{base}/station.js")).await;
+    assert_eq!(station.matches("toLocaleString").count(), 1, "kilometres");
+    for call in ["toLocaleDateString", "Math.round", "nb(", "ciel("] {
+        assert!(!station.contains(call), "/station.js still holds {call}");
+    }
+}
+
+// Without Open-Meteo a page still answers, with its frame and the sentence of a failed forecast.
+#[tokio::test]
+async fn pages_answer_without_their_forecast_when_no_service_does() {
+    let base = serve().await;
+
+    for path in ["/", "/pays/fr", "/pays/fr/sol/2", "/station/gourette"] {
+        let html = page(&format!("{base}{path}")).await;
+
         assert!(
-            source.contains("nb("),
-            "{path} no longer writes a figure: the checks below read nothing"
+            html.contains("<p>Prévisions indisponibles</p>"),
+            "{path} does not say that the forecast is unavailable"
         );
+        assert!(html.contains("<footer>"), "{path} lost its frame");
+    }
+}
+
+// The measures and the days of a country are addresses of their own, with one canonical URL.
+#[tokio::test]
+async fn country_views_are_real_addresses_with_one_canonical_url() {
+    let base = serve().await;
+    let client = client_without_redirect();
+
+    for path in ["/pays/fr/sol", "/pays/fr/fraiche/3", "/pays/FR/sol/6"] {
+        let html = page(&format!("{base}{path}")).await;
+
         assert!(
-            !source.contains("'+' + nb(") && !source.contains("+${nb("),
-            "{path} writes a sign in front of a value that can be missing"
+            html.contains(&format!("<link rel=\"canonical\" href=\"{base}/pays/fr\">")),
+            "{path} names another canonical URL"
         );
-        assert!(
-            !source.contains("Math.max("),
-            "{path} compares values that can be missing as if they were zeros"
+    }
+    for (path, address) in [
+        ("/pays/fr/fraiche", "/pays/fr"),
+        ("/pays/fr/sol/0", "/pays/fr/sol"),
+    ] {
+        let response = client
+            .get(format!("{base}{path}"))
+            .send()
+            .await
+            .expect("should reach the local server");
+
+        assert_eq!(response.status(), reqwest::StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(
+            response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .expect("should carry a Location header"),
+            address
         );
+    }
+    for path in ["/pays/fr/vent", "/pays/fr/sol/7", "/pays/zz/sol"] {
+        assert_eq!(status(path).await, reqwest::StatusCode::NOT_FOUND, "{path}");
     }
 }
 
 #[tokio::test]
 async fn shared_script_holds_no_key_and_no_placeholder() {
     let key = "test-key-123";
-    let base = serve(key).await;
+    let base = serve_router(ubac::routeur(key)).await;
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(std::time::Duration::from_secs(10))
@@ -282,7 +331,7 @@ async fn shared_script_holds_no_key_and_no_placeholder() {
 
 /// Asks the router for a path and returns the status it answers with.
 async fn status(path: &str) -> reqwest::StatusCode {
-    let base = serve("").await;
+    let base = serve().await;
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(std::time::Duration::from_secs(10))
@@ -336,7 +385,7 @@ const POLICES: [&str; 4] = [
 
 #[tokio::test]
 async fn police_servie_en_woff2_avec_un_cache_long() {
-    let base = serve("").await;
+    let base = serve().await;
     let client = client_without_redirect();
 
     for chemin in POLICES {
@@ -386,7 +435,7 @@ async fn police_inconnue_donne_404() {
 /// police déclarée dans `style.css` est un fichier que le routeur sert.
 #[tokio::test]
 async fn aucune_page_n_appelle_google_fonts() {
-    let base = serve("").await;
+    let base = serve().await;
     let client = client_without_redirect();
 
     for chemin in ["/", "/pays/fr", "/station/gourette", "/style.css"] {
@@ -434,11 +483,12 @@ async fn cache_control(base: &str, path: &str) -> (reqwest::StatusCode, Option<S
     (response.status(), value)
 }
 
-// None of these paths calls another service: the local server answers them by itself, and it
-// has no Cache API.
+// No service answers here and the local server has no Cache API. A page is therefore written
+// without its forecast and is never kept; with it, a page is kept as long as the style sheet
+// (`router_tests` reads that with a stand-in for Open-Meteo).
 #[tokio::test]
 async fn every_answer_of_the_local_server_carries_a_cache_control() {
-    let base = serve("").await;
+    let base = serve().await;
     let ok = reqwest::StatusCode::OK;
     let not_found = reqwest::StatusCode::NOT_FOUND;
     let site = "public, max-age=300";
@@ -446,12 +496,18 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
     let year = "public, max-age=31536000, immutable";
 
     for (path, status, expected) in [
-        ("/", ok, site),
-        ("/pays/fr", ok, site),
-        ("/station/gourette", ok, site),
+        ("/", ok, "no-store"),
+        ("/pays/fr", ok, "no-store"),
+        ("/pays/fr/sol/2", ok, "no-store"),
+        ("/station/gourette", ok, "no-store"),
+        (
+            "/pays/fr/fraiche",
+            reqwest::StatusCode::PERMANENT_REDIRECT,
+            day,
+        ),
         ("/style.css", ok, site),
         ("/commun.js", ok, site),
-        ("/home.js", ok, site),
+        ("/home.js", not_found, "no-store"),
         ("/country.js", ok, site),
         ("/station.js", ok, site),
         ("/maplibre-gl-csp-4.7.1.js", ok, year),
@@ -483,7 +539,7 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
 
 #[tokio::test]
 async fn local_server_has_no_worker_cache_header() {
-    let base = serve("").await;
+    let base = serve().await;
 
     let response = client_without_redirect()
         .get(format!("{base}/api/stations/zz"))
@@ -521,7 +577,7 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
 // None of these paths calls another service: the local server answers them by itself.
 #[tokio::test]
 async fn every_answer_of_the_local_server_carries_the_security_headers() {
-    let base = serve("").await;
+    let base = serve().await;
     let client = client_without_redirect();
     let ok = reqwest::StatusCode::OK;
     let not_found = reqwest::StatusCode::NOT_FOUND;
@@ -529,10 +585,14 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
     for (path, status) in [
         ("/", ok),
         ("/pays/fr", ok),
+        ("/pays/fr/sol", ok),
+        ("/pays/fr/fraiche/3", ok),
         ("/station/gourette", ok),
+        ("/pays/fr/sol/0", reqwest::StatusCode::PERMANENT_REDIRECT),
+        ("/pays/fr/sol/7", not_found),
         ("/style.css", ok),
         ("/commun.js", ok),
-        ("/home.js", ok),
+        ("/home.js", not_found),
         ("/country.js", ok),
         ("/station.js", ok),
         ("/maplibre-gl-csp-4.7.1.js", ok),
@@ -571,15 +631,19 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
 }
 
 /// No page sends the browser to another site for a script or a style sheet: MapLibre is served
-/// by the site, and each page loads its own script from a file.
+/// by the site, and a page that shows a map loads its own script from a file.
 #[tokio::test]
 async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
-    let base = serve("").await;
+    let base = serve().await;
 
-    for path in ["/", "/pays/fr", "/station/gourette"] {
+    for path in ["/", "/pays/fr", "/pays/fr/sol/2", "/station/gourette"] {
         let html = page(&format!("{base}{path}")).await;
 
         assert!(!html.contains("jsdelivr"), "{path} still calls jsDelivr");
+        assert!(
+            !html.contains(" style=\""),
+            "{path} holds a style attribute"
+        );
         assert!(
             !html.contains("<script>"),
             "{path} holds an inline script, which the policy refuses"
@@ -608,11 +672,12 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
     }
 }
 
-/// The station page asks the site for its pistes and its summary, by the slug of its address:
-/// the browser calls neither Overpass nor Wikipedia, and the policy would refuse it.
+/// The station page asks the site for its pistes, by the slug the server wrote into the page, and
+/// the server writes the summary: the browser calls neither Overpass nor Wikipedia, and the
+/// policy would refuse it.
 #[tokio::test]
-async fn station_page_asks_only_the_site_for_pistes_and_summary() {
-    let base = serve("").await;
+async fn station_page_asks_only_the_site_for_its_pistes() {
+    let base = serve().await;
     let client = client_without_redirect();
 
     let response = client
@@ -629,9 +694,14 @@ async fn station_page_asks_only_the_site_for_pistes_and_summary() {
         .to_owned();
     let script = response.text().await.expect("should read the script");
 
-    for path in ["'/api/pistes/' + slug", "'/api/resume/' + slug"] {
-        assert!(script.contains(path), "station.js does not call {path}");
-    }
+    assert!(
+        script.contains("fetch('/api/pistes/' + slug)"),
+        "station.js does not ask the site for the pistes"
+    );
+    assert!(
+        !script.contains("/api/resume/"),
+        "station.js still asks for the summary the server writes"
+    );
     for host in ["overpass", "wikipedia.org"] {
         assert!(!script.contains(host), "station.js still names {host}");
         assert!(!policy.contains(host), "the policy still allows {host}");
@@ -645,18 +715,20 @@ async fn station_page_asks_only_the_site_for_pistes_and_summary() {
     );
 }
 
-/// The page keeps what it says while the pistes and the summary load, and where its text comes
-/// from: the script replaces these lines on success and on failure alike.
+/// The page keeps what it says while the pistes load, which the script replaces on success and
+/// on failure alike, and what the script needs to draw the map. Without Wikipedia, here, it says
+/// that the description is unavailable.
 #[tokio::test]
-async fn station_page_names_openstreetmap_and_wikipedia_before_any_answer() {
-    let base = serve("").await;
+async fn station_page_names_openstreetmap_and_holds_what_its_script_needs() {
+    let base = serve().await;
 
     let html = page(&format!("{base}/station/gourette")).await;
 
     for text in [
         "Chargement depuis OpenStreetMap…",
-        "Recherche sur Wikipédia…",
-        "<p class=\"note\" id=\"source\"></p>",
+        "<p>Description indisponible.</p>",
+        "id=\"carte\" data-slug=\"gourette\" data-lat=\"42.958\" data-lon=\"-0.333\"",
+        "<li><span class=\"point novice\"></span>Vertes</li>",
         "© OpenStreetMap",
     ] {
         assert!(html.contains(text), "the station page lost: {text}");

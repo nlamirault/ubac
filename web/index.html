@@ -28,24 +28,24 @@
 <a class="bouton clair" href="#contenu">Ce qu’on y trouve</a>
 </div>
 <div class="stats">
-<div><b id="s-max">–</b><span>Hauteur max au sol</span></div>
-<div><b id="s-nb">–</b><span>Stations suivies</span></div>
-<div><b id="s-pays">–</b><span>Pays</span></div>
+<div><b>{{ highest_ground }}</b><span>Hauteur max au sol</span></div>
+<div><b>{{ station_count }}</b><span>Stations suivies</span></div>
+<div><b>{{ country_count }}</b><span>Pays</span></div>
 </div>
 </div>
 <div class="fiche">
 <p class="surtitre">Bulletin du jour</p>
-<p class="jour" id="jour" role="status">Chargement des prévisions…</p>
+{% if let Some(day) = day %}<p class="jour">{{ day }}</p>{% else %}{% include "erreur.html" %}{% endif %}
 <div class="tuiles">
-<div><span id="cm-nom">Neige au sol</span><b id="cm" aria-hidden="true">–<small>cm</small></b></div>
-<div><span>Températures</span><b id="temp">–</b></div>
+<div><span>{{ measure }}</span><b aria-hidden="true">{{ figure }}<small>cm</small></b></div>
+<div><span>Températures</span><b>{{ temperatures }}</b></div>
 </div>
-<p id="detail"></p>
+<p id="detail">{% if let Some(detail) = detail %}{{ detail.sentence }} <a href="{{ detail.href }}">Voir la fiche ›</a>{% endif %}</p>
 <p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>
 </div>
 </div>
 </div></header>
-<div class="page ruban"><div><div class="defile" id="defile"></div></div></div>
+<div class="page ruban"><div><div class="defile">{% for tag in ribbon %}<span>{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}{% for tag in ribbon %}<span class="bis" aria-hidden="true">{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}</div></div></div>
 
 <main>
 <section id="pays" class="page bloc">
@@ -54,9 +54,8 @@
 <p>Les stations des Pyrénées, côté France et côté Espagne. D’autres massifs et pays ensuite.</p>
 </div>
 <ul class="pays-cartes">
-<li><a href="/pays/fr"><b>France</b><span data-pays="FR">Stations des Pyrénées</span><span class="suite">Voir le bulletin ›</span></a></li>
-<li><a href="/pays/es"><b>Espagne</b><span data-pays="ES">Stations des Pyrénées</span><span class="suite">Voir le bulletin ›</span></a></li>
-<li><div class="bientot"><b>À venir</b><span>D’autres pays et d’autres massifs, à partir des mêmes données ouvertes.</span></div></li>
+{% for country in countries %}<li><a href="{{ country.href }}"><b>{{ country.name }}</b><span>{{ country.text }}</span><span class="suite">Voir le bulletin ›</span></a></li>
+{% endfor %}<li><div class="bientot"><b>À venir</b><span>D’autres pays et d’autres massifs, à partir des mêmes données ouvertes.</span></div></li>
 </ul>
 </section>
 
@@ -87,6 +86,4 @@
 <span><b>ubac</b> · le versant à l’ombre, là où la neige tient.</span>
 <span>© OpenStreetMap, OpenSkiData (ODbL), OpenSnowMap, Open-Meteo.</span>
 </div></footer>
-<script src="/commun.js"></script>
-<script src="/home.js"></script>
 </html>
