@@ -458,8 +458,9 @@ page (`aria-current`) is weight 700 with an underline offset by 6px. There is no
 - **Primary**: `#111315` background, white text, DM Sans 700 17px, 52px tall, `padding:0 24px`, pill, no border.
   Hover: `#25292E`.
 - **Light** (`.bouton.clair`), for the band: white background, `#111315` text. Hover: `#D0D4D9`.
-- A button that toggles (the 3D view) keeps the same look, sets `aria-pressed` and changes its label ("Vue 3D",
-  "Vue à plat").
+- A button that toggles (the 3D view, the satellite imagery) keeps the same look, sets `aria-pressed` and changes
+  its label ("Vue 3D", "Vue à plat"; "Vue satellite", "Vue plan"). Two toggles of one section sit side by side in
+  `.actions`. The satellite toggle is `hidden` when the map has no imagery.
 
 One primary action per section at most. There is no secondary, ghost or destructive button.
 

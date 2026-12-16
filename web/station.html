@@ -47,9 +47,13 @@
 <section id="carte-pistes" class="page bloc"><div class="panneau">
 <div class="entete">
 <div><p class="surtitre">Carte OpenSnowMap</p><h2 class="grand">La carte des pistes.</h2></div>
+<div class="actions">
+<button class="bouton" id="satellite" type="button" aria-pressed="false" hidden>Vue satellite</button>
 <button class="bouton" id="vue" type="button" aria-pressed="false">Vue 3D</button>
 </div>
+</div>
 <div class="carte" id="carte" data-slug="{{ slug }}" data-lat="{{ lat }}" data-lon="{{ lon }}">Chargement de la carte…</div>
+<template id="maptiler-logo"><a class="maptiler" href="https://www.maptiler.com" target="_blank" rel="noopener"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler logo" width="67" height="20"></a></template>
 <ul class="pilules spaced"><li><span class="point novice"></span>Vertes</li><li><span class="point easy"></span>Bleues</li><li><span class="point intermediate"></span>Rouges</li><li><span class="point advanced"></span>Noires</li><li><span class="point remontee"></span>Remontées</li></ul>
 </div></section>
 
