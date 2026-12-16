@@ -25,9 +25,15 @@ function carteStation(conteneur, lat, lon) {
   });
   carte.addControl(new maplibregl.NavigationControl({visualizePitch: true}));
   const pret = new Promise(ok => carte.on('load', ok)).then(() => {
-    carte.addSource('relief', {type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 15,
-      tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-      attribution: 'Relief : Terrain Tiles (AWS Open Data)'});
+    // Mapterhorn terrain: lossless WebP tiles of 512 px, Terrarium encoding, as its TileJSON says
+    // (tiles.mapterhorn.com/tilejson.json, read on 2026-12-16). The TileJSON gives no maxzoom:
+    // every area has zoom 12, deeper zooms exist where a national elevation model does. 14 is
+    // served around every station of data/stations.json (zoom 16 is too, checked the same day)
+    // and has the sample density of the former source, 256 px tiles up to zoom 15. The credit
+    // links to the list of elevation models, which their licenses ask to name.
+    carte.addSource('relief', {type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 14,
+      tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
+      attribution: 'Relief : <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>'});
     carte.addSource('pistes', {type: 'raster', tileSize: 256, maxzoom: 18,
       tiles: [location.origin + '/pistes/{z}/{x}/{y}'], attribution: '© OpenSnowMap'});
     // Hidden on every load: a hidden layer downloads no tile, and the free MapTiler quota is
