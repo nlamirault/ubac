@@ -666,7 +666,7 @@ mod tests {
              data-lon=\"-0.333\">Chargement de la carte…</div>",
             "<li><span class=\"point novice\"></span>Vertes</li>",
             "<li><span class=\"point remontee\"></span>Remontées</li>",
-            "<li><span></span><span>Chargement depuis OpenStreetMap…</span></li>",
+            "<li><span></span><span>Chargement du domaine…</span></li>",
         ] {
             assert!(page.contains(text), "the station page lacks: {text}");
         }
@@ -742,6 +742,7 @@ mod tests {
             lat: 42.0,
             lon: 0.0,
             alt: 1500,
+            ski_area: None,
         }
     }
 

@@ -1,12 +1,12 @@
 // The server wrote the forecast, the week and the summary. This script adds the map, its 3D view
-// and the pistes: the clickable layer needs them in the browser, and Overpass can take many
-// seconds, which must never hold the page back.
+// and the pistes: the clickable layer needs them in the browser, and their lines are too heavy
+// to hold the page back.
 const {slug, lat, lon} = $('#carte').dataset;
 // Label of each kind of way; its colour is the class of the same name in style.css.
 const PISTES = {novice: 'Vertes', easy: 'Bleues', intermediate: 'Rouges', advanced: 'Noires', autre: 'Autres', remontee: 'Remontées'};
 const ligne = texte => h('li', {}, h('span', {}), h('span', {}, texte));
 
-/** Pistes and lifts around the station, read in OpenStreetMap by the server (through Overpass). */
+/** Pistes and lifts of the station, which the server holds: a part of the OpenSkiData dump. */
 async function domaine(carte, pret) {
   try {
     const reponse = await fetch('/api/pistes/' + slug);
@@ -15,7 +15,7 @@ async function domaine(carte, pret) {
     const lignes = Object.keys(PISTES).filter(n => km[n] >= 0.05).map(n => h('li', {},
       h('span', {class: 'point ' + n}), h('span', {}, PISTES[n]),
       h('b', {}, km[n].toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' km')));
-    $('#domaine').replaceChildren(...(lignes.length ? lignes : [ligne('Aucune piste trouvée dans OpenStreetMap.')]));
+    $('#domaine').replaceChildren(...(lignes.length ? lignes : [ligne('Aucune piste trouvée dans OpenSkiData.')]));
     if (!carte) return;
     await pret;
     // A way without a name shows the label of its category.

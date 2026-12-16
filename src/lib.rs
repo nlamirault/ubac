@@ -7,14 +7,18 @@
 //! compilé en WebAssembly (point d'entrée `fetch` dans `src/worker.rs`).
 //!
 //! This file holds the router, the only public item of the crate besides its offline twin for the
-//! tests. Each concern of the site has
-//! its module: the handlers of a route live with the code they serve.
+//! tests and the generator of the domain files (`openskidata`), which the Worker does not hold.
+//! Each concern of the site has its module: the handlers of a route live with the code they serve.
 mod assets;
 mod cache;
 mod domain;
 mod forecast;
 mod format;
 mod map;
+/// The generator of the domain files, for `examples/generate_domains.rs`: not a part of the site.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub mod openskidata;
 mod pages;
 mod security;
 mod stations;

@@ -72,6 +72,12 @@ run: ## Run the project
 watch: ## Watch for changes and rebuild
 	@cargo watch -x check -x test -x run
 
+##@ Data
+
+.PHONY: domains
+domains: ## Write data/domains from the OpenSkiData dump (downloaded at most once a day)
+	@cargo run --release --example generate_domains
+
 ##@ Cloudflare
 
 .PHONY: worker-dev

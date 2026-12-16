@@ -22,6 +22,22 @@ pub(crate) struct Station {
     pub(crate) lon: f64,
     /// Altitude de référence, en mètres.
     pub(crate) alt: u32,
+    /// The OpenSkiData ski area of the station, named by one of its sources:
+    /// `openstreetmap:relation/4631854` or `skimap.org:863`. The identifier of a ski area in
+    /// OpenSkiData is a hash that changes with every build, and OpenSkiData says to join on a
+    /// source identifier instead (openskidata.org, "What's in the data", read on 2026-12-16). Only
+    /// the generator of the domain files reads it (`src/openskidata.rs`), and it refuses a
+    /// station without one. It is never written: a station is a part of the answers of
+    /// /api/stations, which keep their shape.
+    #[serde(default, skip_serializing)]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(
+            dead_code,
+            reason = "only the generator, which is not in the Worker, reads it"
+        )
+    )]
+    pub(crate) ski_area: Option<String>,
 }
 
 /// Fichier des stations, embarqué à la compilation : ajouter une station ne demande aucun
@@ -167,6 +183,34 @@ mod tests {
                 s.slug
             );
             assert!(slugs.insert(s.slug.as_str()), "slug en double : {}", s.slug);
+        }
+    }
+
+    #[test]
+    fn every_station_names_its_ski_area_by_a_source() {
+        let stations = lire_stations(DONNEES_STATIONS).expect("should parse stations.json");
+
+        let mut references = HashSet::new();
+        for station in &stations {
+            let reference = station
+                .ski_area
+                .as_deref()
+                .unwrap_or_else(|| panic!("no ski area for {}", station.slug));
+            let (source, id) = reference
+                .split_once(':')
+                .unwrap_or_else(|| panic!("ski area without a source: {reference}"));
+            assert!(
+                matches!(source, "openstreetmap" | "skimap.org"),
+                "unknown source of a ski area: {reference}"
+            );
+            assert!(
+                !id.is_empty(),
+                "ski area without an identifier: {reference}"
+            );
+            assert!(
+                references.insert(reference),
+                "two stations share the ski area {reference}"
+            );
         }
     }
 

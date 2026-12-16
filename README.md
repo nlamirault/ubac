@@ -12,6 +12,47 @@ make run          # native server, http://127.0.0.1:3000
 make worker-dev   # Cloudflare Worker, http://localhost:8787
 ```
 
+## Ski domains
+
+The pistes and the lifts of a station come from [OpenSkiData](https://openskidata.org/), the data behind
+[OpenSkiMap.org](https://openskimap.org/): a daily dump of the ski areas, the runs and the lifts of OpenStreetMap,
+where each run and each lift names the ski area it belongs to. The site does not ask OpenSkiData when it answers.
+A generator reads the dump on a developer machine and writes one file per station, `data/domains/{slug}.json`. The
+files are committed and compiled into the binary, like `data/stations.json`, so a deployment never depends on
+OpenSkiData being up.
+
+```sh
+make domains   # download the dump if needed, then write data/domains
+```
+
+To refresh the domains: run `make domains`, read the `git diff` of `data/domains`, run `make test`, then commit the
+files and deploy. A station page shows the new domain within a day, the time a browser keeps the old answer.
+
+- **Once a day.** OpenSkiData rebuilds its data daily and allows an automated download "at most once per day". The
+  generator keeps the dump in `.cache/openskidata/`, which git ignores, and reads it from there while its last
+  request is less than 24 hours old. A download that fails still counts as the request of the day: the generator
+  does not ask again, keeps the dump of the day before when it has one, and otherwise says how long to wait.
+- **One ski area per station.** Each station of `data/stations.json` names its ski area in `ski_area`, by a source
+  of the ski area in OpenSkiData: `openstreetmap:relation/4631854` (the `site=piste` relation of Gourette) or
+  `skimap.org:863`. The identifier OpenSkiData gives a ski area is a hash that changes with every build, so it is
+  not stored. To add a station, find its ski area on OpenSkiMap.org, copy its OpenStreetMap or Skimap.org source,
+  run `make domains` and add the slug to `DOMAINS` in `src/domain.rs`.
+- **What a domain holds.** The runs of the ski area with the `downhill` use, drawn as lines, and its lifts in
+  operation: the kilometres of each kind, and each way with its name, its kind and its line. Nordic and ski touring
+  runs, runs drawn as areas and closed lifts are left out.
+- **When it fails.** A station without `ski_area`, or whose ski area is not in the dump or has no piste or no lift
+  in it, stops the generation with the name of the station, and no file is written. So does a dump the generator cannot read: OpenSkiData says its
+  formats are not stable, and `src/openskidata.rs` follows
+  [openskidata-format](https://github.com/russellporter/openskidata-format) 16.0.0.
+- **Size.** The eleven files weigh 490 kB. With them the Worker is 2 961 KiB (950 KiB gzipped) instead of 2 535 KiB
+  (824 KiB), far from the 64 MiB a Worker may weigh.
+
+The domain files are a part of the OpenSkiData dump, under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/) like the OpenStreetMap data it comes from: each
+has its `.license` file, and the station page credits OpenSkiData, OpenSkiMap.org, the OpenStreetMap contributors
+and Skimap.org. The generator needs nothing but the Rust toolchain: it is an example of the crate
+(`examples/generate_domains.rs`) and is not compiled into the Worker.
+
 ## Deploy
 
 The site runs as a Cloudflare Worker: the axum router of `src/lib.rs`, compiled to WebAssembly by
@@ -32,7 +73,8 @@ Every answer carries a `Cache-Control` header.
 | Route                                                              | `Cache-Control`                       | Worker cache |
 | ------------------------------------------------------------------ | ------------------------------------- | ------------ |
 | `/api/stations`, `/api/stations/{code}`, `/api/meteo/{slug}`       | `public, max-age=1800`                | yes          |
-| `/api/pistes/{slug}`, `/api/resume/{slug}`                         | `public, max-age=604800`              | yes          |
+| `/api/resume/{slug}`                                               | `public, max-age=604800`              | yes          |
+| `/api/pistes/{slug}`                                               | `public, max-age=86400`               | no           |
 | `/pistes/{z}/{x}/{y}`, `/map/style.json`                           | `public, max-age=86400`               | yes          |
 | `/logo.svg`, `/favicon.svg`, the redirect of `/station/{n}`        | `public, max-age=86400`               | no           |
 | `/fonts/{file}`, the three `/maplibre-gl-*` files                  | `public, max-age=31536000, immutable` | no           |
@@ -73,7 +115,7 @@ indisponibles" or "Description indisponible." in place of the block that failed,
 The `/api/` routes are all kept. The pages call `/api/pistes/{slug}` only; the others stay as a JSON form of the
 same data.
 
-On Cloudflare, the Worker keeps the answers of the routes that call another service (Open-Meteo, Overpass,
+On Cloudflare, the Worker keeps the answers of the routes that call another service (Open-Meteo,
 Wikipedia, OpenSnowMap, Carto) in the [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) (`caches.default`), for the
 lifetime of their `Cache-Control`. Only a `200` is stored. The key is the address without its query string. Those
 answers carry `x-ubac-cache: hit` when they come from the cache and `x-ubac-cache: miss` when the Worker asked
@@ -83,23 +125,18 @@ upstream:
 curl -sI https://<host>/api/meteo/gourette | grep -i x-ubac-cache
 ```
 
-`/api/pistes/{slug}` and `/api/resume/{slug}` answer the pistes and the summary of a station. The server asks
-[Overpass](https://overpass-api.de) (OpenStreetMap data, ODbL) and the
-[French Wikipedia](https://fr.wikipedia.org/w/api.php) (text under CC BY-SA, credited on the page with a link to
-the article), so the browser calls the site only:
+`/api/pistes/{slug}` and `/api/resume/{slug}` answer the pistes and the summary of a station, so the browser calls
+the site only:
 
-- `/api/pistes/{slug}` answers the kilometres of each kind of way and the ways themselves (name, kind, line), read
-  from the Overpass answer. An answer that Overpass marks with a `remark`, a query that ran out of time, is refused.
-- `/api/resume/{slug}` answers the title, the introduction and the address of the article Wikipedia finds.
-- Both are kept a week, in the browser and in the Worker cache. A failure is a `502`, a station without an article a
-  `404`; neither is stored, and the page then shows "Pistes indisponibles pour le moment…" or "Description
-  indisponible."
-- The routes wait 60 seconds for Overpass and 10 seconds for Wikipedia.
+- `/api/pistes/{slug}` answers the kilometres of each kind of way and the ways themselves (name, kind, line). The
+  answer is the domain file of the station, which is in the binary: see [Ski domains](#ski-domains). The server asks
+  no other service for it, and a browser keeps it a day.
+- `/api/resume/{slug}` answers the title, the introduction and the address of the article the
+  [French Wikipedia](https://fr.wikipedia.org/w/api.php) finds (text under CC BY-SA, credited on the page with a
+  link to the article). It is kept a week, in the browser and in the Worker cache. A failure is a `502`, a station
+  without an article a `404`; neither is stored, and the page then shows "Description indisponible." The route waits
+  10 seconds for Wikipedia.
 - Every request to another service carries `User-Agent: ubac/<version> (https://github.com/nlamirault/ubac)`.
-
-The public Overpass instance says it is "intended for browser-based and human-operated tools" and asks heavy users
-to run their own instance. With a week of cache the site sends it a few requests per station and per week; a site
-with many more stations should use another Overpass instance (`OVERPASS_ENDPOINT`, in `src/domain.rs`).
 
 The cache is local to each Cloudflare data center. Cloudflare documents it as working for a Worker on a custom
 domain or a route; on a `*.workers.dev` address its operations may have no effect, and every request is then a
@@ -136,7 +173,7 @@ The policy, built by `content_security_policy` in `src/security.rs`:
 
 The map sources are `https://tiles.basemaps.cartocdn.com`, the one host the Carto style names for its tiles, sprite
 and glyphs, and `https://s3.amazonaws.com/elevation-tiles-prod/`, the terrain tiles. The browser calls no other
-service: the server asks Open-Meteo, Overpass and Wikipedia.
+service: the server asks Open-Meteo and Wikipedia.
 
 To keep `script-src` and `style-src` at `'self'`:
 

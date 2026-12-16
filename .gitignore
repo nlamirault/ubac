@@ -39,6 +39,9 @@ coverage/
 # Cloudflare
 .wrangler/
 
+# OpenSkiData dump, downloaded by `make domains` at most once a day
+.cache/
+
 # Temporary files
 *.tmp
 *.temp
