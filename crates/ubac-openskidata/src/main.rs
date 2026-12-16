@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Writes the domain files of `data/domains` from the daily dump of OpenSkiData: `make domains`.
-//! The work is in `src/openskidata.rs`.
-use ubac_web::openskidata::Generator;
+//! The work is in `src/lib.rs`.
+use ubac_openskidata::Generator;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {

@@ -3,7 +3,7 @@
 
 //! Generator of the domain files of `data/domains`, from the daily dump of OpenSkiData
 //! (<https://openskidata.org>): `make domains`. It runs on a developer machine, never in the
-//! Worker, and this module is not compiled for WebAssembly.
+//! Worker: this crate is native only, and the site (`ubac-web`) does not depend on it.
 //!
 //! The dump is three GeoJSON files: the ski areas, the runs and the lifts. Each run and each lift
 //! names the ski areas it belongs to, so a domain is the ways of one ski area and no longer what
@@ -14,7 +14,6 @@
 //! OpenSkiData allows an automated download "at most once per day" (openskidata.org, "Terms of
 //! use", read on 2026-12-16): the dump is kept in a cache directory and asked again only when the
 //! last request is a day old.
-use crate::upstream::{USER_AGENT, journal};
 use anyhow::{Context as _, Result, ensure};
 use core::cmp::Ordering;
 use core::fmt;
@@ -32,6 +31,7 @@ use std::fs::{self, File};
 use std::io::{BufReader, ErrorKind, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use ubac_core::USER_AGENT;
 use ubac_core::domain::{DomainWay, InvalidSkimapId, SkiDomain, SkimapId, WayCategory};
 use ubac_core::stations::{STATIONS, Station};
 
@@ -78,6 +78,11 @@ SPDX-License-Identifier: ODbL-1.0
 
 /// Mean radius of the Earth in metres, the one MapLibre uses for `LngLat.distanceTo`.
 const EARTH_RADIUS_METRES: f64 = 6_371_008.8;
+
+/// What the generator says while it works, on stderr: stdout is the report of the binary.
+fn journal(message: &str) {
+    eprintln!("{message}");
+}
 
 /// Why the dump could not be turned into the domain of every station.
 #[derive(Debug)]
@@ -730,7 +735,8 @@ impl Generator {
     /// domain files in `data/domains`.
     #[must_use]
     pub fn for_repository() -> Self {
-        // The crate is `crates/ubac-web`: the repository is two directories above its manifest.
+        // The crate is `crates/ubac-openskidata`: the repository is two directories above its
+        // manifest.
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .and_then(Path::parent)
@@ -905,7 +911,6 @@ mod tests {
         DATASETS, DumpError, Generator, LICENCE_SIDECAR, REQUEST_MARKER, domain_file, domain_of,
         domains_from_dump,
     };
-    use crate::domain::domain_json;
     use axum::Router;
     use axum::extract::{Path, State};
     use axum::http::{HeaderMap, StatusCode, header};
@@ -1141,17 +1146,21 @@ mod tests {
     }
 
     // The files of `data/domains` are what this generator writes: a file changed by hand, or
-    // written by another version of the generator, is found here.
+    // written by another version of the generator, is found here. They are read from the
+    // repository, where the site (`ubac-web`) embeds them from.
     #[test]
-    fn embedded_domain_files_are_the_ones_the_generator_writes() {
+    fn committed_domain_files_are_the_ones_the_generator_writes() {
+        let directory = Generator::for_repository().output_dir;
         for station in STATIONS.iter() {
-            let embedded = domain_json(&station.slug).expect("should have a domain file");
-            let domain: SkiDomain = serde_json::from_str(embedded).expect("should parse");
+            let path = directory.join(format!("{}.json", station.slug));
+            let committed = fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("should read {}: {error}", path.display()));
+            let domain: SkiDomain = serde_json::from_str(&committed).expect("should parse");
 
             let written =
                 domain_file(&domain_of(domain.skimap, domain.ways)).expect("should serialize");
 
-            assert_eq!(written, embedded, "run `make domains`: {}", station.slug);
+            assert_eq!(written, committed, "run `make domains`: {}", station.slug);
         }
     }
 

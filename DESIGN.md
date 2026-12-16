@@ -640,7 +640,8 @@ at most.
 ### Notes and footer
 
 `.note` is 14px `#555B63` (`#D0D4D9` on the band) and carries sources, limits and safety advice. The footer is 14px
-`#555B63`, two blocks pushed apart: the tagline and the data credits.
+`#555B63`, two blocks pushed apart: the tagline and the data credits, which end with a link to the About page
+(`/a-propos`).
 
 ### Links
 

@@ -48,7 +48,7 @@ files and deploy. A station page shows the new domain within a day, the time a b
   Domaines, Les Angles and Saint-Lary do not.
 - **When it fails.** A station without `ski_area`, or whose ski area is not in the dump or has no piste or no lift
   in it, stops the generation with the name of the station, and no file is written. So does a dump the generator cannot read: OpenSkiData says its
-  formats are not stable, and `crates/ubac-web/src/openskidata.rs` follows
+  formats are not stable, and `crates/ubac-openskidata/src/lib.rs` follows
   [openskidata-format](https://github.com/russellporter/openskidata-format) 16.0.0.
 - **Size.** The eleven files weigh 490 kB. With them the Worker is 2 961 KiB (950 KiB gzipped) instead of 2 535 KiB
   (824 KiB), far from the 64 MiB a Worker may weigh.
@@ -56,8 +56,8 @@ files and deploy. A station page shows the new domain within a day, the time a b
 The domain files are a part of the OpenSkiData dump, under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/) like the OpenStreetMap data it comes from: each
 has its `.license` file, and the station page credits OpenSkiData, OpenSkiMap.org, the OpenStreetMap contributors
-and Skimap.org. The generator needs nothing but the Rust toolchain: it is an example of the crate
-(`crates/ubac-web/examples/generate_domains.rs`) and is not compiled into the Worker.
+and Skimap.org. The generator needs nothing but the Rust toolchain: it is the binary of its own crate
+(`crates/ubac-openskidata`), which the site does not depend on and which is not compiled into the Worker.
 
 ## Deploy
 
@@ -72,12 +72,15 @@ make worker-check   # build only
 make deploy         # build and deploy
 ```
 
-The repository is a Cargo workspace of two crates:
+The repository is a Cargo workspace of three crates:
 
 - `crates/ubac-core` holds the types every part of the project shares, and does no I/O: a station and the embedded
   `data/stations.json`, the ski domain of a domain file, and the status of the lifts and pistes with the trait a
   provider adapter implements. It builds for the native target and for wasm32 without any `cfg`.
+- `crates/ubac-openskidata` is the generator of the domain files, the binary `make domains` runs. It downloads the
+  OpenSkiData dump and writes `data/domains`. It is a native crate, never built for wasm32.
 - `crates/ubac-web` is the site: the routes, the cache, the HTTP calls and the embedded files of `data/domains`.
+  It does not depend on the generator.
 
 `wrangler.jsonc` stays at the root of the repository, where `npx wrangler` runs: the build command moves to the crate
 of the site, and `worker-build` writes the Worker to `crates/ubac-web/build`.
@@ -98,8 +101,9 @@ Every answer carries a `Cache-Control` header.
 | a page that lacks its forecast or its summary                      | `no-store`                            | no           |
 | errors, unknown addresses                                          | `no-store`                            | no           |
 
-The pages are `/`, `/pays/{code}` and its views, and `/station/{slug}`. The scripts are `/commun.js`, shared by the
-two pages that show a map, `/country.js` and `/station.js`. The home page has no script.
+The pages are `/`, `/a-propos`, `/pays/{code}` and its views, and `/station/{slug}`. The scripts are `/commun.js`,
+shared by the two pages that show a map, `/country.js` and `/station.js`. The home page and the About page have no
+script.
 
 ### Pages
 
@@ -134,6 +138,10 @@ A station page asks Open-Meteo once, with its own query: the series of the bulle
 days. `/api/meteo/{slug}` answers that forecast, with a `version` that changes with its shape: a stored answer of
 another version is asked again. The home page, the country pages and `/api/stations` keep their query, their seven
 days and their JSON. The days whose gusts go above 60 km/h are marked "Vent fort" (`STRONG_GUST_KMH`).
+
+`/a-propos`, the About page, lists the data sources of the maps, the pistes and the forecasts: what each one gives,
+its license and the credit it asks for. It asks no other service, so it is always complete. A new data source goes
+into `web/a-propos.html` and into the test of `crates/ubac-web/src/pages.rs` that reads the list.
 
 The `/api/` routes are all kept. The pages call `/api/pistes/{slug}` only; the others stay as a JSON form of the
 same data.

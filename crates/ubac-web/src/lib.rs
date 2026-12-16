@@ -7,7 +7,7 @@
 //! compilé en WebAssembly (point d'entrée `fetch` dans `src/worker.rs`).
 //!
 //! This file holds the router, the only public item of the crate besides its offline twin for the
-//! tests and the generator of the domain files (`openskidata`), which the Worker does not hold.
+//! tests.
 //! Each concern of the site has its module: the handlers of a route live with the code they serve.
 mod assets;
 mod cache;
@@ -15,10 +15,6 @@ mod domain;
 mod forecast;
 mod format;
 mod map;
-/// The generator of the domain files, for `examples/generate_domains.rs`: not a part of the site.
-#[cfg(not(target_arch = "wasm32"))]
-#[doc(hidden)]
-pub mod openskidata;
 mod pages;
 mod security;
 mod summary;
@@ -37,7 +33,7 @@ use crate::cache::no_store_by_default;
 use crate::domain::ski_domain;
 use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
-use crate::pages::{accueil, fiche, pays, pays_jour, pays_mesure};
+use crate::pages::{about, accueil, fiche, pays, pays_jour, pays_mesure};
 use crate::security::security_headers;
 use crate::summary::summary;
 pub use crate::upstream::Keys;
@@ -82,6 +78,7 @@ fn router_with(upstream: Upstream) -> Router {
     }
     Router::new()
         .route("/", get(accueil))
+        .route("/a-propos", get(about))
         .route("/pays/{code}", get(pays))
         .route("/pays/{code}/{measure}", get(pays_mesure))
         .route("/pays/{code}/{measure}/{day}", get(pays_jour))
