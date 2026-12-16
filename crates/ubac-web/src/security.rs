@@ -395,7 +395,7 @@ pub(crate) mod security_tests {
             "img-src: the tiles and the logo; connect-src: the tiles"
         );
         // The page holds the logo in a `<template>`, at the address the policy allows.
-        let page = include_str!("../web/station.html");
+        let page = include_str!("../../../web/station.html");
         assert!(
             page.contains(&format!(
                 "<img src=\"{MAPTILER_LOGO}\" alt=\"MapTiler logo\""
@@ -474,7 +474,7 @@ pub(crate) mod security_tests {
 
     #[test]
     fn station_script_asks_the_site_for_pistes_and_summary() {
-        let script = include_str!("../web/station.js");
+        let script = include_str!("../../../web/station.js");
 
         assert!(
             script.contains("fetch('/api/pistes/' + slug)"),
@@ -496,7 +496,7 @@ pub(crate) mod security_tests {
             "station.js lost the message of a failed load"
         );
         // The message of a missing summary, and the credit of the text (CC BY-SA).
-        let page = include_str!("../web/station.html");
+        let page = include_str!("../../../web/station.html");
         for text in [
             "Description indisponible.",
             "<a href=\"{{ summary.url }}\">Source : Wikipédia, « {{ summary.title }} » (CC BY-SA)</a>",
@@ -511,8 +511,8 @@ pub(crate) mod security_tests {
     fn scripts_ask_for_no_forecast_and_format_no_figure() {
         for (name, script) in [
             ("commun.js", SCRIPT_COMMUN),
-            ("country.js", include_str!("../web/country.js")),
-            ("station.js", include_str!("../web/station.js")),
+            ("country.js", include_str!("../../../web/country.js")),
+            ("station.js", include_str!("../../../web/station.js")),
         ] {
             for call in [
                 "/api/stations",
@@ -524,8 +524,8 @@ pub(crate) mod security_tests {
                 assert!(!script.contains(call), "{name} holds {call}");
             }
         }
-        assert!(!include_str!("../web/commun.js").contains("fetch("));
-        assert!(!include_str!("../web/country.js").contains("fetch("));
+        assert!(!include_str!("../../../web/commun.js").contains("fetch("));
+        assert!(!include_str!("../../../web/country.js").contains("fetch("));
     }
 
     /// Whether `connect-src` allows a request to `url`: a source that ends with `/` allows what
@@ -547,8 +547,8 @@ pub(crate) mod security_tests {
         let mut found = 0;
         for (name, script) in [
             ("commun.js", SCRIPT_COMMUN),
-            ("country.js", include_str!("../web/country.js")),
-            ("station.js", include_str!("../web/station.js")),
+            ("country.js", include_str!("../../../web/country.js")),
+            ("station.js", include_str!("../../../web/station.js")),
         ] {
             for rest in script.split("'https://").skip(1) {
                 let url = format!("https://{}", rest.split('\'').next().unwrap_or_default());

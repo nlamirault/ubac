@@ -19,7 +19,7 @@ async fn serve_router(router: axum::Router) -> String {
 /// forecast into the pages: with the real router, reading a page would call Open-Meteo. Here a
 /// page is written without its forecast, and no test reaches another host.
 async fn serve() -> String {
-    serve_router(ubac::offline_router()).await
+    serve_router(ubac_web::offline_router()).await
 }
 
 /// HTTP client that follows no redirect, so a test can read one.
@@ -303,11 +303,11 @@ async fn country_views_are_real_addresses_with_one_canonical_url() {
 async fn scripts_hold_no_key_and_no_placeholder() {
     let key = "test-key-123";
     let maptiler_key = "placeholder-only";
-    let keys = ubac::Keys {
+    let keys = ubac_web::Keys {
         carto: key.to_owned(),
         maptiler: maptiler_key.to_owned(),
     };
-    let base = serve_router(ubac::routeur(&keys)).await;
+    let base = serve_router(ubac_web::routeur(&keys)).await;
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(std::time::Duration::from_secs(10))

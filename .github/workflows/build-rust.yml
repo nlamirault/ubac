@@ -5,13 +5,12 @@ name: Build / Rust
 
 on:
   pull_request:
-    # Every path the build or the tests read. The crate embeds files of assets/, data/, web/ and
-    # tests/fixtures/ with include_str! and include_bytes!, askama compiles the pages of web/
-    # (askama.toml), and clippy --all-targets compiles examples/.
+    # Every path the build or the tests read. crates/ holds the code of each crate, with its
+    # tests/, its examples/ (clippy --all-targets compiles them) and its askama.toml. ubac-web
+    # embeds files of assets/, data/, web/ and of its tests/fixtures/ with include_str! and
+    # include_bytes!, and askama compiles the pages of web/.
     paths:
-    - "src/**"
-    - "tests/**"
-    - "examples/**"
+    - "crates/**"
     - "assets/**"
     - "data/**"
     - "web/**"
@@ -19,7 +18,6 @@ on:
     - "Cargo.toml"
     - "Cargo.lock"
     - "rust-toolchain.toml"
-    - "askama.toml"
     - "wrangler.jsonc"
     - ".github/workflows/build-rust.yml"
   push:
@@ -84,7 +82,7 @@ jobs:
     - name: Security audit
       run: cargo audit
 
-  # The Cloudflare Worker is the library compiled for wasm32-unknown-unknown: it has its own
+  # The Cloudflare Worker is the library of ubac-web compiled for wasm32-unknown-unknown: it has its own
   # dependencies and `cfg(target_arch = "wasm32")` code paths, which the native job never compiles.
   # Only `--lib`: the binary and the integration tests are native only (tokio). No Cloudflare
   # credential is needed, so the job also runs on pull requests from forks.
@@ -107,7 +105,7 @@ jobs:
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
     - name: Check
-      run: cargo check --target wasm32-unknown-unknown --all-features --lib
+      run: cargo check --package ubac-web --target wasm32-unknown-unknown --all-features --lib
 
     - name: Run clippy
-      run: cargo clippy --target wasm32-unknown-unknown --all-features --lib -- -D warnings
+      run: cargo clippy --package ubac-web --target wasm32-unknown-unknown --all-features --lib -- -D warnings

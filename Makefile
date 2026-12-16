@@ -76,7 +76,7 @@ watch: ## Watch for changes and rebuild
 
 .PHONY: domains
 domains: ## Write data/domains from the OpenSkiData dump (downloaded at most once a day)
-	@cargo run --release --example generate_domains
+	@cargo run --release --package ubac-web --example generate_domains
 
 ##@ Cloudflare
 

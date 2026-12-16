@@ -44,7 +44,7 @@ pub(crate) struct Station {
 /// changement de code. L'ordre ne compte pas pour les adresses : une station est désignée par son
 /// slug, /station/{slug}.
 /// Les Pyrénées servent de premier jeu de données, avant d'autres massifs et pays.
-const DONNEES_STATIONS: &str = include_str!("../data/stations.json");
+const DONNEES_STATIONS: &str = include_str!("../../../data/stations.json");
 
 /// Lit la liste des stations à partir de son texte JSON.
 pub(crate) fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
@@ -93,7 +93,7 @@ pub(crate) fn slug_ancienne_position(adresse: &str) -> Option<&'static str> {
 /// du CLDR d'Unicode : cldr-json 49.0.0, `cldr-localenames-full/main/fr/territories.json`, sans les
 /// variantes ni les codes qui ne désignent pas un pays. La table couvre tous les pays : une station
 /// dans un pays nouveau ne demande aucun changement de code.
-const DONNEES_PAYS: &str = include_str!("../data/pays.json");
+const DONNEES_PAYS: &str = include_str!("../../../data/pays.json");
 
 /// Lit la table des noms de pays à partir de son texte JSON.
 fn lire_pays(texte: &str) -> serde_json::Result<BTreeMap<String, String>> {

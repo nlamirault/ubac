@@ -730,7 +730,11 @@ impl Generator {
     /// domain files in `data/domains`.
     #[must_use]
     pub fn for_repository() -> Self {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        // The crate is `crates/ubac-web`: the repository is two directories above its manifest.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("should find the repository two directories above the crate");
         Self {
             endpoint: DUMP_ENDPOINT.to_owned(),
             cache_dir: root.join(".cache").join("openskidata"),

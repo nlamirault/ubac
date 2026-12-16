@@ -516,7 +516,7 @@ another measure than the one selected. The sentence under each section heading s
 
 ### Loading
 
-The server writes the whole page (`src/pages.rs`, templates in `web/`): names, figures, dates, sentences and lists
+The server writes the whole page (`crates/ubac-web/src/pages.rs`, templates in `web/`): names, figures, dates, sentences and lists
 are in the HTML it sends. Nothing of the forecast loads later, and a heading never shows a placeholder.
 
 A figure the server could not get shows an en dash ("– cm") with its legend. Only the map and the piste table of a

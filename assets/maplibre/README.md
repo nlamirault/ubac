@@ -1,7 +1,7 @@
 # MapLibre GL JS
 
 The map library of the country and station pages, served by the site itself. The files are embedded in the binary with
-`include_str!` (`src/assets.rs`). The browser calls no CDN, and the Content-Security-Policy of the site allows scripts and
+`include_str!` (`crates/ubac-web/src/assets.rs`). The browser calls no CDN, and the Content-Security-Policy of the site allows scripts and
 style sheets from the site alone.
 
 | File                              | Served at                          | Size (bytes) | SHA-256                                                            |
@@ -56,7 +56,7 @@ the licenses of the code MapLibre GL JS contains.
 ## Updating MapLibre
 
 The version is part of each address because the files are served with `Cache-Control: immutable`. A new version needs
-new file names, in `src/assets.rs` (handlers), `src/lib.rs` (routes), the tests under `src/`, `web/pays.html`,
-`web/station.html`, `web/commun.js` (the address of the worker), `tests/integration_test.rs` and the table above. Then
+new file names, in `crates/ubac-web/src/assets.rs` (handlers), `crates/ubac-web/src/lib.rs` (routes), the tests under `crates/ubac-web/src/`, `web/pays.html`,
+`web/station.html`, `web/commun.js` (the address of the worker), `crates/ubac-web/tests/integration_test.rs` and the table above. Then
 load a country page and a station page in a browser and read its console: a new version may load its tiles or its
 images another way, which the Content-Security-Policy has to allow.
