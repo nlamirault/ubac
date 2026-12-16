@@ -52,7 +52,21 @@ pub(crate) struct Upstream {
     pub(crate) wikipedia_endpoint: String,
 }
 
+/// An address where nothing listens: a call fails at once and never leaves the machine.
+const NOWHERE: &str = "http://127.0.0.1:1/not-called";
+
 impl Upstream {
+    /// No service at all: every call to another service fails at once. For the tests, which
+    /// must not reach another host.
+    pub(crate) fn offline() -> Self {
+        Self {
+            carto_key: String::new(),
+            forecast_endpoint: NOWHERE.to_owned(),
+            overpass_endpoint: NOWHERE.to_owned(),
+            wikipedia_endpoint: NOWHERE.to_owned(),
+        }
+    }
+
     /// The public services the site calls, with `carto_key` for the Carto style.
     pub(crate) fn public(carto_key: &str) -> Self {
         Self {

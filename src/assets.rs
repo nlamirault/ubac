@@ -4,34 +4,13 @@
 //! The files embedded in the binary and their routes: the style sheet, the scripts, the logos, the
 //! fonts and MapLibre.
 use crate::cache::{CACHE_DAY, CACHE_SITE, CACHE_YEAR};
-use crate::stations::{STATIONS, Station, nom_pays};
 use axum::{
     extract::Path,
     http::{StatusCode, header},
 };
-use serde_json::Value;
-use std::sync::LazyLock;
 
-/// Ligne `const PAYS = {…};` du script partagé : les pays des stations, dans l'ordre du fichier,
-/// avec les noms de `nom_pays`. Le navigateur n'a pas d'autre liste : il ne peut pas afficher un
-/// autre nom que le serveur.
-fn script_pays(stations: &[Station]) -> String {
-    let mut codes: Vec<&str> = Vec::new();
-    for s in stations {
-        if !codes.contains(&s.pays.as_str()) {
-            codes.push(&s.pays);
-        }
-    }
-    let noms: Vec<String> = codes
-        .iter()
-        .map(|code| format!("{}:{}", Value::from(*code), Value::from(nom_pays(code))))
-        .collect();
-    format!("const PAYS = {{{}}};\n", noms.join(","))
-}
-
-/// Script partagé tel qu'il est servi : la ligne des pays, puis `commun.js`.
-pub(crate) static SCRIPT_COMMUN: LazyLock<String> =
-    LazyLock::new(|| script_pays(&STATIONS) + include_str!("../web/commun.js"));
+/// Script shared by the pages that show a map, as it is served.
+pub(crate) const SCRIPT_COMMUN: &str = include_str!("../web/commun.js");
 
 /// A text file embedded in the binary, with its `Content-Type` and `Cache-Control` headers.
 pub(crate) type Text = ([(header::HeaderName, &'static str); 2], &'static str);
@@ -107,23 +86,20 @@ fn script(cache_control: &'static str, source: &'static str) -> Text {
     )
 }
 
-/// Script shared by the pages. It holds no key: the map loads its style from /map/style.json.
+/// Script shared by the country page and the station page: the MapLibre map. It holds no key: the
+/// map loads its style from /map/style.json.
 pub(crate) async fn commun() -> Text {
-    script(CACHE_SITE, SCRIPT_COMMUN.as_str())
+    script(CACHE_SITE, SCRIPT_COMMUN)
 }
 
-/// Script of the home page. The script of each page is a file and not a `<script>` block of the
-/// page, so that the Content-Security-Policy can refuse every inline script.
-pub(crate) async fn home_script() -> Text {
-    script(CACHE_SITE, include_str!("../web/home.js"))
-}
-
-/// Script of a country page.
+/// Script of a country page: the search box and the map of its stations. The script of each page
+/// is a file and not a `<script>` block of the page, so that the Content-Security-Policy can
+/// refuse every inline script. The home page has no script.
 pub(crate) async fn country_script() -> Text {
     script(CACHE_SITE, include_str!("../web/country.js"))
 }
 
-/// Script of a station page.
+/// Script of a station page: its map, the 3D view and the pistes.
 pub(crate) async fn station_script() -> Text {
     script(CACHE_SITE, include_str!("../web/station.js"))
 }
@@ -161,56 +137,7 @@ pub(crate) async fn maplibre_style() -> Text {
 
 #[cfg(test)]
 mod tests {
-    use super::{commun, script_pays};
-    use crate::stations::{STATIONS, lire_stations, nom_pays};
-    use serde_json::json;
-
-    #[test]
-    fn un_pays_absent_du_fichier_a_un_nom_sans_changement_de_code() {
-        let stations = lire_stations(
-            r#"[
-                {"slug": "grandvalira", "nom": "Grandvalira", "pays": "AD", "lat": 42.54, "lon": 1.73, "alt": 2100},
-                {"slug": "verbier", "nom": "Verbier", "pays": "CH", "lat": 46.1, "lon": 7.23, "alt": 2200},
-                {"slug": "pal-arinsal", "nom": "Pal Arinsal", "pays": "AD", "lat": 42.57, "lon": 1.48, "alt": 1900}
-            ]"#,
-        )
-        .expect("should parse the test stations");
-        for s in &stations {
-            assert!(
-                STATIONS.iter().all(|suivie| suivie.pays != s.pays),
-                "{} est déjà dans stations.json : prendre un autre pays",
-                s.pays
-            );
-        }
-
-        let script = script_pays(&stations);
-
-        assert_eq!(nom_pays("AD"), "Andorre");
-        assert_eq!(nom_pays("CH"), "Suisse");
-        assert_eq!(
-            script,
-            "const PAYS = {\"AD\":\"Andorre\",\"CH\":\"Suisse\"};\n"
-        );
-    }
-
-    #[tokio::test]
-    async fn le_script_partage_tient_ses_pays_du_serveur() {
-        let (_, script) = commun().await;
-
-        assert!(
-            script.starts_with(&script_pays(&STATIONS)),
-            "la ligne des pays ouvre le script"
-        );
-        assert_eq!(
-            script.matches("const PAYS").count(),
-            1,
-            "une seule liste de pays"
-        );
-        for s in STATIONS.iter() {
-            let entree = format!("{}:{}", json!(s.pays), json!(nom_pays(&s.pays)));
-            assert!(script.contains(&entree), "pays absent du script : {entree}");
-        }
-    }
+    use super::commun;
 
     #[tokio::test]
     async fn shared_script_holds_no_key_and_no_placeholder() {
@@ -224,5 +151,16 @@ mod tests {
             "the browser would call Carto without the relay"
         );
         assert!(script.contains("'/map/style.json'"), "style relay");
+    }
+
+    // The server writes the names of the countries into the pages: no script holds a list.
+    #[tokio::test]
+    async fn shared_script_holds_no_list_of_countries() {
+        let (_, script) = commun().await;
+
+        assert!(
+            !script.contains("const PAYS"),
+            "the list of countries is back"
+        );
     }
 }

@@ -6,12 +6,14 @@
 //! Le même routeur sert deux cibles : le binaire local (`src/main.rs`) et le Worker Cloudflare,
 //! compilé en WebAssembly (point d'entrée `fetch` dans `src/worker.rs`).
 //!
-//! This file holds the router, the only public item of the crate. Each concern of the site has
+//! This file holds the router, the only public item of the crate besides its offline twin for the
+//! tests. Each concern of the site has
 //! its module: the handlers of a route live with the code they serve.
 mod assets;
 mod cache;
 mod domain;
 mod forecast;
+mod format;
 mod map;
 mod pages;
 mod security;
@@ -25,14 +27,14 @@ mod worker;
 mod router_tests;
 
 use crate::assets::{
-    commun, country_script, favicon, home_script, logo, maplibre_script, maplibre_style,
-    maplibre_worker, police, station_script, style,
+    commun, country_script, favicon, logo, maplibre_script, maplibre_style, maplibre_worker,
+    police, station_script, style,
 };
 use crate::cache::no_store_by_default;
 use crate::domain::ski_domain;
 use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
-use crate::pages::{accueil, fiche, pays};
+use crate::pages::{accueil, fiche, pays, pays_jour, pays_mesure};
 use crate::security::security_headers;
 use crate::summary::summary;
 use crate::upstream::{Upstream, journal};
@@ -44,6 +46,14 @@ use std::sync::Once;
 /// /map/style.json relay uses it.
 pub fn routeur(carto_key: &str) -> Router {
     router_with(Upstream::public(carto_key))
+}
+
+/// The routes of [`routeur`] with every other service at an address where nothing listens: a
+/// page is then written without its forecast, and no request leaves the machine. For the tests
+/// of `tests/`, which read the pages and must not reach Open-Meteo or Wikipedia.
+#[doc(hidden)]
+pub fn offline_router() -> Router {
+    router_with(Upstream::offline())
 }
 
 /// Makes sure the missing Carto key is logged only once.
@@ -60,10 +70,11 @@ fn router_with(upstream: Upstream) -> Router {
     Router::new()
         .route("/", get(accueil))
         .route("/pays/{code}", get(pays))
+        .route("/pays/{code}/{measure}", get(pays_mesure))
+        .route("/pays/{code}/{measure}/{day}", get(pays_jour))
         .route("/station/{slug}", get(fiche))
         .route("/style.css", get(style))
         .route("/commun.js", get(commun))
-        .route("/home.js", get(home_script))
         .route("/country.js", get(country_script))
         .route("/station.js", get(station_script))
         .route("/maplibre-gl-csp-4.7.1.js", get(maplibre_script))

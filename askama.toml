@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+# Askama compiles the pages of web/ into the binary: src/pages.rs names them by file.
+[general]
+dirs = ["web"]

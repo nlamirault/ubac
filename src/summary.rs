@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The summary of a station: the introduction of its article in the French Wikipedia.
-use crate::cache::{CACHE_WEEK, Cached, cached};
+use crate::cache::{CACHE_WEEK, Cached, cached, store_json, stored_text};
 use crate::stations::{Station, station_par_slug};
 use crate::upstream::{CLIENT, Upstream, journal};
 use anyhow::{Context, Result};
@@ -21,6 +21,10 @@ pub(crate) const WIKIPEDIA_ENDPOINT: &str = "https://fr.wikipedia.org/w/api.php"
 /// How long the server waits for Wikipedia, which answered this query in under a second on
 /// 2026-12-15.
 const WIKIPEDIA_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long a station page waits for Wikipedia: past that, the page leaves without its summary
+/// and says so. The wait is shorter than for /api/resume/{slug}, where nothing else is held up.
+const PAGE_WIKIPEDIA_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// What is read from the answer of the MediaWiki Action API, asked with `formatversion=2`. A
 /// search without a result has no `query` at all.
@@ -46,11 +50,19 @@ struct WikipediaPage {
 
 /// Answer of /api/resume/{slug}: the introduction of the Wikipedia article about a station, with
 /// what its attribution needs, the title and the address of the article (CC BY-SA).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Summary {
-    title: String,
-    extract: String,
-    url: String,
+    pub(crate) title: String,
+    pub(crate) extract: String,
+    pub(crate) url: String,
+}
+
+impl Summary {
+    /// Whether the summary has a text and an address a page can write in a link: an address that
+    /// is not `https://` is no article.
+    fn is_sound(&self) -> bool {
+        !self.extract.is_empty() && self.url.starts_with("https://")
+    }
 }
 
 /// Reads the body of a Wikipedia answer; `None` when the search found no article with a text.
@@ -62,21 +74,26 @@ fn parse_summary(body: &str) -> serde_json::Result<Option<Summary>> {
         .query
         .and_then(|query| query.pages.into_iter().next());
     Ok(page
-        .filter(|page| !page.extract.is_empty() && page.fullurl.starts_with("https://"))
         .map(|page| Summary {
             title: page.title,
             extract: page.extract,
             url: page.fullurl,
-        }))
+        })
+        .filter(Summary::is_sound))
 }
 
 /// Summary of the first article the French Wikipedia finds for `station`, asked at `endpoint`:
 /// one request searches the article and reads the plain text of its introduction and its address.
-async fn fetch_summary(endpoint: &str, station: &Station) -> Result<Option<Summary>> {
+/// The request waits at most `timeout`.
+async fn fetch_summary(
+    endpoint: &str,
+    station: &Station,
+    timeout: Duration,
+) -> Result<Option<Summary>> {
     let search = format!("{} station de ski", station.nom);
     let body = CLIENT
         .get(endpoint)
-        .timeout(WIKIPEDIA_TIMEOUT)
+        .timeout(timeout)
         .query(&[
             ("action", "query"),
             ("format", "json"),
@@ -106,7 +123,7 @@ pub(crate) async fn summary(
     Path(slug): Path<String>,
 ) -> Result<Cached<Json<Summary>>, StatusCode> {
     let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
-    let summary = fetch_summary(&upstream.wikipedia_endpoint, station)
+    let summary = fetch_summary(&upstream.wikipedia_endpoint, station, WIKIPEDIA_TIMEOUT)
         .await
         .map_err(|e| {
             journal(&format!("summary of {}: {e:#}", station.slug));
@@ -114,4 +131,33 @@ pub(crate) async fn summary(
         })?
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(cached(CACHE_WEEK, Json(summary)))
+}
+
+/// The summary read from `text`, a stored answer of /api/resume/{slug}. `None` when the text is
+/// not such an answer: the summary is then asked again.
+fn stored_summary(text: &str) -> Option<Summary> {
+    serde_json::from_str::<Summary>(text)
+        .ok()
+        .filter(Summary::is_sound)
+}
+
+/// Summary of `station` for its page; `None` when Wikipedia finds no article. `key` is the
+/// address of /api/resume/{slug}: the page reads what the Worker stored for that route, and on a
+/// miss asks Wikipedia and stores the summary under that key, for a week. Nothing is stored when
+/// Wikipedia fails or finds no article, so an article written later shows at once.
+pub(crate) async fn page_summary(
+    endpoint: &str,
+    key: Option<&str>,
+    station: &Station,
+) -> Result<Option<Summary>> {
+    if let Some(text) = stored_text(key).await
+        && let Some(summary) = stored_summary(&text)
+    {
+        return Ok(Some(summary));
+    }
+    let summary = fetch_summary(endpoint, station, PAGE_WIKIPEDIA_TIMEOUT).await?;
+    if let Some(summary) = &summary {
+        store_json(key, CACHE_WEEK, summary).await;
+    }
+    Ok(summary)
 }

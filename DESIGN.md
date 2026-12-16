@@ -314,7 +314,7 @@ Contrast pairs to keep (WCAG AA for normal text is 4.5:1):
 ### Piste colors
 
 The colors of piste difficulty are data, not brand. They follow the European convention and appear only as a 12px
-dot (`.point`) next to a label, and on the map tiles. They are defined in `PISTES` in `web/commun.js`.
+dot (`.point`) next to a label, and on the map tiles. The dots take them from the `.point.<kind>` classes of `web/style.css`.
 
 | Token                | Hex       | Label     |
 | -------------------- | --------- | --------- |
@@ -463,10 +463,11 @@ page (`aria-current`) is weight 700 with an underline offset by 6px. There is no
 
 One primary action per section at most. There is no secondary, ghost or destructive button.
 
-### Toggles on the band (`.filtres button`, `.selecteur a`, `.onglets button`)
+### Toggles on the band (`.filtres a`, `.selecteur a`, `.onglets a`)
 
-Unselected: `#25292E` background, white text. Selected (`aria-pressed=true` or `aria-current`): white background,
-`#111315` text. No hover color change.
+Every toggle is a link to the page of its view, written by the server: it works without a script. Unselected:
+`#25292E` background, white text. Selected (`aria-current`): white background, `#111315` text. No hover color
+change.
 
 - Measure toggle (`.filtres`) and country selector: pill, 700, 48 to 52px tall, `padding:0 20px`, `gap:8px`.
 - Day tabs: 16px radius, 76px tall, `padding:14px 16px`, left-aligned, two lines: the day in 14px, the selected
@@ -514,12 +515,12 @@ another measure than the one selected. The sentence under each section heading s
 
 ### Loading
 
-What the server already knows is in the HTML it sends: the station name, its country, its altitude and the page
-title. It is written in `src/pages.rs` in place of the `__NOM__`, `__PAYS__`, `__CODE__` and `__ALT__` markers. A
-heading never shows a placeholder.
+The server writes the whole page (`src/pages.rs`, templates in `web/`): names, figures, dates, sentences and lists
+are in the HTML it sends. Nothing of the forecast loads later, and a heading never shows a placeholder.
 
-A figure that comes from the network shows an en dash ("– cm") with its legend until it arrives, and a strip that
-fills later has a `min-height`, so that nothing moves when the data lands.
+A figure the server could not get shows an en dash ("– cm") with its legend. Only the map and the piste table of a
+station fill in the browser: each holds a sentence until then, and has a `min-height`, so that nothing moves when
+the data lands.
 
 ### Country cards (`.pays-cartes`)
 

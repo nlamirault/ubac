@@ -8,14 +8,13 @@ use crate::routeur;
 use crate::security::set_security_headers;
 #[cfg(target_arch = "wasm32")]
 use crate::upstream::journal;
-#[cfg(any(target_arch = "wasm32", test))]
-use axum::http::Uri;
 #[cfg(target_arch = "wasm32")]
 use axum::http::{HeaderMap, StatusCode};
 use axum::{
-    http::{HeaderValue, header},
+    http::{HeaderValue, Uri, header},
     response::Response,
 };
+use serde::Serialize;
 
 /// `Cache-Control` of the forecasts. Open-Meteo updates most of its models "Every hour" and the
 /// others every 3 to 12 hours (open-meteo.com/en/docs, "Data Sources", read on 2026-12-15): half
@@ -23,9 +22,12 @@ use axum::{
 /// free tier.
 pub(crate) const CACHE_FORECAST: &str = "public, max-age=1800";
 
-/// `Cache-Control` of what only changes with a deployment and has no version in its address: the
-/// pages, the style sheet, the shared script and the script of each page. They share one short lifetime because a page
-/// calls functions of the script: a fresh page must not run long with a stale script.
+/// `Cache-Control` of the pages, the style sheet, the shared script and the script of each page.
+/// They share one short lifetime because a page calls functions of the script: a fresh page must
+/// not run long with a stale script. A page also holds the figures of the forecast: five minutes
+/// in a browser, on top of the half hour of [`CACHE_FORECAST`] in the Worker, keep it close to
+/// the latest run. A page that lacks a block because another service failed is sent with
+/// [`CACHE_NONE`] instead: the next request asks again.
 pub(crate) const CACHE_SITE: &str = "public, max-age=300";
 
 /// `Cache-Control` of what changes rarely: the logos, the piste tiles, the map style (Carto sends
@@ -73,9 +75,10 @@ const CACHE_STATUS: &str = "x-ubac-cache";
 /// Key of a request in the cache of the Worker, when its answer is one the Worker stores: the
 /// forecasts, the pistes and the summary of a station, the piste tiles and the map style, the
 /// routes that call another service. A station is named by its slug, in the path: nothing the
-/// answer depends on is in a query string. The
-/// pages and the embedded files are not stored: building them costs less than a cache lookup, and
-/// a page holds the origin of its request.
+/// answer depends on is in a query string. The pages and the embedded files are not stored. A
+/// page is written from the stored answers of these routes ([`stored_text`]), which costs little
+/// more than reading a stored page would, and it holds the origin of its request; the day and
+/// the measure of a country page are in its path, never in a query string.
 ///
 /// The key is the public address without its query string. No route reads a query string, so
 /// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the Open-Meteo quota or the
@@ -91,11 +94,85 @@ pub(crate) fn cache_key(uri: &Uri) -> Option<String> {
     if !stored {
         return None;
     }
+    route_key(uri, path)
+}
+
+/// Key of the route `path` in the cache of the Worker, on the site `uri` was asked from: the
+/// public address of the route, as [`cache_key`] writes it. A page handler names with it the
+/// /api/ route whose stored answer holds its data. `None` for a URI without scheme and host, as
+/// on the local server, which has no cache.
+pub(crate) fn route_key(uri: &Uri, path: &str) -> Option<String> {
     Some(format!(
         "{}://{}{path}",
         uri.scheme_str()?,
         uri.authority()?
     ))
+}
+
+/// Body of the answer the Worker stores under `key`, if there is one. The pages read their data
+/// here: the forecasts and the summary they show are the stored answers of the /api/ routes, so a
+/// page view asks no other service while those answers are fresh. `None` without a key, on a
+/// miss and when the cache fails, which is logged: the caller then asks the service itself.
+#[cfg(target_arch = "wasm32")]
+pub(crate) async fn stored_text(key: Option<&str>) -> Option<String> {
+    let key = key?;
+    let stored = match worker::Cache::default().get(key, false).await {
+        Ok(stored) => stored,
+        Err(e) => {
+            journal(&format!("cache read {key}: {e}"));
+            None
+        }
+    };
+    match stored?.text().await {
+        Ok(text) => Some(text),
+        Err(e) => {
+            journal(&format!("cache read {key}: {e}"));
+            None
+        }
+    }
+}
+
+/// The local server has no cache: nothing is ever stored.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) async fn stored_text(_key: Option<&str>) -> Option<String> {
+    None
+}
+
+/// Stores `value` under `key` as the JSON answer of an /api/ route, for the lifetime
+/// `cache_control` gives: the entry is the one [`through_cache`] writes for that route, with its
+/// `Content-Type` and its `Cache-Control`, so the route and the pages share it. The entry is
+/// written before the page leaves, which a page only pays on a miss. A failure is logged and
+/// nothing else happens: the cache is never needed to answer.
+#[cfg(target_arch = "wasm32")]
+pub(crate) async fn store_json<T: Serialize>(
+    key: Option<&str>,
+    cache_control: &'static str,
+    value: &T,
+) {
+    let Some(key) = key else {
+        return;
+    };
+    let written = async {
+        let body = serde_json::to_string(value)
+            .map_err(|e| worker::Error::RustError(format!("answer body: {e}")))?;
+        let headers = worker::Headers::new();
+        headers.set(header::CONTENT_TYPE.as_str(), "application/json")?;
+        headers.set(header::CACHE_CONTROL.as_str(), cache_control)?;
+        let copy = worker::Response::ok(body)?.with_headers(headers);
+        worker::Cache::default().put(key, copy).await
+    };
+    if let Err(e) = written.await {
+        journal(&format!("cache write {key}: {e}"));
+    }
+}
+
+/// The local server has no cache: nothing is ever stored.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) async fn store_json<T: Serialize>(
+    _key: Option<&str>,
+    _cache_control: &'static str,
+    _value: &T,
+) {
 }
 
 /// Copy of an answer for the cache of the Worker: the same headers and body, with the status 200.
@@ -174,8 +251,11 @@ pub(crate) async fn through_cache(
 /// another service with a valid address.
 #[cfg(test)]
 mod cache_tests {
-    use super::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK, cache_key, cached};
-    use crate::routeur;
+    use super::{
+        CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK, cache_key, cached, route_key,
+    };
+    use crate::router_with;
+    use crate::upstream::Upstream;
     use axum::body::Body;
     use axum::http::{Request, StatusCode, Uri, header};
     use axum::response::IntoResponse;
@@ -188,7 +268,7 @@ mod cache_tests {
             .header(header::HOST, "ubac.example")
             .body(Body::empty())
             .expect("should build the request");
-        let response = routeur("")
+        let response = router_with(Upstream::offline())
             .oneshot(request)
             .await
             .expect("should answer the request");
@@ -199,18 +279,11 @@ mod cache_tests {
         (response.status(), value)
     }
 
+    // The pages share it too, when they hold their forecast: `router_tests` reads them with a
+    // stand-in for Open-Meteo.
     #[tokio::test]
-    async fn pages_style_and_script_share_a_short_lifetime() {
-        for path in [
-            "/",
-            "/pays/fr",
-            "/station/gourette",
-            "/style.css",
-            "/commun.js",
-            "/home.js",
-            "/country.js",
-            "/station.js",
-        ] {
+    async fn style_and_scripts_share_a_short_lifetime() {
+        for path in ["/style.css", "/commun.js", "/country.js", "/station.js"] {
             assert_eq!(
                 cache_control(path).await,
                 (StatusCode::OK, Some(CACHE_SITE.to_owned())),
@@ -247,10 +320,25 @@ mod cache_tests {
 
     #[tokio::test]
     async fn permanent_redirect_is_kept_a_day() {
-        assert_eq!(
-            cache_control("/station/1").await,
-            (StatusCode::PERMANENT_REDIRECT, Some(CACHE_DAY.to_owned()))
-        );
+        for path in ["/station/1", "/pays/fr/fraiche", "/pays/FR/sol/0"] {
+            assert_eq!(
+                cache_control(path).await,
+                (StatusCode::PERMANENT_REDIRECT, Some(CACHE_DAY.to_owned())),
+                "{path}"
+            );
+        }
+    }
+
+    // No service answers here: the pages are written without their forecast.
+    #[tokio::test]
+    async fn a_page_that_lacks_its_forecast_is_never_stored() {
+        for path in ["/", "/pays/fr", "/pays/fr/sol/2", "/station/gourette"] {
+            assert_eq!(
+                cache_control(path).await,
+                (StatusCode::OK, Some(CACHE_NONE.to_owned())),
+                "{path}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -259,6 +347,11 @@ mod cache_tests {
         for (path, status) in [
             ("/unknown", StatusCode::NOT_FOUND),
             ("/pays/zz", StatusCode::NOT_FOUND),
+            ("/pays/zz/sol", StatusCode::NOT_FOUND),
+            ("/pays/fr/vent", StatusCode::NOT_FOUND),
+            ("/pays/fr/sol/7", StatusCode::NOT_FOUND),
+            ("/pays/fr/sol/2/more", StatusCode::NOT_FOUND),
+            ("/home.js", StatusCode::NOT_FOUND),
             ("/station/unknown", StatusCode::NOT_FOUND),
             ("/fonts/unknown.woff2", StatusCode::NOT_FOUND),
             ("/api/stations/zz", StatusCode::NOT_FOUND),
@@ -284,7 +377,7 @@ mod cache_tests {
             .body(Body::empty())
             .expect("should build the request");
 
-        let response = routeur("")
+        let response = router_with(Upstream::offline())
             .oneshot(request)
             .await
             .expect("should answer the request");
@@ -350,6 +443,8 @@ mod cache_tests {
         for path in [
             "/",
             "/pays/fr",
+            "/pays/fr/sol",
+            "/pays/fr/sol/2",
             "/station/gourette",
             "/style.css",
             "/commun.js",
@@ -409,5 +504,40 @@ mod cache_tests {
     #[test]
     fn a_uri_without_a_host_has_no_cache_key() {
         assert_eq!(key("/api/stations"), None);
+    }
+
+    // A page reads its data under the key the Worker gives to the answer of the /api/ route.
+    #[test]
+    fn page_names_the_stored_answer_of_a_route_by_the_key_of_that_route() {
+        let page: Uri = "https://ubac.example/pays/fr/sol/2?x=1"
+            .parse()
+            .expect("should parse the URI");
+        let local: Uri = "/pays/fr".parse().expect("should parse the URI");
+
+        for route in [
+            "/api/stations",
+            "/api/stations/fr",
+            "/api/meteo/gourette",
+            "/api/resume/gourette",
+        ] {
+            assert_eq!(
+                route_key(&page, route),
+                key(&format!("https://ubac.example{route}")),
+                "{route}"
+            );
+            assert_eq!(
+                route_key(&local, route),
+                None,
+                "the local server has no cache"
+            );
+        }
+        assert_ne!(
+            route_key(&page, "/api/stations"),
+            route_key(
+                &"https://other.example/".parse().expect("should parse"),
+                "/api/stations"
+            ),
+            "two sites of the Worker never share an entry"
+        );
     }
 }

@@ -117,8 +117,11 @@ pub(crate) mod security_tests {
         CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, TERRAIN_TILES, content_security_policy,
     };
     use crate::assets::SCRIPT_COMMUN;
-    use crate::pages::{page_pays, page_station};
-    use crate::routeur;
+    use crate::forecast::tests_support::{gourette_bulletin, three_bulletins};
+    use crate::pages::{Choice, page_accueil, page_pays, page_station};
+    use crate::router_with;
+    use crate::summary::Summary;
+    use crate::upstream::Upstream;
     use axum::body::Body;
     use axum::http::{HeaderMap, Request, StatusCode, header};
     use axum::response::Response;
@@ -157,7 +160,8 @@ pub(crate) mod security_tests {
             .header(header::HOST, "ubac.example")
             .body(Body::empty())
             .expect("should build the request");
-        routeur("")
+        // No service: a page is written without its forecast, and nothing leaves the machine.
+        router_with(Upstream::offline())
             .oneshot(request)
             .await
             .expect("should answer the request")
@@ -189,19 +193,47 @@ pub(crate) mod security_tests {
             .collect()
     }
 
-    /// The three pages as the router writes them, with the name of each.
-    fn pages() -> [(&'static str, String); 3] {
+    /// The pages as the router writes them, with the name of each: every one with its forecast
+    /// and without it, since the two are not the same markup.
+    fn pages() -> Vec<(&'static str, String)> {
+        let origin = "https://ubac.example";
+        let all = three_bulletins();
+        let mut french = three_bulletins();
+        french.stations.retain(|b| b.station.pays == "FR");
+        let gourette = gourette_bulletin();
+        let summary = Summary {
+            title: "Gourette".to_owned(),
+            extract: "Gourette est une station de sports d'hiver.".to_owned(),
+            url: "https://fr.wikipedia.org/wiki/Gourette".to_owned(),
+        };
+        let (ground, _) = Choice::parse(Some("sol"), Some("3")).expect("should be a view");
         [
-            ("index.html", include_str!("../web/index.html").to_owned()),
+            ("index.html", page_accueil(Some(&all))),
+            ("index.html without forecast", page_accueil(None)),
             (
                 "pays.html",
-                page_pays("fr", "https://ubac.example").expect("should find the country"),
+                page_pays("fr", origin, Choice::default(), Some(&french)),
+            ),
+            (
+                "pays.html, another view",
+                page_pays("fr", origin, ground, Some(&french)),
+            ),
+            (
+                "pays.html without forecast",
+                page_pays("fr", origin, Choice::default(), None),
             ),
             (
                 "station.html",
-                page_station("gourette", "https://ubac.example").expect("should find the station"),
+                page_station("gourette", origin, Some(&gourette), Some(&summary)),
+            ),
+            (
+                "station.html without forecast",
+                page_station("gourette", origin, None, None),
             ),
         ]
+        .into_iter()
+        .map(|(name, page)| (name, page.expect("should write the page")))
+        .collect()
     }
 
     // The routes left out call another service: the forecasts, the pistes and the summary of a
@@ -219,7 +251,12 @@ pub(crate) mod security_tests {
             ("GET", "/station/gourette", ok),
             ("GET", "/style.css", ok),
             ("GET", "/commun.js", ok),
-            ("GET", "/home.js", ok),
+            ("GET", "/pays/fr/sol", ok),
+            ("GET", "/pays/fr/fraiche/3", ok),
+            ("GET", "/pays/fr/fraiche", StatusCode::PERMANENT_REDIRECT),
+            ("GET", "/pays/fr/vent", not_found),
+            ("GET", "/pays/fr/sol/7", not_found),
+            ("GET", "/home.js", not_found),
             ("GET", "/country.js", ok),
             ("GET", "/station.js", ok),
             ("GET", "/maplibre-gl-csp-4.7.1.js", ok),
@@ -330,21 +367,56 @@ pub(crate) mod security_tests {
     fn station_script_asks_the_site_for_pistes_and_summary() {
         let script = include_str!("../web/station.js");
 
-        for path in ["'/api/pistes/' + slug", "'/api/resume/' + slug"] {
-            assert!(script.contains(path), "station.js does not call {path}");
-        }
+        assert!(
+            script.contains("fetch('/api/pistes/' + slug)"),
+            "station.js does not ask the site for the pistes"
+        );
         for host in ["overpass", "wikipedia.org", "http://", "https://"] {
             assert!(!script.contains(host), "station.js still names {host}");
         }
-        // The two messages of a failed load, and the credit of the text (CC BY-SA).
+        // The summary is written by the server: the script asks for nothing else.
+        assert_eq!(
+            script.matches("fetch(").count(),
+            1,
+            "requests of station.js"
+        );
+        assert!(
+            script.contains(
+                "Pistes indisponibles pour le moment. Rechargez la page dans une minute."
+            ),
+            "station.js lost the message of a failed load"
+        );
+        // The message of a missing summary, and the credit of the text (CC BY-SA).
+        let page = include_str!("../web/station.html");
         for text in [
-            "Pistes indisponibles pour le moment. Rechargez la page dans une minute.",
             "Description indisponible.",
-            "Source : Wikipédia, « ${page.title} » (CC BY-SA)",
-            "h('a', {href: page.url}",
+            "<a href=\"{{ summary.url }}\">Source : Wikipédia, « {{ summary.title }} » (CC BY-SA)</a>",
         ] {
-            assert!(script.contains(text), "station.js lost: {text}");
+            assert!(page.contains(text), "station.html lost: {text}");
         }
+    }
+
+    // What is left to the browser is the map: no script writes a figure, a date or a sentence
+    // of the forecast, and none asks the site for one.
+    #[test]
+    fn scripts_ask_for_no_forecast_and_format_no_figure() {
+        for (name, script) in [
+            ("commun.js", SCRIPT_COMMUN),
+            ("country.js", include_str!("../web/country.js")),
+            ("station.js", include_str!("../web/station.js")),
+        ] {
+            for call in [
+                "/api/stations",
+                "/api/meteo",
+                "/api/resume",
+                "toLocaleDateString",
+                ".style.cssText",
+            ] {
+                assert!(!script.contains(call), "{name} holds {call}");
+            }
+        }
+        assert!(!include_str!("../web/commun.js").contains("fetch("));
+        assert!(!include_str!("../web/country.js").contains("fetch("));
     }
 
     /// Whether `connect-src` allows a request to `url`: a source that ends with `/` allows what
@@ -365,8 +437,7 @@ pub(crate) mod security_tests {
 
         let mut found = 0;
         for (name, script) in [
-            ("commun.js", SCRIPT_COMMUN.as_str()),
-            ("home.js", include_str!("../web/home.js")),
+            ("commun.js", SCRIPT_COMMUN),
             ("country.js", include_str!("../web/country.js")),
             ("station.js", include_str!("../web/station.js")),
         ] {
@@ -446,7 +517,9 @@ pub(crate) mod security_tests {
                     "{name} loads {address}"
                 );
             }
-            assert!(count >= 3, "{name} loads {count} scripts and style sheets");
+            // The home page has no script: its style sheet alone.
+            let expected = if name.starts_with("index.html") { 1 } else { 5 };
+            assert_eq!(count, expected, "scripts and style sheets of {name}");
         }
     }
 

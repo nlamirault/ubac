@@ -5,11 +5,11 @@
 //! routes that call Open-Meteo, Overpass or Wikipedia ask a stand-in on a loopback port, which
 //! answers a recorded answer and keeps what each request asked: no test here reaches another
 //! host.
-use crate::cache::{CACHE_FORECAST, CACHE_NONE, CACHE_WEEK};
+use crate::cache::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK};
+use crate::router_with;
 use crate::security::security_tests::assert_security_headers;
 use crate::stations::{STATIONS, stations_in_country};
 use crate::upstream::{USER_AGENT, Upstream};
-use crate::{router_with, routeur};
 use axum::Router;
 use axum::body::Body;
 use axum::extract::RawQuery;
@@ -70,14 +70,27 @@ async fn open_meteo_stand_in(status: StatusCode, forecast: &'static str) -> (Str
 /// once and never leaves the machine.
 const NOWHERE: &str = "http://127.0.0.1:1/not-called";
 
-/// The router with every service at [`NOWHERE`].
+/// No service at all: every one is at an address where nothing listens.
 fn offline() -> Upstream {
-    Upstream {
-        carto_key: String::new(),
-        forecast_endpoint: NOWHERE.to_owned(),
-        overpass_endpoint: NOWHERE.to_owned(),
-        wikipedia_endpoint: NOWHERE.to_owned(),
-    }
+    Upstream::offline()
+}
+
+/// The router with its forecasts asked at `forecasts` and its summaries at `summaries`, as a
+/// station page needs them.
+fn site_from(forecasts: &str, summaries: &str) -> Router {
+    router_with(Upstream {
+        forecast_endpoint: forecasts.to_owned(),
+        wikipedia_endpoint: summaries.to_owned(),
+        ..offline()
+    })
+}
+
+/// Body of `response`, as text.
+async fn text(response: Response) -> String {
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("should read the body");
+    String::from_utf8(bytes.to_vec()).expect("should be UTF-8")
 }
 
 /// The router with its forecasts asked at `endpoint`, and no other service.
@@ -234,10 +247,11 @@ async fn static_routes_answer_with_their_content_type() {
     for (path, expected) in [
         ("/", html),
         ("/pays/fr", html),
+        ("/pays/fr/sol", html),
+        ("/pays/fr/fraiche/3", html),
         ("/station/gourette", html),
         ("/style.css", "text/css; charset=utf-8"),
         ("/commun.js", "text/javascript; charset=utf-8"),
-        ("/home.js", "text/javascript; charset=utf-8"),
         ("/country.js", "text/javascript; charset=utf-8"),
         ("/station.js", "text/javascript; charset=utf-8"),
         (
@@ -252,7 +266,7 @@ async fn static_routes_answer_with_their_content_type() {
         ("/logo.svg", svg),
         ("/favicon.svg", svg),
     ] {
-        let response = answer(routeur(""), path).await;
+        let response = answer(router_with(offline()), path).await;
 
         assert_eq!(response.status(), StatusCode::OK, "status of {path}");
         assert_eq!(
@@ -700,4 +714,339 @@ async fn station_page_and_the_other_route_answer_when_one_service_fails() {
             assert_eq!(response.status(), status, "status of {path}");
         }
     }
+}
+
+// The pages below are written from the recorded answers: the stand-in for Open-Meteo answers the
+// forecast recorded for Gourette with the AROME model for every station it is asked about.
+
+#[tokio::test]
+async fn home_page_is_written_with_the_forecast_of_every_station() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    let response = answer(forecasts_from(&endpoint), "/").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CONTENT_TYPE),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_SITE)
+    );
+    assert_security_headers(response.headers(), "/");
+    let page = text(response).await;
+    for expected in [
+        "<p class=\"jour\">Mardi · Nuages</p>".to_owned(),
+        format!(
+            "<div><b>{}</b><span>Stations suivies</span></div>",
+            STATIONS.len()
+        ),
+        "<div><span>Températures</span><b>0 / 6 °C</b></div>".to_owned(),
+        "Prévision de neige indisponible aujourd’hui.".to_owned(),
+        format!("<span>{}<b>– cm</b></span>", STATIONS[0].nom),
+    ] {
+        assert!(page.contains(&expected), "the home page lacks: {expected}");
+    }
+    assert!(!page.contains("<script"), "the home page needs no script");
+    let queries = received(&queries);
+    assert_eq!(queries.len(), 1, "one request for every station");
+    assert_eq!(locations(&queries[0]), STATIONS.len());
+}
+
+#[tokio::test]
+async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let spanish = stations_in_country("es");
+
+    let response = answer(forecasts_from(&endpoint), "/pays/ES").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_SITE)
+    );
+    let page = text(response).await;
+    assert_eq!(
+        page.matches("<li data-lat=").count(),
+        spanish.len(),
+        "one card per station of the country"
+    );
+    for station in &spanish {
+        assert!(
+            page.contains(&format!(
+                "<a class=\"station\" href=\"/station/{}\">",
+                station.slug
+            )),
+            "no card for {}",
+            station.slug
+        );
+    }
+    for expected in [
+        "<link rel=\"canonical\" href=\"http://ubac.example/pays/es\">",
+        "<a href=\"/pays/es\" aria-current=\"page\">Espagne</a>",
+        "<p class=\"jour\">Mardi · Nuages</p>",
+        "<a href=\"/pays/es\" aria-current=\"true\">Neige fraîche</a>\
+         <a href=\"/pays/es/sol\">Neige au sol</a>",
+        "<a href=\"/pays/es/fraiche/6\"><span>lun. 21</span><b>– cm</b></a>",
+        "<b>+0<small>cm attendus</small></b><span>Nuages</span>",
+        "<div><span>Vent</span><b>4 km/h</b></div>",
+    ] {
+        assert!(
+            page.contains(expected),
+            "the country page lacks: {expected}"
+        );
+    }
+    let queries = received(&queries);
+    assert_eq!(queries.len(), 1, "one request for the whole country");
+    assert_eq!(locations(&queries[0]), spanish.len());
+}
+
+#[tokio::test]
+async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
+    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    let default = text(answer(forecasts_from(&endpoint), "/pays/fr").await).await;
+    let response = answer(forecasts_from(&endpoint), "/pays/fr/sol/2").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_SITE)
+    );
+    let page = text(response).await;
+    for expected in [
+        "<link rel=\"canonical\" href=\"http://ubac.example/pays/fr\">",
+        "<meta property=\"og:url\" content=\"http://ubac.example/pays/fr\">",
+        "<p class=\"jour\">Jeudi · –</p>",
+        "<a href=\"/pays/fr/sol/2\" aria-current=\"true\">Neige au sol</a>",
+        "<a href=\"/pays/fr/sol/2\" aria-current=\"true\"><span>jeu. 17</span>",
+        "<a href=\"/pays/fr/sol\"><span>mar. 15</span>",
+        "<small>cm au sol</small>",
+        "data-tri=\"neige au sol, jeudi\"",
+    ] {
+        assert!(
+            page.contains(expected),
+            "the country page lacks: {expected}"
+        );
+    }
+    assert_ne!(page, default);
+    assert!(default.contains("<p class=\"jour\">Mardi · Nuages</p>"));
+}
+
+// A query string names no view: the page is the one of the path.
+#[tokio::test]
+async fn query_string_does_not_change_a_country_page() {
+    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    let plain = text(answer(forecasts_from(&endpoint), "/pays/fr").await).await;
+    let with_query =
+        text(answer(forecasts_from(&endpoint), "/pays/fr?jour=3&mesure=sol").await).await;
+
+    assert_eq!(plain, with_query);
+}
+
+#[tokio::test]
+async fn other_writing_of_a_country_view_redirects_to_its_one_address() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    for (path, address) in [
+        ("/pays/fr/fraiche", "/pays/fr"),
+        ("/pays/fr/fraiche/0", "/pays/fr"),
+        ("/pays/FR/fraiche", "/pays/fr"),
+        ("/pays/fr/sol/0", "/pays/fr/sol"),
+    ] {
+        let response = answer(forecasts_from(&endpoint), path).await;
+
+        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{path}");
+        assert_eq!(
+            header_value(&response, header::LOCATION),
+            Some(address),
+            "{path}"
+        );
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_DAY),
+            "{path}"
+        );
+    }
+    assert!(received(&queries).is_empty(), "a redirect asks no forecast");
+}
+
+#[tokio::test]
+async fn unknown_country_measure_or_day_gives_404_without_an_upstream_call() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    for path in [
+        "/pays/zz",
+        "/pays/zz/sol",
+        "/pays/france",
+        "/pays/fr/vent",
+        "/pays/fr/Sol",
+        "/pays/fr/sol/7",
+        "/pays/fr/sol/01",
+        "/pays/fr/sol/-1",
+        "/pays/fr/sol/demain",
+        "/pays/fr/sol/1/2",
+        "/station/unknown",
+    ] {
+        let response = answer(forecasts_from(&endpoint), path).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_NONE),
+            "{path}"
+        );
+    }
+    assert!(received(&queries).is_empty(), "Open-Meteo was asked");
+}
+
+#[tokio::test]
+async fn station_page_is_written_with_its_forecast_and_its_summary() {
+    let (forecasts, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let (summaries, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+
+    let response = answer(site_from(&forecasts, &summaries), "/station/gourette").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_SITE)
+    );
+    assert_security_headers(response.headers(), "/station/gourette");
+    let page = text(response).await;
+    for expected in [
+        "<h1 class=\"mot\">Gourette</h1>",
+        "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>",
+        "<div><span>Vent maximal</span><b>4 km/h</b></div>",
+        "<small>mar. 15</small><b>+0 cm</b><strong>Nuages</strong><span>0 / 6 °C</span>",
+        "<small>lun. 21</small><b>– cm</b><strong>–</strong>",
+        "<p>Gourette (en occitan béarnais : Goreta) est une station de sports d&#39;hiver",
+        "<a href=\"https://fr.wikipedia.org/wiki/Gourette\">Source : Wikipédia, « Gourette » \
+         (CC BY-SA)</a>",
+        "data-slug=\"gourette\" data-lat=\"42.958\" data-lon=\"-0.333\"",
+    ] {
+        assert!(
+            page.contains(expected),
+            "the station page lacks: {expected}"
+        );
+    }
+    assert_eq!(page.matches("<strong>").count(), 7, "one card per day");
+    let queries = received(&queries);
+    assert_eq!(queries.len(), 1, "one request for one station");
+    assert!(queries[0].starts_with("latitude=42.958&longitude=-0.333&elevation=1800&"));
+    let calls = calls_of(&calls);
+    assert_eq!(calls.len(), 1, "one request to Wikipedia");
+    assert_eq!(calls[0].fields["gsrsearch"], "Gourette station de ski");
+    assert_eq!(calls[0].user_agent.as_deref(), Some(USER_AGENT));
+}
+
+#[tokio::test]
+async fn station_without_an_article_has_a_whole_page_that_says_so() {
+    let (forecasts, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_NO_RESULT).await;
+
+    let response = answer(site_from(&forecasts, &summaries), "/station/gourette").await;
+
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_SITE),
+        "no article is an answer, not a failure"
+    );
+    let page = text(response).await;
+    assert!(page.contains("<p>Description indisponible.</p>"));
+    assert!(page.contains("<div><span>Vent maximal</span><b>4 km/h</b></div>"));
+}
+
+// Open-Meteo down: every page still answers with its frame and says so, and is never kept.
+#[tokio::test]
+async fn pages_answer_with_their_frame_when_open_meteo_fails() {
+    let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
+    let (unreadable, _) = open_meteo_stand_in(StatusCode::OK, "\"not a forecast\"").await;
+    let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+
+    for endpoint in [failing, unreadable, NOWHERE.to_owned()] {
+        for (path, kept) in [
+            ("/", "<h2 class=\"grand\">Choisir un pays.</h2>"),
+            (
+                "/pays/fr",
+                "<h1 class=\"accroche\">France : le bulletin neige",
+            ),
+            (
+                "/pays/fr/sol/3",
+                "<div class=\"carte\" id=\"carte\">Carte indisponible.</div>",
+            ),
+            (
+                "/station/gourette",
+                "Source : Wikipédia, « Gourette » (CC BY-SA)",
+            ),
+        ] {
+            let response = answer(site_from(&endpoint, &summaries), path).await;
+
+            assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+            assert_eq!(
+                header_value(&response, header::CACHE_CONTROL),
+                Some(CACHE_NONE),
+                "a page without its forecast is kept: {path}"
+            );
+            assert_security_headers(response.headers(), path);
+            let page = text(response).await;
+            for expected in [
+                "<div role=\"alert\"><p>Prévisions indisponibles</p>\
+                 <p>Le chargement a échoué. Réessayez dans un instant.</p></div>",
+                "<a class=\"bouton clair\" href=\"\">Réessayer</a>",
+                kept,
+            ] {
+                assert!(page.contains(expected), "{path} lacks: {expected}");
+            }
+        }
+    }
+}
+
+// Wikipedia down: the station page keeps its forecast, says that the description is
+// unavailable, and is never kept.
+#[tokio::test]
+async fn station_page_keeps_its_forecast_when_wikipedia_fails() {
+    let (forecasts, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let (failing, _) = wikipedia_stand_in(StatusCode::SERVICE_UNAVAILABLE, "").await;
+    let (unreadable, _) = wikipedia_stand_in(StatusCode::OK, "<html>not JSON</html>").await;
+
+    for endpoint in [failing, unreadable, NOWHERE.to_owned()] {
+        let response = answer(site_from(&forecasts, &endpoint), "/station/gourette").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_NONE),
+            "a page without its summary is kept"
+        );
+        let page = text(response).await;
+        assert!(page.contains("<p>Description indisponible.</p>"));
+        assert!(page.contains("<div><span>Vent maximal</span><b>4 km/h</b></div>"));
+        assert!(!page.contains("role=\"alert\""), "the forecast is there");
+    }
+}
+
+// A page waits a few seconds at most for a service that does not answer.
+#[tokio::test]
+async fn page_does_not_wait_long_for_a_service_that_hangs() {
+    let hanging = Router::new().fallback(|| async {
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        StatusCode::OK
+    });
+    let endpoint = serve(hanging, "/").await;
+    let started = std::time::Instant::now();
+
+    let response = answer(site_from(&endpoint, &endpoint), "/station/gourette").await;
+
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(8),
+        "the page waited {:?}",
+        started.elapsed()
+    );
+    assert_eq!(response.status(), StatusCode::OK);
+    let page = text(response).await;
+    assert!(page.contains("<p>Prévisions indisponibles</p>"));
+    assert!(page.contains("<p>Description indisponible.</p>"));
 }

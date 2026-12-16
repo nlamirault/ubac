@@ -36,10 +36,42 @@ Every answer carries a `Cache-Control` header.
 | `/pistes/{z}/{x}/{y}`, `/map/style.json`                           | `public, max-age=86400`               | yes          |
 | `/logo.svg`, `/favicon.svg`, the redirect of `/station/{n}`        | `public, max-age=86400`               | no           |
 | `/fonts/{file}`, the three `/maplibre-gl-*` files                  | `public, max-age=31536000, immutable` | no           |
-| `/`, `/pays/{code}`, `/station/{slug}`, `/style.css`, the scripts  | `public, max-age=300`                 | no           |
+| the pages, `/style.css`, the scripts                               | `public, max-age=300`                 | no           |
+| a page that lacks its forecast or its summary                      | `no-store`                            | no           |
 | errors, unknown addresses                                          | `no-store`                            | no           |
 
-The scripts are `/commun.js`, shared by the pages, and one per page: `/home.js`, `/country.js` and `/station.js`.
+The pages are `/`, `/pays/{code}` and its views, and `/station/{slug}`. The scripts are `/commun.js`, shared by the
+two pages that show a map, `/country.js` and `/station.js`. The home page has no script.
+
+### Pages
+
+The server writes the pages: the HTML that leaves it already holds the figures, the dates, the sentences and the
+lists. The templates are the files of `web/`, compiled into the binary by [Askama](https://askama.rs) (`askama.toml`
+names the folder), which escapes every value it writes. `src/format.rs` holds the rules of the texts (rounding,
+signs, French numbers and dates, sky), and `src/pages/` builds what each page shows.
+
+A script does only what needs a browser: the map and its markers on a country page, with the search field; the map,
+its 3D view and the pistes (`/api/pistes/{slug}`) on a station page. Without JavaScript every page still shows its
+forecast, and the measures and the days of a country are links:
+
+| Address                          | View                                          |
+| -------------------------------- | --------------------------------------------- |
+| `/pays/{code}`                   | fresh snow, today                             |
+| `/pays/{code}/sol`               | snow on the ground, today                     |
+| `/pays/{code}/{measure}/{day}`   | `fraiche` or `sol`, day 1 to 6 after today    |
+
+Each view has one address: `/pays/fr/fraiche` and `/pays/fr/sol/0` answer a `308` to the short form, another measure
+or day a `404`. Every view names `/pays/{code}` as its canonical URL. A query string changes nothing.
+
+A page asks Open-Meteo, and Wikipedia for a station, as the `/api/` routes do, and on Cloudflare it reads and fills
+the same Worker cache entries: `/pays/fr` uses the stored answer of `/api/stations/fr`, `/station/gourette` those of
+`/api/meteo/gourette` and `/api/resume/gourette`. The page itself is not stored. It waits 4 seconds for Open-Meteo
+and 3 seconds for Wikipedia. When a service fails, the page still answers `200` with its frame, "Prévisions
+indisponibles" or "Description indisponible." in place of the block that failed, the other block as usual, and
+`no-store`, so that no cache keeps it. A station without an article is not a failure.
+
+The `/api/` routes are all kept. The pages call `/api/pistes/{slug}` only; the others stay as a JSON form of the
+same data.
 
 On Cloudflare, the Worker keeps the answers of the routes that call another service (Open-Meteo, Overpass,
 Wikipedia, OpenSnowMap, Carto) in the [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) (`caches.default`), for the
@@ -51,7 +83,7 @@ upstream:
 curl -sI https://<host>/api/meteo/gourette | grep -i x-ubac-cache
 ```
 
-`/api/pistes/{slug}` and `/api/resume/{slug}` give the station page its pistes and its summary. The server asks
+`/api/pistes/{slug}` and `/api/resume/{slug}` answer the pistes and the summary of a station. The server asks
 [Overpass](https://overpass-api.de) (OpenStreetMap data, ODbL) and the
 [French Wikipedia](https://fr.wikipedia.org/w/api.php) (text under CC BY-SA, credited on the page with a link to
 the article), so the browser calls the site only:
@@ -62,7 +94,7 @@ the article), so the browser calls the site only:
 - Both are kept a week, in the browser and in the Worker cache. A failure is a `502`, a station without an article a
   `404`; neither is stored, and the page then shows "Pistes indisponibles pour le moment…" or "Description
   indisponible."
-- The server waits 60 seconds for Overpass and 10 seconds for Wikipedia.
+- The routes wait 60 seconds for Overpass and 10 seconds for Wikipedia.
 - Every request to another service carries `User-Agent: ubac/<version> (https://github.com/nlamirault/ubac)`.
 
 The public Overpass instance says it is "intended for browser-based and human-operated tools" and asks heavy users
@@ -109,13 +141,14 @@ service: the server asks Open-Meteo, Overpass and Wikipedia.
 To keep `script-src` and `style-src` at `'self'`:
 
 - MapLibre GL JS is served by the site, not by a CDN: see [assets/maplibre/README.md](assets/maplibre/README.md).
-- The script of each page is a file. A page holds no `<script>` block, no `style` attribute and no `on…` attribute;
-  the scripts set styles and handlers through the DOM.
+- The script of a page is a file. A page holds no `<script>` block, no `style` attribute and no `on…` attribute:
+  the server gives a script its data in `data-` attributes, a color is a class of `style.css`, and the scripts set
+  handlers through the DOM.
 - A script that calls a new host needs that host in the policy: a test of `src/security.rs` reads the addresses the scripts
   name and fails before a browser does.
 
 A policy is only proven in a browser. After a change to the policy, to the map or to MapLibre, run `make run`, load
-`/`, `/pays/fr` and `/station/gourette`, switch the station map to the 3D view, and check that the console shows no
+`/`, `/pays/fr`, `/pays/fr/sol/2` and `/station/gourette`, switch the station map to the 3D view, and check that the console shows no
 `Content-Security-Policy` message.
 
 ### Carto key
