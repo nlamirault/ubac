@@ -11,11 +11,19 @@ async function domaine(carte, pret) {
   try {
     const reponse = await fetch('/api/pistes/' + slug);
     if (!reponse.ok) throw new Error(reponse.status);
-    const {km, ways} = await reponse.json();
+    const {km, ways, skimap} = await reponse.json();
     const lignes = Object.keys(PISTES).filter(n => km[n] >= 0.05).map(n => h('li', {},
       h('span', {class: 'point ' + n}), h('span', {}, PISTES[n]),
       h('b', {}, km[n].toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' km')));
     $('#domaine').replaceChildren(...(lignes.length ? lignes : [ligne('Aucune piste trouvée dans OpenSkiData.')]));
+    // The official piste maps stay at Skimap.org: the page links to the ski area there, whose
+    // address the page holds without its identifier, and the site fetches, stores and relays no
+    // map. A domain without a Skimap.org identifier leaves the link hidden.
+    if (skimap) {
+      const plan = $('#plan-officiel');
+      plan.querySelector('a').href = plan.dataset.skimap + encodeURIComponent(skimap);
+      plan.hidden = false;
+    }
     if (!carte) return;
     await pret;
     // A way without a name shows the label of its category.

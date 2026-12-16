@@ -14,7 +14,7 @@
 //! OpenSkiData allows an automated download "at most once per day" (openskidata.org, "Terms of
 //! use", read on 2026-12-16): the dump is kept in a cache directory and asked again only when the
 //! last request is a day old.
-use crate::domain::{DomainWay, SkiDomain, WayCategory};
+use crate::domain::{DomainWay, InvalidSkimapId, SkiDomain, SkimapId, WayCategory};
 use crate::stations::{STATIONS, Station};
 use crate::upstream::{USER_AGENT, journal};
 use anyhow::{Context as _, Result, ensure};
@@ -45,6 +45,11 @@ const LIFTS: &str = "lifts";
 
 /// Status of a run or of a lift that is in use, not closed, abandoned or only planned.
 const OPERATING: &str = "operating";
+
+/// `type` of the source of a ski area that Skimap.org describes: `SourceType.SKIMAP_ORG` of
+/// `openskidata-format` 16.0.0 (`src/Source.ts`). The `id` of such a source is the number of the
+/// ski area at Skimap.org.
+const SKIMAP_SOURCE: &str = "skimap.org";
 
 /// The files of the dump the generator reads. They are asked together and kept together: the
 /// identifier of a ski area is a hash that changes from one build of the dump to the next, so the
@@ -94,6 +99,11 @@ pub(crate) enum DumpError {
         reference: String,
         names: Vec<String>,
     },
+    /// The Skimap.org source of the ski area of the station has an `id` that is not a number.
+    BadSkimapId {
+        slug: String,
+        source: InvalidSkimapId,
+    },
     /// The ski area of the station lacks `missing`: a downhill piste, or a lift in operation.
     IncompleteDomain {
         slug: String,
@@ -133,6 +143,10 @@ impl fmt::Display for DumpError {
                 names.len(),
                 names.join(", ")
             ),
+            Self::BadSkimapId { slug, source } => write!(
+                f,
+                "station {slug}: the Skimap.org source of its ski area changed form: {source}"
+            ),
             Self::IncompleteDomain {
                 slug,
                 reference,
@@ -151,6 +165,7 @@ impl core::error::Error for DumpError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Json { source, .. } => Some(source),
+            Self::BadSkimapId { source, .. } => Some(source),
             _ => None,
         }
     }
@@ -377,7 +392,7 @@ fn source_of(station: &Station) -> Result<(&str, &str), DumpError> {
             slug: station.slug.clone(),
         })?;
     match reference.split_once(':') {
-        Some((kind @ ("openstreetmap" | "skimap.org"), id)) if !id.is_empty() => Ok((kind, id)),
+        Some((kind @ ("openstreetmap" | SKIMAP_SOURCE), id)) if !id.is_empty() => Ok((kind, id)),
         _ => Err(DumpError::BadReference {
             slug: station.slug.clone(),
             reference: reference.to_owned(),
@@ -385,18 +400,50 @@ fn source_of(station: &Station) -> Result<(&str, &str), DumpError> {
     }
 }
 
-/// The stations of each ski area the dump has for them, by the identifier of the ski area in
-/// this build of the dump. Every station must have exactly one ski area.
+/// A ski area of the dump that has the source a station names.
+#[derive(Clone, Debug)]
+struct MatchedSkiArea {
+    /// Identifier of the ski area in this build of the dump.
+    id: String,
+    name: String,
+    /// The `id` of each of its Skimap.org sources.
+    skimap_ids: Vec<String>,
+}
+
+/// What the ski areas file says of the stations.
+#[derive(Debug)]
+struct SkiAreaMatches<'a> {
+    /// The stations of each ski area, by the identifier of the ski area in this build of the
+    /// dump.
+    stations_of: HashMap<String, Vec<&'a Station>>,
+    /// The Skimap.org identifier of the ski area of each station that has one, by slug.
+    skimap_of: HashMap<&'a str, SkimapId>,
+}
+
+/// The Skimap.org identifier of a ski area whose Skimap.org sources have the identifiers `ids`.
+///
+/// A ski area with several Skimap.org sources is several resorts of Skimap.org merged into one,
+/// each with its own piste maps: none of them is the official map of the whole, so it has no
+/// identifier here, like a ski area without a Skimap.org source.
+fn skimap_id(mut ids: Vec<String>) -> Result<Option<SkimapId>, InvalidSkimapId> {
+    match ids.len() {
+        1 => ids.pop().map(SkimapId::try_from).transpose(),
+        _ => Ok(None),
+    }
+}
+
+/// The ski area the dump has for each station, and its Skimap.org identifier. Every station must
+/// have exactly one ski area.
 fn match_ski_areas(
     ski_areas: impl Read,
     stations: &[Station],
-) -> Result<HashMap<String, Vec<&Station>>, DumpError> {
+) -> Result<SkiAreaMatches<'_>, DumpError> {
     let wanted = stations
         .iter()
         .map(|station| Ok((source_of(station)?, station)))
         .collect::<Result<Vec<_>, DumpError>>()?;
-    // For each station, in the order of `stations`, the ski areas found: identifier and name.
-    let mut found: Vec<Vec<(String, String)>> = vec![Vec::new(); stations.len()];
+    // For each station, in the order of `stations`, the ski areas found.
+    let mut found: Vec<Vec<MatchedSkiArea>> = vec![Vec::new(); stations.len()];
     for_each_feature(SKI_AREAS, ski_areas, |area: SkiAreaFeature| {
         let area = area.properties;
         for (matches, ((kind, id), _)) in found.iter_mut().zip(&wanted) {
@@ -405,12 +452,21 @@ fn match_ski_areas(
                 .iter()
                 .any(|source| source.kind == *kind && source.id == *id)
             {
-                let name = area.name.clone().unwrap_or_else(|| "unnamed".to_owned());
-                matches.push((area.id.clone(), name));
+                matches.push(MatchedSkiArea {
+                    id: area.id.clone(),
+                    name: area.name.clone().unwrap_or_else(|| "unnamed".to_owned()),
+                    skimap_ids: area
+                        .sources
+                        .iter()
+                        .filter(|source| source.kind == SKIMAP_SOURCE)
+                        .map(|source| source.id.clone())
+                        .collect(),
+                });
             }
         }
     })?;
     let mut stations_of: HashMap<String, Vec<&Station>> = HashMap::new();
+    let mut skimap_of = HashMap::new();
     for (mut matches, station) in found.into_iter().zip(stations) {
         let reference = || station.ski_area.clone().unwrap_or_default();
         let slug = || station.slug.clone();
@@ -422,19 +478,30 @@ fn match_ski_areas(
                 });
             }
             1 => {
-                let (area, _) = matches.remove(0);
-                stations_of.entry(area).or_default().push(station);
+                let area = matches.remove(0);
+                let skimap =
+                    skimap_id(area.skimap_ids).map_err(|source| DumpError::BadSkimapId {
+                        slug: slug(),
+                        source,
+                    })?;
+                if let Some(skimap) = skimap {
+                    skimap_of.insert(station.slug.as_str(), skimap);
+                }
+                stations_of.entry(area.id).or_default().push(station);
             }
             _ => {
                 return Err(DumpError::AmbiguousSkiArea {
                     slug: slug(),
                     reference: reference(),
-                    names: matches.into_iter().map(|(_, name)| name).collect(),
+                    names: matches.into_iter().map(|area| area.name).collect(),
                 });
             }
         }
     }
-    Ok(stations_of)
+    Ok(SkiAreaMatches {
+        stations_of,
+        skimap_of,
+    })
 }
 
 /// Category of a run by its difficulty: the four the station page names, and `Other` for the
@@ -477,10 +544,11 @@ fn compare_lines(a: &[[f64; 2]], b: &[[f64; 2]]) -> Ordering {
         .unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
-/// The domain made of `ways`: their kilometres by category, and the ways in an order that does
+/// The domain made of `ways`, with the Skimap.org identifier of its ski area if it has one: the
+/// kilometres of the ways by category, and the ways in an order that does
 /// not depend on the dump, where features follow their identifier and so move with every build.
 /// A domain that did not change then gives the same file, byte for byte.
-pub(crate) fn domain_of(mut ways: Vec<DomainWay>) -> SkiDomain {
+pub(crate) fn domain_of(skimap: Option<SkimapId>, mut ways: Vec<DomainWay>) -> SkiDomain {
     ways.sort_by(|a, b| {
         (a.category, &a.name)
             .cmp(&(b.category, &b.name))
@@ -500,7 +568,7 @@ pub(crate) fn domain_of(mut ways: Vec<DomainWay>) -> SkiDomain {
         .into_iter()
         .map(|(category, metres)| (category, metres.round() / 1000.0))
         .collect();
-    SkiDomain { km, ways }
+    SkiDomain { km, skimap, ways }
 }
 
 /// The text of the domain file of `domain`: the JSON of the answer of /api/pistes/{slug} on one
@@ -567,7 +635,10 @@ pub(crate) fn domains_from_dump(
     lifts: impl Read,
     stations: &[Station],
 ) -> Result<BTreeMap<String, SkiDomain>, DumpError> {
-    let stations_of = match_ski_areas(ski_areas, stations)?;
+    let SkiAreaMatches {
+        stations_of,
+        mut skimap_of,
+    } = match_ski_areas(ski_areas, stations)?;
     let mut collector = Collector {
         stations_of: &stations_of,
         ways: stations
@@ -622,7 +693,8 @@ pub(crate) fn domains_from_dump(
                     missing,
                 });
             }
-            Ok((station.slug.clone(), domain_of(ways)))
+            let skimap = skimap_of.remove(station.slug.as_str());
+            Ok((station.slug.clone(), domain_of(skimap, ways)))
         })
         .collect()
 }
@@ -636,6 +708,8 @@ pub struct WrittenDomain {
     pub ways: usize,
     /// Kilometres of pistes, the lifts left out.
     pub piste_km: f64,
+    /// Identifier of the ski area at Skimap.org, when the domain has one.
+    pub skimap: Option<String>,
     /// Size of the file, in bytes.
     pub bytes: usize,
 }
@@ -700,6 +774,7 @@ impl Generator {
                     slug,
                     ways: domain.ways.len(),
                     piste_km,
+                    skimap: domain.skimap.as_ref().map(|id| id.as_str().to_owned()),
                     bytes: text.len(),
                 })
             })
@@ -826,7 +901,7 @@ mod tests {
         DATASETS, DumpError, Generator, LICENCE_SIDECAR, REQUEST_MARKER, domain_file, domain_of,
         domains_from_dump,
     };
-    use crate::domain::{SkiDomain, WayCategory, domain_json};
+    use crate::domain::{SkiDomain, SkimapId, WayCategory, domain_json};
     use crate::stations::{STATIONS, Station, lire_stations};
     use axum::Router;
     use axum::extract::{Path, State};
@@ -924,6 +999,88 @@ mod tests {
         );
     }
 
+    /// The Skimap.org source of Gourette in the sample, after its OpenStreetMap source.
+    const GOURETTE_SKIMAP_SOURCE: &str = r#",{"id":"863","type":"skimap.org"}"#;
+
+    /// The domain of Gourette when `source` stands for its Skimap.org source in the ski areas.
+    fn gourette_with_skimap_source(source: &str) -> Result<SkiDomain, DumpError> {
+        assert!(
+            SKI_AREAS.contains(GOURETTE_SKIMAP_SOURCE),
+            "the sample lost the Skimap.org source of Gourette"
+        );
+        let ski_areas = SKI_AREAS.replace(GOURETTE_SKIMAP_SOURCE, source);
+        domains_from_dump(
+            ski_areas.as_bytes(),
+            RUNS.as_bytes(),
+            LIFTS.as_bytes(),
+            &stations(&[GOURETTE]),
+        )
+        .map(|mut domains| domains.remove("gourette").expect("should build Gourette"))
+    }
+
+    // Issue #55. Gourette is found by its OpenStreetMap source and Grand Tourmalet by its
+    // Skimap.org one: the identifier kept is the one of the ski area either way.
+    #[test]
+    fn domain_keeps_the_skimap_identifier_of_its_ski_area() {
+        let stations = stations(&[GOURETTE, GRAND_TOURMALET]);
+
+        let domains = sample_domains(&stations).expect("should build the domains");
+
+        let identifiers: Vec<(&str, Option<&str>)> = domains
+            .iter()
+            .map(|(slug, domain)| (slug.as_str(), domain.skimap.as_ref().map(SkimapId::as_str)))
+            .collect();
+        assert_eq!(
+            identifiers,
+            [("gourette", Some("863")), ("grand-tourmalet", Some("851"))]
+        );
+    }
+
+    #[test]
+    fn ski_area_without_a_skimap_source_gives_a_domain_without_an_identifier() {
+        let domain = gourette_with_skimap_source("").expect("should build the domain");
+
+        let text = domain_file(&domain).expect("should serialize the domain");
+
+        assert_eq!(domain.skimap, None);
+        assert!(!text.contains("skimap"), "{text}");
+        assert!(text.contains(r#"},"ways":[{"#), "{text}");
+        assert_eq!(domain.ways.len(), 7, "the ways do not depend on Skimap.org");
+    }
+
+    // Several resorts of Skimap.org merged into one ski area: 127 ski areas of the dump of
+    // 2026-12-16 have from two to thirty-five Skimap.org sources.
+    #[test]
+    fn ski_area_with_several_skimap_sources_gives_a_domain_without_an_identifier() {
+        let two = format!(r#"{GOURETTE_SKIMAP_SOURCE},{{"id":"848","type":"skimap.org"}}"#);
+
+        let domain = gourette_with_skimap_source(&two).expect("should build the domain");
+
+        assert_eq!(domain.skimap, None);
+    }
+
+    // The identifier ends an address of the station page: one that is not a number means the
+    // dump changed, and is never written to a domain file.
+    #[test]
+    fn skimap_source_that_is_not_a_number_stops_the_generation() {
+        for id in ["", "863/../x", "gourette", "8 63", "1234567890"] {
+            let source = format!(r#",{{"id":"{id}","type":"skimap.org"}}"#);
+
+            let error = gourette_with_skimap_source(&source).expect_err("should refuse the id");
+
+            assert!(
+                matches!(&error, DumpError::BadSkimapId { slug, .. } if slug == "gourette"),
+                "{id}: {error}"
+            );
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("\"{id}\" is not a Skimap.org identifier")),
+                "{id}: {error}"
+            );
+        }
+    }
+
     #[test]
     fn lengths_are_kilometres_by_category_and_points_are_longitude_then_latitude() {
         let domains = sample_domains(&stations(&[GOURETTE])).expect("should build the domains");
@@ -956,7 +1113,9 @@ mod tests {
 
         assert!(text.starts_with(r#"{"km":{"autre":"#), "{text}");
         assert!(
-            text.contains(r#""ways":[{"name":"La Verte","category":"autre","line":[["#),
+            text.contains(
+                r#"},"skimap":"851","ways":[{"name":"La Verte","category":"autre","line":[["#
+            ),
             "{text}"
         );
         assert!(text.ends_with("]]}]}\n"), "{text}");
@@ -971,7 +1130,7 @@ mod tests {
                 .expect("should read the domain back");
         reversed.ways.reverse();
 
-        let again = domain_of(reversed.ways);
+        let again = domain_of(reversed.skimap, reversed.ways);
 
         assert_eq!(again, domains[0].1);
     }
@@ -984,7 +1143,8 @@ mod tests {
             let embedded = domain_json(&station.slug).expect("should have a domain file");
             let domain: SkiDomain = serde_json::from_str(embedded).expect("should parse");
 
-            let written = domain_file(&domain_of(domain.ways)).expect("should serialize");
+            let written =
+                domain_file(&domain_of(domain.skimap, domain.ways)).expect("should serialize");
 
             assert_eq!(written, embedded, "run `make domains`: {}", station.slug);
         }

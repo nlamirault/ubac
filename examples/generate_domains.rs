@@ -11,8 +11,12 @@ async fn main() -> anyhow::Result<()> {
     let written = generator.run().await?;
     for domain in &written {
         println!(
-            "{:<24} {:>4} ways {:>6.1} km of pistes {:>7} bytes",
-            domain.slug, domain.ways, domain.piste_km, domain.bytes
+            "{:<24} {:>4} ways {:>6.1} km of pistes {:>7} bytes  skimap.org: {}",
+            domain.slug,
+            domain.ways,
+            domain.piste_km,
+            domain.bytes,
+            domain.skimap.as_deref().unwrap_or("none")
         );
     }
     println!(

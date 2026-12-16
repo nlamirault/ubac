@@ -413,8 +413,9 @@ async fn pistes_of_a_known_slug_are_its_domain_file_and_ask_no_other_service() {
     assert_eq!(body, include_str!("../data/domains/gourette.json"));
 }
 
-// What `station.js` reads: `km` by category, and `ways` with a name, a category and a line of
-// [longitude, latitude] points. The shape is the one the route had before the domain files.
+// What `station.js` reads: `km` by category, `ways` with a name, a category and a line of
+// [longitude, latitude] points, and `skimap` when the ski area has a page at Skimap.org. Without
+// `skimap`, the shape is the one the route had before the domain files.
 #[tokio::test]
 async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
     let categories = [
@@ -433,11 +434,19 @@ async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
         assert_eq!(response.status(), StatusCode::OK, "{path}");
         let domain = json(response).await;
         let domain = domain.as_object().expect("should be an object");
-        assert_eq!(
-            domain.keys().collect::<Vec<_>>(),
-            ["km", "ways"],
-            "members of {path}"
+        let members: Vec<&str> = domain.keys().map(String::as_str).collect();
+        assert!(
+            members == ["km", "ways"] || members == ["km", "skimap", "ways"],
+            "members of {path}: {members:?}"
         );
+        if let Some(skimap) = domain.get("skimap") {
+            // The page puts it at the end of an address: digits, and nothing to escape.
+            let skimap = skimap.as_str().expect("should be a text");
+            assert!(
+                !skimap.is_empty() && skimap.bytes().all(|byte| byte.is_ascii_digit()),
+                "Skimap.org identifier of {path}: {skimap}"
+            );
+        }
         let km = domain["km"].as_object().expect("should have lengths");
         assert!(!km.is_empty(), "no length in {path}");
         for (category, length) in km {
