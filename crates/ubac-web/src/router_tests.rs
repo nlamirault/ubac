@@ -6,6 +6,7 @@
 //! answers a recorded answer and keeps what each request asked: no test here reaches another
 //! host.
 use crate::cache::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK};
+use crate::pages::tests_support::without_icons;
 use crate::router_with;
 use crate::security::security_tests::assert_security_headers;
 use crate::upstream::{USER_AGENT, Upstream};
@@ -275,6 +276,91 @@ async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
         queries[0].starts_with("latitude=42.958&longitude=-0.333&elevation=1800&"),
         "the request is not for Gourette: {}",
         queries[0]
+    );
+}
+
+/// Real answer for Gourette to the station query, recorded on 2026-12-16.
+const STATION_DETAIL: &str = include_str!("../tests/fixtures/open-meteo-station-detail.json");
+
+// The station query is for /api/meteo/{slug} and the station page only: the bulletins keep the
+// request and the seven days they had.
+#[tokio::test]
+async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, STATION_DETAIL).await;
+
+    let weather = json(answer(forecasts_from(&endpoint), "/api/meteo/gourette").await).await;
+    let bulletin = json(answer(forecasts_from(&endpoint), "/api/stations/fr").await).await;
+
+    assert_eq!(weather["version"], 2);
+    assert_eq!(
+        weather["meteo"]["daily"]["time"].as_array().map(Vec::len),
+        Some(14)
+    );
+    assert_eq!(weather["meteo"]["current"]["wind_gusts_10m"], 58.7);
+    assert_eq!(weather["meteo"]["daily"]["wind_gusts_10m_max"][0], 67.6);
+    let day = &bulletin["stations"][0]["jours"][0];
+    let mut keys: Vec<&str> = day
+        .as_object()
+        .expect("should be an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "code",
+            "fraiche_cm",
+            "neige_cm",
+            "temp_max",
+            "temp_min",
+            "vent_kmh"
+        ],
+        "the days of /api/stations changed shape"
+    );
+    let queries = received(&queries);
+    assert_eq!(queries.len(), 2, "one request per route");
+    assert!(queries[0].ends_with(
+        "&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
+         &hourly=snow_depth,freezing_level_height\
+         &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
+         &forecast_days=14&timezone=auto"
+    ));
+    assert!(
+        queries[1].ends_with(
+            "&hourly=snow_depth\
+             &daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
+             &forecast_days=7&timezone=auto"
+        ),
+        "the request of the bulletins changed: {}",
+        queries[1]
+    );
+}
+
+#[tokio::test]
+async fn station_page_asks_open_meteo_once_for_its_detailed_forecast() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, STATION_DETAIL).await;
+
+    let page = text(answer(forecasts_from(&endpoint), "/station/gourette").await).await;
+    let page = without_icons(&page);
+
+    for expected in [
+        "<p class=\"surtitre\">En ce moment</p>",
+        "<div><span>Isotherme 0 °C</span><b>2\u{202f}770 m</b></div>",
+        "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
+        "<summary>Jours 8 à 14, moins certains</summary>",
+        "<strong class=\"alerte\">Vent fort</strong>",
+    ] {
+        assert!(
+            page.contains(expected),
+            "the station page lacks: {expected}"
+        );
+    }
+    assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
+    assert_eq!(
+        received(&queries).len(),
+        1,
+        "one request to Open-Meteo per station page"
     );
 }
 
@@ -846,12 +932,15 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
     );
     assert_security_headers(response.headers(), "/station/gourette");
     let page = text(response).await;
+    let page = without_icons(&page);
     for expected in [
         "<h1 class=\"mot\">Gourette</h1>",
         "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>",
         "<div><span>Vent maximal</span><b>4 km/h</b></div>",
-        "<small>mar. 15</small><b>+0 cm</b><strong>Nuages</strong><span>0 / 6 °C</span>",
-        "<small>lun. 21</small><b>– cm</b><strong>–</strong>",
+        "<th scope=\"row\" role=\"rowheader\">mar. 15</th>\
+         <td role=\"cell\" data-label=\"Ciel\">Nuages</td>\
+         <td role=\"cell\" data-label=\"Maxi\">6 °C</td>",
+        "<th scope=\"row\" role=\"rowheader\">lun. 21</th><td role=\"cell\" data-label=\"Ciel\"></td>",
         "<p>Gourette (en occitan béarnais : Goreta) est une station de sports d&#39;hiver",
         "<a href=\"https://fr.wikipedia.org/wiki/Gourette\">Source : Wikipédia, « Gourette » \
          (CC BY-SA)</a>",
@@ -862,10 +951,17 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
             "the station page lacks: {expected}"
         );
     }
-    assert_eq!(page.matches("<strong>").count(), 7, "one card per day");
+    assert_eq!(page.matches("scope=\"row\"").count(), 7, "one row per day");
     let queries = received(&queries);
     assert_eq!(queries.len(), 1, "one request for one station");
     assert!(queries[0].starts_with("latitude=42.958&longitude=-0.333&elevation=1800&"));
+    assert!(
+        queries[0].ends_with("&forecast_days=14&timezone=auto")
+            && queries[0].contains("&current=temperature_2m,")
+            && queries[0].contains(",wind_gusts_10m_max,"),
+        "the page did not send the station query: {}",
+        queries[0]
+    );
     let calls = calls_of(&calls);
     assert_eq!(calls.len(), 1, "one request to Wikipedia");
     assert_eq!(calls[0].fields["gsrsearch"], "Gourette station de ski");
@@ -885,6 +981,7 @@ async fn station_without_an_article_has_a_whole_page_that_says_so() {
         "no article is an answer, not a failure"
     );
     let page = text(response).await;
+    let page = without_icons(&page);
     assert!(page.contains("<p>Description indisponible.</p>"));
     assert!(page.contains("<div><span>Vent maximal</span><b>4 km/h</b></div>"));
 }
@@ -922,6 +1019,7 @@ async fn pages_answer_with_their_frame_when_open_meteo_fails() {
             );
             assert_security_headers(response.headers(), path);
             let page = text(response).await;
+            let page = without_icons(&page);
             for expected in [
                 "<div role=\"alert\"><p>Prévisions indisponibles</p>\
                  <p>Le chargement a échoué. Réessayez dans un instant.</p></div>",
@@ -952,6 +1050,7 @@ async fn station_page_keeps_its_forecast_when_wikipedia_fails() {
             "a page without its summary is kept"
         );
         let page = text(response).await;
+        let page = without_icons(&page);
         assert!(page.contains("<p>Description indisponible.</p>"));
         assert!(page.contains("<div><span>Vent maximal</span><b>4 km/h</b></div>"));
         assert!(!page.contains("role=\"alert\""), "the forecast is there");
@@ -977,6 +1076,7 @@ async fn page_does_not_wait_long_for_a_service_that_hangs() {
     );
     assert_eq!(response.status(), StatusCode::OK);
     let page = text(response).await;
+    let page = without_icons(&page);
     assert!(page.contains("<p>Prévisions indisponibles</p>"));
     assert!(page.contains("<p>Description indisponible.</p>"));
 }

@@ -13,6 +13,7 @@
 <meta property="og:title" content="Ubac : {{ name }}, météo et pistes">
 <meta property="og:description" content="{{ name }} ({{ country }}) : neige prévue et météo sur 7 jours vers {{ altitude }} m d’altitude, avec la carte des pistes de la station.">
 <meta property="og:url" content="{{ url }}">
+{% include "icones.html" %}
 <header class="bandeau"><div class="page">
 <nav aria-label="Navigation principale">
 <a class="logo" href="/"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
@@ -29,14 +30,13 @@
 </div>
 <div class="fiche large">
 <p class="surtitre">Bulletin du jour</p>
-<div class="tuiles">
-{% if let Some(figures) = figures %}<div><span>Neige au sol</span><b>{{ figures.ground }}</b></div>
-<div><span>Neige fraîche du jour</span><b>{{ figures.fresh }}</b></div>
-<div><span>Vent maximal</span><b>{{ figures.wind }}</b></div>
-</div>
-<p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>{% else %}<div><span>Neige au sol</span><b>– cm</b></div>
-<div><span>Neige fraîche du jour</span><b>– cm</b></div>
-<div><span>Vent maximal</span><b>– km/h</b></div>
+{% if let Some(figures) = figures %}<div class="tuiles">{% for tile in figures.today %}<div><span><svg class="icone" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>{{ tile.label }}</span><b>{{ tile.value }}</b></div>{% endfor %}</div>
+{% if !figures.now.is_empty() %}<p class="surtitre">En ce moment</p>
+<div class="tuiles calme">{% for tile in figures.now %}<div><span><svg class="icone" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>{{ tile.label }}</span><b>{{ tile.value }}</b></div>{% endfor %}</div>
+{% endif %}<p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>{% else %}<div class="tuiles">
+<div><span><svg class="icone" aria-hidden="true"><use href="#i-sol"/></svg>Neige au sol</span><b>– cm</b></div>
+<div><span><svg class="icone" aria-hidden="true"><use href="#i-flocon"/></svg>Neige fraîche du jour</span><b>– cm</b></div>
+<div><span><svg class="icone" aria-hidden="true"><use href="#i-vent"/></svg>Vent maximal</span><b>– km/h</b></div>
 </div>
 {% include "erreur.html" %}{% endif %}
 </div>
@@ -74,7 +74,15 @@
 
 <section id="semaine" class="page bloc">
 <div class="entete"><div><p class="surtitre">Prévisions à sept jours</p><h2 class="grand">La semaine.</h2></div></div>
-<div class="semaine">{% if let Some(figures) = figures %}{% for day in figures.week %}<div{% if day.snow %} class="neige"{% endif %}><small>{{ day.day }}</small><b>{{ day.fresh }}</b><strong>{{ day.sky }}</strong><span>{{ day.temperatures }}</span><small>{{ day.wind }}</small><small>{{ day.ground }}</small></div>{% endfor %}{% endif %}</div>
+{% if let Some(figures) = figures %}{% if let Some(snow) = figures.snow %}<p class="cumul">{% if let Some(figure) = snow.figure %}<b><svg class="icone" aria-hidden="true"><use href="#i-flocon"/></svg>{{ figure }}</b> {% endif %}{{ snow.sentence }}</p>
+{% endif %}{% let table = figures.week %}{% include "previsions.html" %}
+{% if let Some(notice) = figures.strong_wind %}<p class="note spaced"><strong class="alerte">{{ notice }}</strong></p>
+{% endif %}{% if let Some(later) = figures.later %}<details class="apres">
+<summary>{{ later.label }}</summary>
+{% let table = later.table %}{% include "previsions.html" %}
+<p class="note spaced">Au-delà de sept jours, la prévision donne une tendance : elle change d’un calcul du modèle à l’autre.</p>
+</details>
+{% endif %}<p class="note spaced">Prévision d’un modèle Open-Meteo vers {{ altitude }} m, pas un relevé. L’isotherme 0 °C est celle de midi.</p>{% else %}<p>Prévisions indisponibles pour le moment.</p>{% endif %}
 <p class="note spaced">Avant tout hors-piste, lisez le <a href="https://meteofrance.com/meteo-montagne">bulletin avalanche de Météo-France</a>.</p>
 </section>
 </main>

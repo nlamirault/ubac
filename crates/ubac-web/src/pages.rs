@@ -12,7 +12,7 @@ mod home;
 mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
-use crate::forecast::{Reponse, page_bulletins, page_station_bulletin};
+use crate::forecast::{Reponse, StationBulletin, page_bulletins, page_station_bulletin};
 use crate::summary::{Summary, page_summary};
 use crate::upstream::{Upstream, journal};
 use askama::Template;
@@ -140,19 +140,19 @@ pub(crate) fn page_pays(
 }
 
 /// Page d'une station. Nom, pays et altitude sont connus sans appel réseau ; les chiffres du jour
-/// et de la semaine viennent de `bulletins`, le texte de `summary`.
+/// et de la semaine viennent de `bulletin`, le texte de `summary`.
 /// `origin` starts the canonical URL, /station/{slug}; empty, the URL is the path alone.
-/// Without `bulletins` (Open-Meteo did not answer) the page says that the forecast is
+/// Without `bulletin` (Open-Meteo did not answer) the page says that the forecast is
 /// unavailable, and without `summary` (Wikipedia has no article, or did not answer) that the
 /// description is: each block stands without the other.
 pub(crate) fn page_station(
     slug: &str,
     origin: &str,
-    bulletins: Option<&Reponse<'_>>,
+    bulletin: Option<&StationBulletin>,
     summary: Option<&Summary>,
 ) -> Result<String, PageError> {
     let station = station_par_slug(slug).ok_or(PageError::NotFound)?;
-    station_html(station, origin, bulletins, summary)
+    station_html(station, origin, bulletin, summary)
 }
 
 /// HTML of the page of `station`. Every value written into it is escaped, in the head (title,
@@ -160,10 +160,10 @@ pub(crate) fn page_station(
 fn station_html(
     station: &Station,
     origin: &str,
-    bulletins: Option<&Reponse<'_>>,
+    bulletin: Option<&StationBulletin>,
     summary: Option<&Summary>,
 ) -> Result<String, PageError> {
-    Ok(station::StationPage::new(station, origin, bulletins, summary).render()?)
+    Ok(station::StationPage::new(station, origin, bulletin, summary).render()?)
 }
 
 /// Answer of a country page for the measure and the day its path names, if any.
@@ -286,16 +286,53 @@ pub(crate) async fn fiche(
     )
 }
 
+/// What the tests read the icons of a page with.
+#[cfg(test)]
+pub(crate) mod tests_support {
+    /// Opening of an icon, up to the name of its symbol.
+    const ICON: &str = "<svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-";
+    /// What follows the name of the symbol.
+    const ICON_END: &str = "\"/></svg>";
+
+    /// Names of the icons `page` draws, in their order.
+    pub(crate) fn icon_names(page: &str) -> Vec<String> {
+        page.split(ICON)
+            .skip(1)
+            .filter_map(|rest| Some(rest.split_once(ICON_END)?.0.to_owned()))
+            .collect()
+    }
+
+    /// Names of the symbols `page` holds.
+    pub(crate) fn symbol_names(page: &str) -> Vec<String> {
+        page.split("<symbol id=\"i-")
+            .skip(1)
+            .filter_map(|rest| Some(rest.split_once('"')?.0.to_owned()))
+            .collect()
+    }
+
+    /// `page` without its icons, to read its words as they follow each other.
+    pub(crate) fn without_icons(page: &str) -> String {
+        let mut parts = page.split(ICON);
+        let mut text = parts.next().unwrap_or_default().to_owned();
+        for rest in parts {
+            text.push_str(rest.split_once(ICON_END).map_or(rest, |(_, after)| after));
+        }
+        text
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::country::CountryPage;
     use super::home::HomePage;
+    use super::tests_support::without_icons;
     use super::{
         Choice, PageError, host_is_sound, milliers, origin, page_accueil, page_pays, page_station,
         station_html,
     };
     use crate::forecast::tests_support::{
-        bulletins_of, day, gourette_bulletin, three_bulletins, three_stations,
+        bulletins_of, day, gourette_bulletin, gourette_detailed_bulletin, station_days,
+        three_bulletins,
     };
     use crate::forecast::{Bulletin, Reponse};
     use crate::summary::Summary;
@@ -646,19 +683,33 @@ mod tests {
         ));
     }
 
+    // The answer recorded with the AROME model and the query of the bulletins: a forecast that
+    // lacks the snow depth, the days past the range of the model and every new measure.
     #[test]
     fn station_page_holds_the_recorded_forecast_and_the_summary() {
         let page = page_station("gourette", "", Some(&gourette_bulletin()), Some(&summary()))
             .expect("known station");
+        let page = without_icons(&page);
 
         for text in [
-            "<div><span>Neige au sol</span><b>– cm</b></div>",
-            "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>",
-            "<div><span>Vent maximal</span><b>4 km/h</b></div>",
+            "<div class=\"tuiles\"><div><span>Neige fraîche du jour</span><b>+0 cm</b></div>\
+             <div><span>Vent maximal</span><b>4 km/h</b></div></div>",
             "<p class=\"note\">Prévision d’un modèle Open-Meteo, pas un relevé.</p>",
-            "<div class=\"semaine\"><div><small>mar. 15</small><b>+0 cm</b><strong>Nuages</strong>\
-             <span>0 / 6 °C</span><small>Vent 4 km/h</small><small>– cm au sol</small></div>",
-            "<small>lun. 21</small><b>– cm</b><strong>–</strong><span>– / – °C</span>",
+            "<caption>Prévisions jour par jour, du mar. 15 au lun. 21</caption>",
+            "<thead role=\"rowgroup\"><tr role=\"row\"><th scope=\"col\" role=\"columnheader\">Jour</th>\
+             <th scope=\"col\" role=\"columnheader\">Ciel</th>\
+             <th scope=\"col\" role=\"columnheader\">Maxi</th>\
+             <th scope=\"col\" role=\"columnheader\">Mini</th>\
+             <th scope=\"col\" role=\"columnheader\">Neige fraîche</th>\
+             <th scope=\"col\" role=\"columnheader\">Vent</th></tr></thead>",
+            "<tr role=\"row\"><th scope=\"row\" role=\"rowheader\">mar. 15</th>\
+             <td role=\"cell\" data-label=\"Ciel\">Nuages</td>\
+             <td role=\"cell\" data-label=\"Maxi\">6 °C</td>\
+             <td role=\"cell\" data-label=\"Mini\">0 °C</td>\
+             <td role=\"cell\" data-label=\"Neige fraîche\">+0 cm</td>\
+             <td role=\"cell\" data-label=\"Vent\">4 km/h</td></tr>",
+            "<th scope=\"row\" role=\"rowheader\">lun. 21</th>\
+             <td role=\"cell\" data-label=\"Ciel\"></td><td role=\"cell\" data-label=\"Maxi\"></td>",
             "<p>Gourette est une station de sports d&#39;hiver des Pyrénées.</p>",
             "<p class=\"note\"><a href=\"https://fr.wikipedia.org/wiki/Gourette\">\
              Source : Wikipédia, « Gourette » (CC BY-SA)</a></p>",
@@ -670,33 +721,96 @@ mod tests {
         ] {
             assert!(page.contains(text), "the station page lacks: {text}");
         }
-        assert_eq!(page.matches("<strong>").count(), 7, "one card per day");
-        assert!(!page.contains("role=\"alert\""));
+        assert_eq!(page.matches("scope=\"row\"").count(), 7, "one row per day");
+        for absent in [
+            "–",
+            "Neige au sol",
+            "En ce moment",
+            "Rafales",
+            "Isotherme 0 °C</th>",
+            "<details",
+            "Vent fort",
+            "role=\"alert\"",
+        ] {
+            assert!(!page.contains(absent), "the station page holds: {absent}");
+        }
+        assert_finished(&page);
+    }
+
+    // The answer to the station query recorded on 2026-12-16.
+    #[test]
+    fn station_page_holds_the_detailed_forecast() {
+        let page = page_station("gourette", "", Some(&gourette_detailed_bulletin()), None)
+            .expect("known station");
+        let page = without_icons(&page);
+
+        for text in [
+            "<p class=\"surtitre\">En ce moment</p>\n<div class=\"tuiles calme\">\
+             <div><span>Température</span><b>5 °C</b></div>\
+             <div><span>Ciel</span><b>Nuages</b></div>\
+             <div><span>Vent</span><b>26 km/h</b></div>\
+             <div><span>Rafales</span><b>59 km/h</b></div>\
+             <div><span>Isotherme 0 °C</span><b>2\u{202f}770 m</b></div></div>",
+            "<div><span>Neige au sol</span><b>21 cm</b></div>",
+            "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
+            "<caption>Prévisions jour par jour, du mer. 16 au mar. 22</caption>",
+            "<tr role=\"row\"><th scope=\"row\" role=\"rowheader\">mer. 16</th>\
+             <td role=\"cell\" data-label=\"Ciel\">Nuages</td>\
+             <td role=\"cell\" data-label=\"Maxi\">8 °C</td>\
+             <td role=\"cell\" data-label=\"Mini\">0 °C</td>\
+             <td role=\"cell\" data-label=\"Neige fraîche\">+0 cm</td>\
+             <td role=\"cell\" data-label=\"Neige au sol\">21 cm</td>\
+             <td role=\"cell\" data-label=\"Vent\">32 km/h</td>\
+             <td role=\"cell\" data-label=\"Rafales\">68 km/h <strong class=\"alerte\">Vent fort</strong></td>\
+             <td role=\"cell\" data-label=\"Isotherme 0 °C\">3\u{202f}080 m</td></tr>",
+            "<tr role=\"row\" class=\"neige\"><th scope=\"row\" role=\"rowheader\">jeu. 17</th>",
+            "<td role=\"cell\" data-label=\"Rafales\">47 km/h</td>",
+            "<p class=\"note spaced\"><strong class=\"alerte\">Vent fort : rafales de plus de \
+             60 km/h. Les remontées du haut du domaine peuvent s’arrêter.</strong></p>",
+            "<details class=\"apres\">\n<summary>Jours 8 à 14, moins certains</summary>",
+            "<caption>Prévisions jour par jour, du mer. 23 au mar. 29</caption>",
+            "<th scope=\"row\" role=\"rowheader\">mar. 29</th>",
+            "Prévision d’un modèle Open-Meteo vers 1\u{202f}800 m, pas un relevé.",
+        ] {
+            assert!(page.contains(text), "the station page lacks: {text}");
+        }
+        assert_eq!(page.matches("<table").count(), 2);
+        assert_eq!(page.matches("<caption>").count(), 2);
+        assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
+        assert!(
+            !page.contains("<details class=\"apres\" open"),
+            "closed at first"
+        );
+        assert!(!page.contains('–'), "no dash stands for a measure");
         assert_finished(&page);
     }
 
     #[test]
-    fn station_page_sets_apart_a_day_with_snowfall() {
-        let stations = three_stations();
-        let bulletins = Reponse {
-            dates: vec!["2026-12-17".to_owned(), "2026-12-18".to_owned()],
-            stations: vec![Bulletin {
-                station: stations[1],
-                jours: vec![
-                    day(Some(84.6), Some(12.4), Some(73)),
-                    day(Some(90.0), Some(0.2), Some(3)),
-                ],
-            }],
-        };
+    fn station_page_sets_apart_a_day_with_snowfall_and_says_when_none_is_expected() {
+        let snowy = station_days(vec![
+            (day(Some(84.6), Some(12.4), Some(73)), None, None),
+            (day(Some(90.0), Some(0.2), Some(3)), None, None),
+        ]);
+        let dry = station_days(vec![(day(Some(84.6), Some(0.0), Some(0)), None, None); 2]);
 
-        let page = page_station("gourette", "", Some(&bulletins), None).expect("known station");
+        let page = page_station("gourette", "", Some(&snowy), None).expect("known station");
+        let page = without_icons(&page);
+        let without = page_station("gourette", "", Some(&dry), None).expect("known station");
 
-        assert!(page.contains(
-            "<div class=\"neige\"><small>jeu. 17</small><b>+12 cm</b><strong>Neige</strong>\
-             <span>-4 / 3 °C</span><small>Vent 25 km/h</small><small>85 cm au sol</small></div>\
-             <div><small>ven. 18</small><b>+0 cm</b>"
-        ));
-        assert!(page.contains("<div><span>Neige au sol</span><b>85 cm</b></div>"));
+        for text in [
+            "<tr role=\"row\" class=\"neige\"><th scope=\"row\" role=\"rowheader\">mar. 15</th>\
+             <td role=\"cell\" data-label=\"Ciel\">Neige</td>",
+            "<tr role=\"row\"><th scope=\"row\" role=\"rowheader\">mer. 16</th>",
+            "<div><span>Neige au sol</span><b>85 cm</b></div>",
+            "<p class=\"cumul\"><b>13 cm</b> en 2 jours, dont 12 cm mardi.</p>",
+        ] {
+            assert!(page.contains(text), "the station page lacks: {text}");
+        }
+        assert!(
+            without.contains("<p class=\"cumul\">Aucune chute de neige prévue sur 2 jours.</p>")
+        );
+        assert!(!without.contains("class=\"neige\""));
+        assert!(!without.contains("<details"), "no day past the week");
     }
 
     // One block down leaves the other one as it is.
@@ -706,12 +820,14 @@ mod tests {
             page_station("gourette", "", None, Some(&summary())).expect("known station");
         let without_summary =
             page_station("gourette", "", Some(&gourette_bulletin()), None).expect("known station");
+        let without_forecast = without_icons(&without_forecast);
+        let without_summary = without_icons(&without_summary);
 
         for text in [
             "<p>Prévisions indisponibles</p>",
             "<div><span>Neige au sol</span><b>– cm</b></div>",
             "<div><span>Vent maximal</span><b>– km/h</b></div>",
-            "<div class=\"semaine\"></div>",
+            "<p>Prévisions indisponibles pour le moment.</p>",
             "Source : Wikipédia, « Gourette » (CC BY-SA)",
             "data-lat=\"42.958\"",
         ] {
@@ -720,7 +836,7 @@ mod tests {
         for text in [
             "<p>Description indisponible.</p>\n<p class=\"note\"></p>",
             "<div><span>Vent maximal</span><b>4 km/h</b></div>",
-            "<small>mar. 15</small>",
+            "<th scope=\"row\" role=\"rowheader\">mar. 15</th>",
         ] {
             assert!(without_summary.contains(text), "without summary: {text}");
         }
