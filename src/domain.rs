@@ -1,97 +1,29 @@
 // SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ski domain of a station: its pistes and lifts, read in OpenStreetMap through Overpass.
-use crate::cache::{CACHE_WEEK, Cached, cached};
-use crate::stations::{Station, station_par_slug};
-use crate::upstream::{CLIENT, Upstream, journal};
-use anyhow::Result;
+//! The ski domain of a station: its pistes and lifts, read from the files of `data/domains`.
+//!
+//! The generator (`src/openskidata.rs`, `make domains`) writes one file per station from the
+//! daily dump of OpenSkiData, outside the server. A file is the whole answer of
+//! /api/pistes/{slug}: the server sends its text as it is and asks no other service.
+use crate::cache::{CACHE_DAY, Cached, cached};
 use axum::{
-    Json,
-    extract::{Path, State},
-    http::StatusCode,
+    extract::Path,
+    http::{StatusCode, header},
 };
-use core::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeMap;
 
-/// Overpass API endpoint, the public instance. The router keeps it in its state, so a test can
-/// point the piste route at a local stand-in and never reach Overpass.
-pub(crate) const OVERPASS_ENDPOINT: &str = "https://overpass-api.de/api/interpreter";
-
-/// Radius of the Overpass query around the coordinates of a station, in metres. `station.html`
-/// tells the visitor about it ("dans un rayon de 4 km").
-const DOMAIN_RADIUS_METRES: u32 = 4000;
-
-/// Longest run of the Overpass query on the Overpass server, in seconds: the `[timeout:…]` of the
-/// query.
-const OVERPASS_QUERY_SECONDS: u32 = 25;
-
-/// How long the server waits for Overpass. A request can wait 15 seconds for a slot on the
-/// Overpass server ("Requests stay enqueued up to 15 seconds", Overpass manual, "Commons"), then
-/// run for [`OVERPASS_QUERY_SECONDS`]; on 2026-12-15 the public instance took 35 to 40 seconds to
-/// answer this query. The visitor does not wait for it: the page shows its forecast first and
-/// asks for the pistes after.
-const OVERPASS_TIMEOUT: Duration = Duration::from_secs(60);
-
-/// Mean radius of the Earth in metres, the one MapLibre uses for `LngLat.distanceTo`: the
-/// lengths are the ones the browser computed before the server did.
-const EARTH_RADIUS_METRES: f64 = 6_371_008.8;
-
-/// Overpass query for the downhill pistes and the lifts around a station, with the tags and the
-/// geometry of each way.
-fn overpass_query(station: &Station) -> String {
-    let around = format!(
-        "(around:{DOMAIN_RADIUS_METRES},{},{})",
-        station.lat, station.lon
-    );
-    format!(
-        "[out:json][timeout:{OVERPASS_QUERY_SECONDS}];\
-         (way[\"piste:type\"=\"downhill\"]{around};way[\"aerialway\"]{around};);\
-         out tags geom;"
-    )
-}
-
-/// What is read from an Overpass answer in JSON. The other fields are skipped without being
-/// kept: version, generator, and for each way its id, its bounds and most of its tags.
-#[derive(Debug, Deserialize)]
-struct OverpassAnswer {
-    elements: Vec<OverpassWay>,
-    /// Message of a query that failed while it ran: Overpass still answers 200, with the
-    /// elements it had found so far (`Output_JSON::write_footer`, in the Overpass API source).
-    remark: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct OverpassWay {
-    #[serde(default)]
-    geometry: Vec<OverpassPoint>,
-    #[serde(default)]
-    tags: OverpassTags,
-}
-
-#[derive(Debug, Deserialize)]
-struct OverpassPoint {
-    lat: f64,
-    lon: f64,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct OverpassTags {
-    aerialway: Option<String>,
-    name: Option<String>,
-    #[serde(rename = "piste:name")]
-    piste_name: Option<String>,
-    #[serde(rename = "ref")]
-    reference: Option<String>,
-    #[serde(rename = "piste:difficulty")]
-    difficulty: Option<String>,
-}
-
 /// Kind of a way of a ski domain: a lift, or a piste by its difficulty. The names in the JSON are
-/// the keys of `PISTES` in `commun.js`, which holds the label and the colour of each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-enum WayCategory {
+/// the keys of `PISTES` in `station.js`, which holds the label of each.
+///
+/// The Worker only sends the text of the files: the types of the answer exist for the generator,
+/// which writes them, and for the tests, which read them back.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+pub(crate) enum WayCategory {
     #[serde(rename = "novice")]
     Novice,
     #[serde(rename = "easy")]
@@ -107,166 +39,128 @@ enum WayCategory {
     Lift,
 }
 
-impl OverpassTags {
-    fn category(&self) -> WayCategory {
-        if self.aerialway.is_some() {
-            return WayCategory::Lift;
-        }
-        match self.difficulty.as_deref() {
-            Some("novice") => WayCategory::Novice,
-            Some("easy") => WayCategory::Easy,
-            Some("intermediate") => WayCategory::Intermediate,
-            Some("advanced") => WayCategory::Advanced,
-            _ => WayCategory::Other,
-        }
-    }
-
-    /// Name to show for the way: its name, else its piste name, else its reference.
-    fn into_name(self) -> Option<String> {
-        [self.name, self.piste_name, self.reference]
-            .into_iter()
-            .flatten()
-            .find(|name| !name.is_empty())
-    }
-}
-
-/// Distance between two points in metres, on a sphere: the formula of MapLibre's
-/// `LngLat.distanceTo`.
-fn distance_metres(from: &OverpassPoint, to: &OverpassPoint) -> f64 {
-    let (from_lat, to_lat) = (from.lat.to_radians(), to.lat.to_radians());
-    let cosine = from_lat.sin() * to_lat.sin()
-        + from_lat.cos() * to_lat.cos() * (to.lon - from.lon).to_radians().cos();
-    EARTH_RADIUS_METRES * cosine.min(1.0).acos()
-}
-
 /// A piste or a lift of the answer of /api/pistes/{slug}.
-#[derive(Debug, Serialize)]
-struct DomainWay {
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DomainWay {
     /// `null` for a way without a name: the page then shows the label of its category.
-    name: Option<String>,
-    category: WayCategory,
+    pub(crate) name: Option<String>,
+    pub(crate) category: WayCategory,
     /// Points of the way, each `[longitude, latitude]`: the coordinates of a GeoJSON LineString.
-    line: Vec<[f64; 2]>,
+    pub(crate) line: Vec<[f64; 2]>,
 }
 
-/// Answer of /api/pistes/{slug}: what the station page shows of the Overpass answer, and nothing
-/// else.
-#[derive(Debug, Serialize)]
+/// Answer of /api/pistes/{slug}: what the station page shows of a ski domain, and nothing else.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct SkiDomain {
     /// Kilometres of ways of each category that has at least one way.
-    km: BTreeMap<WayCategory, f64>,
-    ways: Vec<DomainWay>,
+    pub(crate) km: BTreeMap<WayCategory, f64>,
+    pub(crate) ways: Vec<DomainWay>,
 }
 
-/// Why the body of an Overpass answer could not be used.
-#[derive(Debug)]
-enum DomainError {
-    /// The body is not the JSON of an Overpass answer.
-    Json(serde_json::Error),
-    /// The query failed while it ran: the elements are missing or incomplete.
-    Remark(String),
+/// The domain files of the stations named, embedded at compile time, each with its slug.
+macro_rules! embedded_domains {
+    ($($slug:literal),* $(,)?) => {
+        &[$(($slug, include_str!(concat!("../data/domains/", $slug, ".json")))),*]
+    };
 }
 
-impl core::fmt::Display for DomainError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Json(error) => write!(f, "unexpected Overpass answer: {error}"),
-            Self::Remark(remark) => write!(f, "Overpass could not run the query: {remark}"),
-        }
-    }
-}
-
-impl core::error::Error for DomainError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Json(error) => Some(error),
-            Self::Remark(_) => None,
-        }
-    }
-}
-
-impl From<serde_json::Error> for DomainError {
-    fn from(error: serde_json::Error) -> Self {
-        Self::Json(error)
-    }
-}
-
-/// Reads the body of an Overpass answer into the ski domain the station page shows. No network
-/// here: the function is tested on a recorded answer.
+/// Domain file of each station, by slug. `make domains` writes the files; a new station of
+/// `stations.json` needs its slug here, which the test `every_station_has_a_domain_file` says.
 ///
-/// An answer with a `remark` is refused even when it holds elements: stored for a week, it
-/// would show a part of the domain as the whole. An answer without any element is a domain
-/// without pistes, which the page says in its own words.
-fn parse_domain(body: &str) -> Result<SkiDomain, DomainError> {
-    let answer: OverpassAnswer = serde_json::from_str(body)?;
-    if let Some(remark) = answer.remark {
-        return Err(DomainError::Remark(remark));
+/// The files are in the binary, like `stations.json`: a deployment never depends on OpenSkiData
+/// being up. On 2026-12-16 the eleven files weigh 490 kB, 144 kB once compressed.
+const DOMAINS: &[(&str, &str)] = embedded_domains![
+    "ax-3-domaines",
+    "baqueira-beret",
+    "cauterets",
+    "gourette",
+    "grand-tourmalet",
+    "la-pierre-saint-martin",
+    "les-angles",
+    "luz-ardiden",
+    "peyragudes",
+    "piau-engaly",
+    "saint-lary",
+];
+
+/// Text of the domain file of a station, if it has one.
+pub(crate) fn domain_json(slug: &str) -> Option<&'static str> {
+    DOMAINS
+        .iter()
+        .find(|(station, _)| *station == slug)
+        .map(|(_, json)| *json)
+}
+
+/// The JSON text of a domain file, sent as it is.
+type DomainJson = ([(header::HeaderName, &'static str); 1], &'static str);
+
+/// Pistes and lifts of a station, for its page: /api/pistes/{slug}. An unknown slug answers 404.
+///
+/// The answer is the embedded file: no other service is asked and nothing is computed. It
+/// changes with a deployment only, so a browser may keep it a day and the Worker does not store
+/// it in its cache.
+pub(crate) async fn ski_domain(Path(slug): Path<String>) -> Result<Cached<DomainJson>, StatusCode> {
+    let json = domain_json(&slug).ok_or(StatusCode::NOT_FOUND)?;
+    Ok(cached(
+        CACHE_DAY,
+        ([(header::CONTENT_TYPE, "application/json")], json),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DOMAINS, SkiDomain, WayCategory, domain_json};
+    use crate::stations::STATIONS;
+
+    #[test]
+    fn every_station_has_a_domain_file() {
+        for station in STATIONS.iter() {
+            assert!(
+                domain_json(&station.slug).is_some(),
+                "no domain file for {}: run `make domains`, then add the slug to DOMAINS",
+                station.slug
+            );
+        }
+        assert_eq!(
+            DOMAINS.len(),
+            STATIONS.len(),
+            "a domain file is embedded for a slug that is not a station"
+        );
+        assert!(domain_json("unknown").is_none());
     }
-    let mut metres: BTreeMap<WayCategory, f64> = BTreeMap::new();
-    let ways = answer
-        .elements
-        .into_iter()
-        .map(|way| {
-            let category = way.tags.category();
-            let length: f64 = way
-                .geometry
-                .windows(2)
-                .map(|pair| distance_metres(&pair[0], &pair[1]))
-                .sum();
-            *metres.entry(category).or_default() += length;
-            DomainWay {
-                name: way.tags.into_name(),
-                category,
-                line: way
-                    .geometry
-                    .iter()
-                    .map(|point| [point.lon, point.lat])
-                    .collect(),
+
+    #[test]
+    fn every_domain_file_holds_pistes_and_lifts_with_their_lines() {
+        for (slug, json) in DOMAINS {
+            let domain: SkiDomain = serde_json::from_str(json)
+                .unwrap_or_else(|error| panic!("should parse the domain of {slug}: {error}"));
+
+            assert!(
+                domain.km.contains_key(&WayCategory::Lift),
+                "no lift for {slug}"
+            );
+            assert!(
+                domain.km.keys().any(|kind| *kind != WayCategory::Lift),
+                "no piste for {slug}"
+            );
+            for way in &domain.ways {
+                assert!(way.line.len() >= 2, "a way of {slug} is not a line");
+                assert!(
+                    domain.km.contains_key(&way.category),
+                    "a category of {slug} has ways and no length"
+                );
+                assert_ne!(way.name.as_deref(), Some(""), "empty name in {slug}");
+                for [longitude, latitude] in &way.line {
+                    assert!(
+                        (-180.0..=180.0).contains(longitude) && (-90.0..=90.0).contains(latitude),
+                        "point out of bounds in {slug}"
+                    );
+                }
             }
-        })
-        .collect();
-    // To the metre: the page shows a tenth of a kilometre.
-    let km = metres
-        .into_iter()
-        .map(|(category, metres)| (category, metres.round() / 1000.0))
-        .collect();
-    Ok(SkiDomain { km, ways })
-}
-
-/// Ski domain around `station`, asked to the Overpass API at `endpoint`.
-async fn fetch_domain(endpoint: &str, station: &Station) -> Result<SkiDomain> {
-    let body = CLIENT
-        .post(endpoint)
-        .timeout(OVERPASS_TIMEOUT)
-        .form(&[("data", overpass_query(station))])
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?;
-    Ok(parse_domain(&body)?)
-}
-
-/// Pistes and lifts around a station, read in OpenStreetMap through Overpass, for its page:
-/// /api/pistes/{slug}. An unknown slug answers 404 before any call to Overpass.
-///
-/// The server reduces the Overpass answer instead of relaying its bytes. It has to read it in
-/// any case, to refuse a failed query before the answer is stored for a week, and the page needs
-/// a part of it: for Gourette on 2026-12-15, 81 kB from Overpass became 32 kB here, and for Grand
-/// Tourmalet 117 kB became 48 kB. Reading and writing such an answer took 0.3 ms on a laptop,
-/// far from megabytes of geometry and from the 10 ms of CPU a Worker of the free plan has per
-/// request, and it happens once a week per station where the Worker cache stores.
-#[cfg_attr(target_arch = "wasm32", worker::send)]
-pub(crate) async fn ski_domain(
-    State(upstream): State<Upstream>,
-    Path(slug): Path<String>,
-) -> Result<Cached<Json<SkiDomain>>, StatusCode> {
-    let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
-    let domain = fetch_domain(&upstream.overpass_endpoint, station)
-        .await
-        .map_err(|e| {
-            journal(&format!("pistes of {}: {e:#}", station.slug));
-            StatusCode::BAD_GATEWAY
-        })?;
-    Ok(cached(CACHE_WEEK, Json(domain)))
+        }
+    }
 }

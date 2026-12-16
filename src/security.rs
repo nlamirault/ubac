@@ -37,7 +37,7 @@ fn content_security_policy() -> String {
         // into an image through a `blob:` URL where `createImageBitmap` is missing.
         format!("img-src 'self' data: blob: {map}"),
         // The forecasts, the pistes and the summary of a station come from the site, which asks
-        // Open-Meteo, Overpass and Wikipedia itself: the browser only fetches the map elsewhere.
+        // Open-Meteo and Wikipedia itself: the browser only fetches the map elsewhere.
         format!("connect-src 'self' {map}"),
         "font-src 'self'".to_owned(),
         "worker-src 'self'".to_owned(),
@@ -349,7 +349,7 @@ pub(crate) mod security_tests {
         }
     }
 
-    // Issue #16: the server asks Overpass and Wikipedia, the browser asks the site.
+    // Issue #16: the server asks Open-Meteo and Wikipedia, the browser asks the site.
     #[test]
     fn browser_is_allowed_its_own_origin_and_the_map_sources_only() {
         let policy = content_security_policy();

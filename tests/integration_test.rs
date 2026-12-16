@@ -673,8 +673,8 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
 }
 
 /// The station page asks the site for its pistes, by the slug the server wrote into the page, and
-/// the server writes the summary: the browser calls neither Overpass nor Wikipedia, and the
-/// policy would refuse it.
+/// the server writes the summary: the browser calls no other service for them (Overpass and
+/// Wikipedia, once), and the policy would refuse it.
 #[tokio::test]
 async fn station_page_asks_only_the_site_for_its_pistes() {
     let base = serve().await;
@@ -719,13 +719,15 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
 /// on failure alike, and what the script needs to draw the map. Without Wikipedia, here, it says
 /// that the description is unavailable.
 #[tokio::test]
-async fn station_page_names_openstreetmap_and_holds_what_its_script_needs() {
+async fn station_page_credits_its_sources_and_holds_what_its_script_needs() {
     let base = serve().await;
 
     let html = page(&format!("{base}/station/gourette")).await;
 
     for text in [
-        "Chargement depuis OpenStreetMap…",
+        "Chargement du domaine…",
+        "<a href=\"https://openskimap.org/\">OpenSkiMap.org</a>",
+        "les contributeurs d’OpenStreetMap</a> (ODbL)",
         "<p>Description indisponible.</p>",
         "id=\"carte\" data-slug=\"gourette\" data-lat=\"42.958\" data-lon=\"-0.333\"",
         "<li><span class=\"point novice\"></span>Vertes</li>",
@@ -733,4 +735,37 @@ async fn station_page_names_openstreetmap_and_holds_what_its_script_needs() {
     ] {
         assert!(html.contains(text), "the station page lost: {text}");
     }
+    assert!(
+        !html.contains("rayon de 4 km"),
+        "the station page still warns about a radius the domain no longer has"
+    );
+}
+
+/// The pistes of a station come with the site: the server of the tests can reach no other
+/// service, and still answers them.
+#[tokio::test]
+async fn pistes_of_a_station_are_served_without_another_service() {
+    let base = serve().await;
+
+    let response = client_without_redirect()
+        .get(format!("{base}/api/pistes/gourette"))
+        .send()
+        .await
+        .expect("should reach the local server");
+
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        response
+            .headers()
+            .get("cache-control")
+            .expect("should carry a Cache-Control header"),
+        "public, max-age=86400"
+    );
+    let domain: serde_json::Value = response.json().await.expect("should be JSON");
+    assert!(
+        domain["km"]["remontee"].as_f64().is_some_and(|km| km > 0.0),
+        "no lift in the domain of Gourette"
+    );
+    let way = &domain["ways"][0];
+    assert!(way["category"].is_string() && way["line"][0][0].is_f64());
 }

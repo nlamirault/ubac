@@ -31,14 +31,14 @@ pub(crate) const CACHE_FORECAST: &str = "public, max-age=1800";
 pub(crate) const CACHE_SITE: &str = "public, max-age=300";
 
 /// `Cache-Control` of what changes rarely: the logos, the piste tiles, the map style (Carto sends
-/// `public, max-age=86400` with it, read on 2026-12-15) and the permanent redirects.
+/// `public, max-age=86400` with it, read on 2026-12-15), the permanent redirects and the pistes of
+/// a station, which change with a deployment only.
 pub(crate) const CACHE_DAY: &str = "public, max-age=86400";
 
-/// `Cache-Control` of the pistes and of the summary of a station. Pistes change about once a
-/// season and the introduction of a Wikipedia article rarely: a week keeps the calls to Overpass
-/// and Wikipedia to a few per station and per week, and a correction made in OpenStreetMap or in
-/// Wikipedia shows within a week. The Worker stores the answer for the same time: `cache.put`
-/// follows this `max-age`.
+/// `Cache-Control` of the summary of a station. The introduction of a Wikipedia article changes
+/// rarely: a week keeps the calls to Wikipedia to a few per station and per week, and a
+/// correction made in Wikipedia shows within a week. The Worker stores the answer for the same
+/// time: `cache.put` follows this `max-age`.
 pub(crate) const CACHE_WEEK: &str = "public, max-age=604800";
 
 /// `Cache-Control` of a file whose address holds its version, the fonts and MapLibre: a new version
@@ -73,24 +73,25 @@ pub(crate) async fn no_store_by_default(mut response: Response) -> Response {
 const CACHE_STATUS: &str = "x-ubac-cache";
 
 /// Key of a request in the cache of the Worker, when its answer is one the Worker stores: the
-/// forecasts, the pistes and the summary of a station, the piste tiles and the map style, the
-/// routes that call another service. A station is named by its slug, in the path: nothing the
-/// answer depends on is in a query string. The pages and the embedded files are not stored. A
+/// forecasts and the summary of a station, the piste tiles and the map style, the routes that
+/// call another service. A station is named by its slug, in the path: nothing the answer depends
+/// on is in a query string. The pages and the embedded files are not stored, and so neither are
+/// the pistes of a station (/api/pistes/), which the Worker reads from an embedded file. A
 /// page is written from the stored answers of these routes ([`stored_text`]), which costs little
 /// more than reading a stored page would, and it holds the origin of its request; the day and
 /// the measure of a country page are in its path, never in a query string.
 ///
 /// The key is the public address without its query string. No route reads a query string, so
 /// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the Open-Meteo quota or the
-/// patience of Overpass. The key holds the host, so two domains of the Worker never share an
+/// patience of Wikipedia. The key holds the host, so two domains of the Worker never share an
 /// entry, and it never holds the Carto key, which only appears in the upstream URL of the map
 /// style.
 /// `None` for the other routes and for a URI without scheme and host.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn cache_key(uri: &Uri) -> Option<String> {
     let path = uri.path();
-    let stored =
-        path.starts_with("/api/") || path.starts_with("/pistes/") || path == "/map/style.json";
+    let upstream_api = path.starts_with("/api/") && !path.starts_with("/api/pistes/");
+    let stored = upstream_api || path.starts_with("/pistes/") || path == "/map/style.json";
     if !stored {
         return None;
     }
@@ -406,7 +407,7 @@ mod cache_tests {
     }
 
     #[test]
-    fn pistes_and_summary_are_kept_a_week() {
+    fn summary_is_kept_a_week() {
         let response = cached(CACHE_WEEK, "{}").into_response();
 
         assert_eq!(
@@ -428,7 +429,6 @@ mod cache_tests {
             "/api/stations",
             "/api/stations/fr",
             "/api/meteo/gourette",
-            "/api/pistes/gourette",
             "/api/resume/gourette",
             "/pistes/10/510/374",
             "/map/style.json",
@@ -446,6 +446,7 @@ mod cache_tests {
             "/pays/fr/sol",
             "/pays/fr/sol/2",
             "/station/gourette",
+            "/api/pistes/gourette",
             "/style.css",
             "/commun.js",
             "/station.js",
@@ -469,18 +470,15 @@ mod cache_tests {
             key("https://ubac.example/map/style.json?key=secret"),
             Some("https://ubac.example/map/style.json".to_owned())
         );
-        for path in ["/api/pistes/gourette", "/api/resume/gourette"] {
-            assert_eq!(
-                key(&format!("https://ubac.example{path}?lat=1&lon=2")),
-                Some(format!("https://ubac.example{path}")),
-                "{path}"
-            );
-        }
+        assert_eq!(
+            key("https://ubac.example/api/resume/gourette?lat=1&lon=2"),
+            Some("https://ubac.example/api/resume/gourette".to_owned())
+        );
     }
 
     #[test]
     fn two_stations_never_share_a_cache_entry() {
-        for route in ["/api/pistes/", "/api/resume/"] {
+        for route in ["/api/meteo/", "/api/resume/"] {
             assert_ne!(
                 key(&format!("https://ubac.example{route}gourette")),
                 key(&format!("https://ubac.example{route}cauterets")),
