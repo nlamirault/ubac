@@ -3,7 +3,6 @@
 
 //! The forecasts: the Open-Meteo types, the requests in batches, the bulletins and their routes.
 use crate::cache::{CACHE_FORECAST, Cached, cached, store_json, stored_text};
-use crate::stations::{STATIONS, Station, station_par_slug, stations_in_country};
 use crate::upstream::{CLIENT, Upstream, journal};
 use anyhow::{Context, Result};
 use axum::{
@@ -13,6 +12,7 @@ use axum::{
 };
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
+use ubac_core::stations::{STATIONS, Station, station_par_slug, stations_in_country};
 
 /// Prévision d'une station pour un jour. A measure that Open-Meteo did not give is `None`, written
 /// `null` in the JSON: the pages show a dash in its place.
@@ -518,8 +518,8 @@ pub(crate) async fn page_station_bulletin(
 #[cfg(test)]
 mod tests {
     use super::{Bulletin, Forecast, jours_communs};
-    use crate::stations::station_par_slug;
     use serde_json::json;
+    use ubac_core::stations::station_par_slug;
 
     #[test]
     fn bulletin_garde_la_forme_json_de_l_api() {
@@ -587,7 +587,7 @@ mod tests {
 #[cfg(test)]
 pub(crate) mod tests_support {
     use super::{Bulletin, Jour, Reponse, bulletins, parse_forecasts};
-    use crate::stations::{Station, station_par_slug};
+    use ubac_core::stations::{Station, station_par_slug};
 
     /// La Pierre Saint-Martin, Gourette and Baqueira Beret: the stations of the recorded answers,
     /// in the order of the request.
@@ -657,10 +657,10 @@ mod forecast_tests {
         Jour, MAX_LOCATIONS_PER_REQUEST, StationWeather, StoredWeather, bulletins, forecast_url,
         forecasts_in_batches, parse_forecasts, snow_depth_at_noon, stored_bulletins,
     };
-    use crate::stations::{Station, lire_stations, station_par_slug};
     use anyhow::Result;
     use serde_json::{Value, json};
     use std::cell::RefCell;
+    use ubac_core::stations::{Station, lire_stations, station_par_slug};
 
     /// Synthetic answers whose local days have 24, 23 and 25 hours. See its `description`.
     const DST: &str = include_str!("../tests/fixtures/open-meteo-dst.json");

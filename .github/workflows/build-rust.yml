@@ -6,9 +6,10 @@ name: Build / Rust
 on:
   pull_request:
     # Every path the build or the tests read. crates/ holds the code of each crate, with its
-    # tests/, its examples/ (clippy --all-targets compiles them) and its askama.toml. ubac-web
-    # embeds files of assets/, data/, web/ and of its tests/fixtures/ with include_str! and
-    # include_bytes!, and askama compiles the pages of web/.
+    # tests/, its examples/ (clippy --all-targets compiles them) and its askama.toml. ubac-core
+    # embeds the station and country files of data/ with include_str!. ubac-web embeds files of
+    # assets/, data/domains, web/ and of its tests/fixtures/ with include_str! and include_bytes!,
+    # and askama compiles the pages of web/.
     paths:
     - "crates/**"
     - "assets/**"
@@ -104,8 +105,13 @@ jobs:
     - name: Cache cargo registry and build
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+    # ubac-core has no `cfg`: the check proves that none of its dependencies needs the native target.
+    - name: Check ubac-core
+      run: cargo check --package ubac-core --target wasm32-unknown-unknown --all-features
+
     - name: Check
       run: cargo check --package ubac-web --target wasm32-unknown-unknown --all-features --lib
 
     - name: Run clippy
-      run: cargo clippy --package ubac-web --target wasm32-unknown-unknown --all-features --lib -- -D warnings
+      run: >-
+        cargo clippy --package ubac-core --package ubac-web --target wasm32-unknown-unknown --all-features --lib -- -D warnings

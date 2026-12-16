@@ -14,8 +14,6 @@
 //! OpenSkiData allows an automated download "at most once per day" (openskidata.org, "Terms of
 //! use", read on 2026-12-16): the dump is kept in a cache directory and asked again only when the
 //! last request is a day old.
-use crate::domain::{DomainWay, InvalidSkimapId, SkiDomain, SkimapId, WayCategory};
-use crate::stations::{STATIONS, Station};
 use crate::upstream::{USER_AGENT, journal};
 use anyhow::{Context as _, Result, ensure};
 use core::cmp::Ordering;
@@ -34,6 +32,8 @@ use std::fs::{self, File};
 use std::io::{BufReader, ErrorKind, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use ubac_core::domain::{DomainWay, InvalidSkimapId, SkiDomain, SkimapId, WayCategory};
+use ubac_core::stations::{STATIONS, Station};
 
 /// Address of the GeoJSON files of the dump: `{DUMP_ENDPOINT}/ski_areas.geojson`, and the same
 /// for `runs` and `lifts` (the links of openskidata.org, "Downloads", read on 2026-12-16).
@@ -905,8 +905,7 @@ mod tests {
         DATASETS, DumpError, Generator, LICENCE_SIDECAR, REQUEST_MARKER, domain_file, domain_of,
         domains_from_dump,
     };
-    use crate::domain::{SkiDomain, SkimapId, WayCategory, domain_json};
-    use crate::stations::{STATIONS, Station, lire_stations};
+    use crate::domain::domain_json;
     use axum::Router;
     use axum::extract::{Path, State};
     use axum::http::{HeaderMap, StatusCode, header};
@@ -917,6 +916,8 @@ mod tests {
     use std::io::Write as _;
     use std::sync::{Arc, Mutex};
     use std::time::SystemTime;
+    use ubac_core::domain::{SkiDomain, SkimapId, WayCategory};
+    use ubac_core::stations::{STATIONS, Station, lire_stations};
 
     /// Real features of the OpenSkiData dump of 2026-12-16 (format 16.0.0), whole, in the layout
     /// of the dump. The ski areas of Gourette, Grand Tourmalet and Artouste; eight of their runs,

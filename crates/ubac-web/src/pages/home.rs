@@ -7,8 +7,8 @@ use crate::forecast::{Bulletin, Reponse};
 use crate::format::{
     MISSING, highest, highest_first, leads, long_day, number, plural, signed, sky, temperatures,
 };
-use crate::stations::{Station, nom_pays};
 use askama::Template;
+use ubac_core::stations::{Station, nom_pays};
 
 /// What a country card says before any forecast, and when there is none.
 const COUNTRY_WITHOUT_FORECAST: &str = "Stations des Pyrénées";
@@ -203,10 +203,10 @@ fn country_text(code: &str, bulletins: Option<&Reponse<'_>>) -> String {
 mod tests {
     use super::{CountryCard, Detail, HomePage, Tag, country_codes};
     use crate::forecast::tests_support::{bulletins_of, day, three_bulletins, three_stations};
-    use crate::stations::{STATIONS, lire_stations};
+    use ubac_core::stations::{STATIONS, lire_stations};
 
     /// The three stations of the recorded answers, as an owned list.
-    fn stations() -> Vec<crate::stations::Station> {
+    fn stations() -> Vec<ubac_core::stations::Station> {
         let text = serde_json::to_string(&three_stations()).expect("should serialize");
         lire_stations(&text).expect("should read the stations")
     }
