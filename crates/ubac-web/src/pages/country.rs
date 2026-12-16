@@ -10,8 +10,8 @@ use crate::format::{
     highest, highest_first, leads, long_day, number, plural, short_day, signed, sky, temperatures,
     weekday,
 };
-use crate::stations::{Station, nom_pays};
 use askama::Template;
+use ubac_core::stations::{Station, nom_pays};
 
 /// The two measures of a bulletin: the chosen one drives the figure, the list and the map.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -419,7 +419,7 @@ mod tests {
     use super::{Choice, CountryPage, Figures, Measure, detail};
     use crate::forecast::tests_support::{bulletins_of, day, three_bulletins, three_stations};
     use crate::forecast::{FORECAST_DAYS, Jour, Reponse};
-    use crate::stations::STATIONS;
+    use ubac_core::stations::STATIONS;
 
     const FRESH: Measure = Measure::Fresh;
     const GROUND: Measure = Measure::Ground;

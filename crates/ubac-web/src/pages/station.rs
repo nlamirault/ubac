@@ -6,9 +6,9 @@
 use super::milliers;
 use crate::forecast::{Jour, Reponse};
 use crate::format::{number, short_day, signed, sky, temperatures};
-use crate::stations::{Station, nom_pays};
 use crate::summary::Summary;
 use askama::Template;
+use ubac_core::stations::{Station, nom_pays};
 
 /// One day of the week of a station.
 #[derive(Debug, PartialEq)]

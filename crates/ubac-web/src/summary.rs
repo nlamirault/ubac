@@ -3,7 +3,6 @@
 
 //! The summary of a station: the introduction of its article in the French Wikipedia.
 use crate::cache::{CACHE_WEEK, Cached, cached, store_json, stored_text};
-use crate::stations::{Station, station_par_slug};
 use crate::upstream::{CLIENT, Upstream, journal};
 use anyhow::{Context, Result};
 use axum::{
@@ -13,6 +12,7 @@ use axum::{
 };
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
+use ubac_core::stations::{Station, station_par_slug};
 
 /// MediaWiki Action API of the French Wikipedia. The router keeps it in its state, so a test can
 /// point the summary route at a local stand-in and never reach Wikipedia.

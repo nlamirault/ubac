@@ -13,9 +13,6 @@ mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
 use crate::forecast::{Reponse, page_bulletins, page_station_bulletin};
-use crate::stations::{
-    STATIONS, Station, slug_ancienne_position, station_par_slug, stations_in_country,
-};
 use crate::summary::{Summary, page_summary};
 use crate::upstream::{Upstream, journal};
 use askama::Template;
@@ -25,6 +22,9 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
 };
 use futures_util::future::join;
+use ubac_core::stations::{
+    STATIONS, Station, slug_ancienne_position, station_par_slug, stations_in_country,
+};
 
 pub(crate) use country::Choice;
 
@@ -298,10 +298,10 @@ mod tests {
         bulletins_of, day, gourette_bulletin, three_bulletins, three_stations,
     };
     use crate::forecast::{Bulletin, Reponse};
-    use crate::stations::{Station, stations_in_country};
     use crate::summary::Summary;
     use askama::Template as _;
     use axum::http::{HeaderMap, HeaderValue, Uri, header};
+    use ubac_core::stations::{Station, stations_in_country};
 
     /// The bulletins of the recorded answer for the stations of France only, as a country page
     /// receives them.

@@ -21,7 +21,6 @@ mod map;
 pub mod openskidata;
 mod pages;
 mod security;
-mod stations;
 mod summary;
 mod upstream;
 #[cfg(target_arch = "wasm32")]

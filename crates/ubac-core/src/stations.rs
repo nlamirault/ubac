@@ -9,35 +9,29 @@ use std::sync::LazyLock;
 /// Station de ski, telle que décrite dans `stations.json`. Les valeurs sont approximatives.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Station {
+pub struct Station {
     /// Adresse stable de la station, /station/{slug} : minuscules ASCII, chiffres et tirets,
     /// tirée du nom sans accents. Elle ne change plus une fois publiée.
-    pub(crate) slug: String,
-    pub(crate) nom: String,
+    pub slug: String,
+    /// Name of the station, as the pages show it.
+    pub nom: String,
     /// Code du pays, à deux lettres.
-    pub(crate) pays: String,
+    pub pays: String,
     /// Latitude, en degrés.
-    pub(crate) lat: f64,
+    pub lat: f64,
     /// Longitude, en degrés.
-    pub(crate) lon: f64,
+    pub lon: f64,
     /// Altitude de référence, en mètres.
-    pub(crate) alt: u32,
+    pub alt: u32,
     /// The OpenSkiData ski area of the station, named by one of its sources:
     /// `openstreetmap:relation/4631854` or `skimap.org:863`. The identifier of a ski area in
     /// OpenSkiData is a hash that changes with every build, and OpenSkiData says to join on a
     /// source identifier instead (openskidata.org, "What's in the data", read on 2026-12-16). Only
-    /// the generator of the domain files reads it (`src/openskidata.rs`), and it refuses a
-    /// station without one. It is never written: a station is a part of the answers of
+    /// the generator of the domain files reads it (`openskidata.rs` of `ubac-web`), and it refuses
+    /// a station without one. It is never written: a station is a part of the answers of
     /// /api/stations, which keep their shape.
     #[serde(default, skip_serializing)]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(
-            dead_code,
-            reason = "only the generator, which is not in the Worker, reads it"
-        )
-    )]
-    pub(crate) ski_area: Option<String>,
+    pub ski_area: Option<String>,
 }
 
 /// Fichier des stations, embarqué à la compilation : ajouter une station ne demande aucun
@@ -47,7 +41,7 @@ pub(crate) struct Station {
 const DONNEES_STATIONS: &str = include_str!("../../../data/stations.json");
 
 /// Lit la liste des stations à partir de son texte JSON.
-pub(crate) fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
+pub fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
     serde_json::from_str(texte)
 }
 
@@ -55,12 +49,12 @@ pub(crate) fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
 ///
 /// La lecture ne peut pas échouer à l'exécution : le texte est figé dans le binaire à la
 /// compilation, et le test `le_fichier_des_stations_est_lisible_et_sans_doublon` le lit en entier.
-pub(crate) static STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
+pub static STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
     lire_stations(DONNEES_STATIONS).expect("should parse the embedded stations.json")
 });
 
 /// Station désignée par son slug, s'il existe.
-pub(crate) fn station_par_slug(slug: &str) -> Option<&'static Station> {
+pub fn station_par_slug(slug: &str) -> Option<&'static Station> {
     STATIONS.iter().find(|s| s.slug == slug)
 }
 
@@ -83,7 +77,7 @@ const ANCIENNES_POSITIONS: [&str; 11] = [
 
 /// Slug de la station qu'une ancienne adresse numérique désignait. Seule l'écriture d'origine
 /// compte : « 3 », pas « 03 » ni « +3 ».
-pub(crate) fn slug_ancienne_position(adresse: &str) -> Option<&'static str> {
+pub fn slug_ancienne_position(adresse: &str) -> Option<&'static str> {
     let n: usize = adresse.parse().ok()?;
     let slug = ANCIENNES_POSITIONS.get(n)?;
     (n.to_string() == adresse).then_some(slug)
@@ -109,13 +103,13 @@ static PAYS: LazyLock<BTreeMap<String, String>> =
 
 /// Nom d'un pays à partir de son code à deux lettres, sans égard à la casse ; à défaut, le code
 /// lui-même.
-pub(crate) fn nom_pays(code: &str) -> &str {
+pub fn nom_pays(code: &str) -> &str {
     PAYS.get(&code.to_ascii_uppercase())
         .map_or(code, String::as_str)
 }
 
 /// Stations of a country, by its two-letter code, whatever its case.
-pub(crate) fn stations_in_country(code: &str) -> Vec<&'static Station> {
+pub fn stations_in_country(code: &str) -> Vec<&'static Station> {
     STATIONS
         .iter()
         .filter(|station| station.pays.eq_ignore_ascii_case(code))

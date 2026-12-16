@@ -72,9 +72,15 @@ make worker-check   # build only
 make deploy         # build and deploy
 ```
 
-The repository is a Cargo workspace, and the site is its crate `crates/ubac-web`. `wrangler.jsonc` stays at the root of
-the repository, where `npx wrangler` runs: the build command moves to the crate, and `worker-build` writes the Worker to
-`crates/ubac-web/build`.
+The repository is a Cargo workspace of two crates:
+
+- `crates/ubac-core` holds the types every part of the project shares, and does no I/O: a station and the embedded
+  `data/stations.json`, the ski domain of a domain file, and the status of the lifts and pistes with the trait a
+  provider adapter implements. It builds for the native target and for wasm32 without any `cfg`.
+- `crates/ubac-web` is the site: the routes, the cache, the HTTP calls and the embedded files of `data/domains`.
+
+`wrangler.jsonc` stays at the root of the repository, where `npx wrangler` runs: the build command moves to the crate
+of the site, and `worker-build` writes the Worker to `crates/ubac-web/build`.
 
 ### Cache
 
