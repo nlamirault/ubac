@@ -96,7 +96,7 @@ pub(crate) async fn commun() -> Text {
 
 /// Script of a country page: the search box and the map of its stations. The script of each page
 /// is a file and not a `<script>` block of the page, so that the Content-Security-Policy can
-/// refuse every inline script. The home page has no script.
+/// refuse every inline script. The home page and the About page have no script.
 pub(crate) async fn country_script() -> Text {
     script(CACHE_SITE, include_str!("../../../web/country.js"))
 }

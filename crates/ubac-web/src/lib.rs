@@ -33,7 +33,7 @@ use crate::cache::no_store_by_default;
 use crate::domain::ski_domain;
 use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
-use crate::pages::{accueil, fiche, pays, pays_jour, pays_mesure};
+use crate::pages::{about, accueil, fiche, pays, pays_jour, pays_mesure};
 use crate::security::security_headers;
 use crate::summary::summary;
 pub use crate::upstream::Keys;
@@ -78,6 +78,7 @@ fn router_with(upstream: Upstream) -> Router {
     }
     Router::new()
         .route("/", get(accueil))
+        .route("/a-propos", get(about))
         .route("/pays/{code}", get(pays))
         .route("/pays/{code}/{measure}", get(pays_mesure))
         .route("/pays/{code}/{measure}/{day}", get(pays_jour))

@@ -173,6 +173,8 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 footer{margin-top:96px;background:var(--nuit);color:var(--clair);font-size:13px}
 footer .page{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-top:56px;padding-bottom:56px}
 footer b{color:#fff;font-size:18px;font-weight:800;text-transform:uppercase}
+/* The link to the About page: white, since the default link colour is the one of the footer ground. */
+footer a{color:#fff}
 
 /* Forecast unavailable, in the dark card: the message and the link that asks again take the place of the day. */
 .erreur{display:grid;justify-items:start;gap:16px}

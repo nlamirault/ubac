@@ -123,6 +123,41 @@ async fn station_and_country_pages_carry_an_absolute_canonical_url() {
     assert_eq!(head_content(&country, "property=\"og:url\""), url);
 }
 
+// The About page needs no other service: the offline server answers it whole, and it is kept
+// like the other pages.
+#[tokio::test]
+async fn about_page_is_served_whole_with_its_canonical_url() {
+    let base = serve().await;
+
+    let response = client_without_redirect()
+        .get(format!("{base}/a-propos"))
+        .send()
+        .await
+        .expect("should reach the local server");
+
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(reqwest::header::CACHE_CONTROL)
+            .expect("should carry a Cache-Control header"),
+        "public, max-age=300"
+    );
+    let page = response.text().await.expect("should read the page");
+    let url = format!("{base}/a-propos");
+    assert!(page.contains("<title>Ubac : à propos, les sources de données</title>"));
+    assert!(page.contains(&format!("<link rel=\"canonical\" href=\"{url}\">")));
+    assert_eq!(head_content(&page, "property=\"og:url\""), url);
+    assert!(
+        !page.contains("indisponible"),
+        "the About page waits for another service"
+    );
+    assert!(
+        page.contains("<section id=\"sources\""),
+        "the About page lacks its data sources"
+    );
+}
+
 // A Host header that is no plain host is not written into the page: the URL falls back to the
 // path alone.
 #[tokio::test]
@@ -451,7 +486,13 @@ async fn aucune_page_n_appelle_google_fonts() {
     let base = serve().await;
     let client = client_without_redirect();
 
-    for chemin in ["/", "/pays/fr", "/station/gourette", "/style.css"] {
+    for chemin in [
+        "/",
+        "/a-propos",
+        "/pays/fr",
+        "/station/gourette",
+        "/style.css",
+    ] {
         let reponse = client
             .get(format!("{base}{chemin}"))
             .send()
@@ -652,7 +693,13 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
 async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
     let base = serve().await;
 
-    for path in ["/", "/pays/fr", "/pays/fr/sol/2", "/station/gourette"] {
+    for path in [
+        "/",
+        "/a-propos",
+        "/pays/fr",
+        "/pays/fr/sol/2",
+        "/station/gourette",
+    ] {
         let html = page(&format!("{base}{path}")).await;
 
         assert!(!html.contains("jsdelivr"), "{path} still calls jsDelivr");
