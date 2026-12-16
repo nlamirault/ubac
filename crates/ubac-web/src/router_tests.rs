@@ -8,7 +8,7 @@
 use crate::cache::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK};
 use crate::router_with;
 use crate::security::security_tests::assert_security_headers;
-use crate::upstream::{USER_AGENT, Upstream};
+use crate::upstream::Upstream;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::RawQuery;
@@ -19,6 +19,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
+use ubac_core::USER_AGENT;
 use ubac_core::stations::{STATIONS, stations_in_country};
 
 /// Recorded answer for Gourette alone: a single object.

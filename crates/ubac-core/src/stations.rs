@@ -27,7 +27,7 @@ pub struct Station {
     /// `openstreetmap:relation/4631854` or `skimap.org:863`. The identifier of a ski area in
     /// OpenSkiData is a hash that changes with every build, and OpenSkiData says to join on a
     /// source identifier instead (openskidata.org, "What's in the data", read on 2026-12-16). Only
-    /// the generator of the domain files reads it (`openskidata.rs` of `ubac-web`), and it refuses
+    /// the generator of the domain files reads it (`ubac-openskidata`), and it refuses
     /// a station without one. It is never written: a station is a part of the answers of
     /// /api/stations, which keep their shape.
     #[serde(default, skip_serializing)]

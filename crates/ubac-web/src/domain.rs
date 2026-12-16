@@ -3,7 +3,7 @@
 
 //! The ski domain of a station: its pistes and lifts, read from the files of `data/domains`.
 //!
-//! The generator (`src/openskidata.rs`, `make domains`) writes one file per station from the
+//! The generator (the crate `ubac-openskidata`, `make domains`) writes one file per station from the
 //! daily dump of OpenSkiData, outside the server. A file is the whole answer of
 //! /api/pistes/{slug}: the server sends its text as it is and asks no other service.
 //!

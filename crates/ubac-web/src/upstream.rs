@@ -9,18 +9,7 @@ use crate::summary::WIKIPEDIA_ENDPOINT;
 #[cfg(not(target_arch = "wasm32"))]
 use core::time::Duration;
 use std::sync::LazyLock;
-
-/// `User-Agent` of every request to another service: the name and version of the project, then
-/// its address as the contact, `<client name>/<version> (<contact information>)`. The Wikimedia
-/// User-Agent policy asks for this form and refuses a generic agent (read on 2026-12-15). The
-/// generator of the domain files sends it to OpenSkiData too.
-pub(crate) const USER_AGENT: &str = concat!(
-    "ubac/",
-    env!("CARGO_PKG_VERSION"),
-    " (",
-    env!("CARGO_PKG_REPOSITORY"),
-    ")"
-);
+use ubac_core::USER_AGENT;
 
 pub(crate) static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     let client = reqwest::Client::builder().user_agent(USER_AGENT);

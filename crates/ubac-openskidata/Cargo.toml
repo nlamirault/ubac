@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "ubac-openskidata"
+description = "The generator of the domain files of Ubac, from the daily dump of OpenSkiData."
+autobenches = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+# Also the contact of the `User-Agent` sent to OpenSkiData (`ubac_core::USER_AGENT`).
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+path = "src/lib.rs"
+
+# `make domains`.
+[[bin]]
+bench = false
+name = "ubac-openskidata"
+path = "src/main.rs"
+
+# A native crate: it reads and writes files and downloads the dump, on a developer machine. It is
+# never built for wasm32-unknown-unknown, and the site (`ubac-web`) does not depend on it.
+[dependencies]
+anyhow = "1"
+# Reads the dump as it is kept in the cache, compressed.
+flate2 = "1"
+# Downloads the dump.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The runtime of the binary and of the download.
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# The stations, the types of a domain file and the `User-Agent` of the project. No I/O.
+ubac-core = { path = "../ubac-core" }
+
+# The stand-in for OpenSkiData of the download tests: a local server on a loopback port.
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tempfile = "3"
+tokio = { version = "1", features = ["net"] }
+
+[lints]
+workspace = true

@@ -66,17 +66,17 @@ build-release: ## Build the project in release mode
 
 .PHONY: run
 run: ## Run the project
-	@cargo run
+	@cargo run --package ubac-web
 
 .PHONY: watch
 watch: ## Watch for changes and rebuild
-	@cargo watch -x check -x test -x run
+	@cargo watch -x check -x test -x 'run --package ubac-web'
 
 ##@ Data
 
 .PHONY: domains
 domains: ## Write data/domains from the OpenSkiData dump (downloaded at most once a day)
-	@cargo run --release --package ubac-web --example generate_domains
+	@cargo run --release --package ubac-openskidata
 
 ##@ Cloudflare
 

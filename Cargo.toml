@@ -5,7 +5,7 @@
 [workspace]
 # A virtual manifest has no edition: set the resolver of edition 2024 explicitly.
 resolver = "3"
-members = ["crates/ubac-core", "crates/ubac-web"]
+members = ["crates/ubac-core", "crates/ubac-openskidata", "crates/ubac-web"]
 
 [workspace.package]
 # The one version of the repository. Bumped by release-please through the `extra-files` of
