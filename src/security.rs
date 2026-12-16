@@ -13,9 +13,11 @@ use std::sync::LazyLock;
 /// that /map/style.json relays, on 2026-12-15. A style that names another host needs it here.
 const CARTO_TILES: &str = "https://tiles.basemaps.cartocdn.com";
 
-/// Terrain tiles of the 3D view, the `relief` source of `commun.js`. The path keeps the policy to
-/// this one bucket: the host alone would allow every bucket of Amazon S3.
-const TERRAIN_TILES: &str = "https://s3.amazonaws.com/elevation-tiles-prod/";
+/// Host of the Mapterhorn terrain tiles of the 3D view, the `relief` source of `commun.js`. Its
+/// TileJSON (tiles.mapterhorn.com/tilejson.json, read on 2026-12-16) puts the tiles at the root
+/// of the host, `/{z}/{x}/{y}.webp`: there is no path to keep the policy to. The host serves
+/// tiles and nothing else, and no request to it carries a key.
+const TERRAIN_TILES: &str = "https://tiles.mapterhorn.com";
 
 /// What the map loads from another origin. MapLibre fetches a tile or loads it as an image,
 /// depending on the browser and on the tile: these sources are allowed for both.
@@ -402,6 +404,60 @@ pub(crate) mod security_tests {
         );
     }
 
+    // Issue #54: the terrain comes from Mapterhorn, and the former S3 bucket is allowed no more.
+    #[test]
+    fn terrain_comes_from_mapterhorn_and_no_longer_from_s3() {
+        let policy = content_security_policy();
+        let terrain_tile = "https://tiles.mapterhorn.com/14/8176/6022.webp";
+
+        assert_eq!(TERRAIN_TILES, "https://tiles.mapterhorn.com");
+        for directive in ["connect-src", "img-src"] {
+            let allowed = sources(&policy, directive);
+            assert!(
+                allowed_by(&allowed, terrain_tile),
+                "{directive} refuses {terrain_tile}"
+            );
+            for url in [
+                "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/15/16353/12045.png",
+                "https://s3.amazonaws.com/other-bucket/0/0/0.png",
+                "https://mapterhorn.com/attribution",
+                "https://download.mapterhorn.com/planet.pmtiles",
+                "https://tiles.mapterhorn.com.example.org/14/8176/6022.webp",
+            ] {
+                assert!(!allowed_by(&allowed, url), "{directive} allows {url}");
+            }
+        }
+        for former in ["amazonaws", "elevation-tiles-prod"] {
+            assert!(
+                !policy.contains(former),
+                "the policy names {former}: {policy}"
+            );
+        }
+    }
+
+    // The `relief` source follows the TileJSON of Mapterhorn, and the map credits Mapterhorn
+    // with a link to the elevation models it is built from.
+    #[test]
+    fn relief_source_reads_mapterhorn_tiles_and_credits_them() {
+        for expected in [
+            "type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 14,",
+            "tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],",
+            "<a href=\"https://mapterhorn.com/attribution\" target=\"_blank\" \
+             rel=\"noopener\">© Mapterhorn</a>",
+        ] {
+            assert!(
+                SCRIPT_COMMUN.contains(expected),
+                "commun.js lost: {expected}"
+            );
+        }
+        for former in ["amazonaws", "Terrain Tiles", "tileSize: 256, maxzoom: 15"] {
+            assert!(
+                !SCRIPT_COMMUN.contains(former),
+                "commun.js still holds {former}"
+            );
+        }
+    }
+
     // Issue #16: the server asks Open-Meteo and Wikipedia, the browser asks the site.
     #[test]
     fn browser_is_allowed_its_own_origin_and_the_map_sources_only() {
@@ -504,10 +560,6 @@ pub(crate) mod security_tests {
             }
         }
         assert_eq!(found, 1, "addresses the scripts call: terrain");
-        assert!(!allowed_by(
-            &connect,
-            "https://s3.amazonaws.com/other-bucket/0/0/0.png"
-        ));
         for url in [
             "https://overpass-api.de/api/interpreter",
             "https://fr.wikipedia.org/w/api.php",

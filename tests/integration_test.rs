@@ -570,11 +570,11 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
         "content-security-policy",
         "default-src 'self'; script-src 'self'; style-src 'self'; \
          img-src 'self' data: blob: https://tiles.basemaps.cartocdn.com \
-         https://s3.amazonaws.com/elevation-tiles-prod/ \
+         https://tiles.mapterhorn.com \
          https://api.maptiler.com/tiles/satellite-v2/ \
          https://api.maptiler.com/resources/logo.svg; \
          connect-src 'self' https://tiles.basemaps.cartocdn.com \
-         https://s3.amazonaws.com/elevation-tiles-prod/ \
+         https://tiles.mapterhorn.com \
          https://api.maptiler.com/tiles/satellite-v2/; \
          font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'none'",
@@ -735,7 +735,7 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
     assert!(
         policy.contains(
             "connect-src 'self' https://tiles.basemaps.cartocdn.com \
-             https://s3.amazonaws.com/elevation-tiles-prod/ \
+             https://tiles.mapterhorn.com \
              https://api.maptiler.com/tiles/satellite-v2/;"
         ),
         "connect-src allows more than the site and the map: {policy}"

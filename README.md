@@ -178,8 +178,9 @@ The policy, built by `content_security_policy` in `src/security.rs`:
 | `frame-ancestors`                                      | `'none'`                                          | No other site shows the pages in a frame.                        |
 
 The map sources are `https://tiles.basemaps.cartocdn.com`, the one host the Carto style names for its tiles, sprite
-and glyphs, and `https://s3.amazonaws.com/elevation-tiles-prod/`, the terrain tiles. The browser calls no other
-service: the server asks Open-Meteo and Wikipedia.
+and glyphs, and `https://tiles.mapterhorn.com`, the [Mapterhorn](https://mapterhorn.com/) terrain tiles of the 3D
+view, plus the MapTiler satellite tiles when the server has a [MapTiler key](#maptiler-key). The browser calls no
+other service: the server asks Open-Meteo and Wikipedia.
 
 To keep `script-src` and `style-src` at `'self'`:
 
