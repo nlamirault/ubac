@@ -722,6 +722,16 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
         assert!(!script.contains(host), "station.js still names {host}");
         assert!(!policy.contains(host), "the policy still allows {host}");
     }
+    // Issue #55: the official piste map is a link to the page of the ski area at Skimap.org.
+    // Nothing is fetched from there, so the policy does not name it.
+    assert!(
+        script.contains("plan.dataset.skimap + encodeURIComponent(skimap)"),
+        "station.js does not link the Skimap.org page of the ski area"
+    );
+    assert!(
+        !policy.to_lowercase().contains("skimap"),
+        "the policy allows Skimap.org, which a link does not need: {policy}"
+    );
     assert!(
         policy.contains(
             "connect-src 'self' https://tiles.basemaps.cartocdn.com \
@@ -744,6 +754,12 @@ async fn station_page_credits_its_sources_and_holds_what_its_script_needs() {
     for text in [
         "Chargement du domaine…",
         "<a href=\"https://openskimap.org/\">OpenSkiMap.org</a>",
+        // Issue #55: hidden, and without an address, until the script knows the ski area. The
+        // page holds the address of a ski area at Skimap.org, which the identifier ends.
+        "<p id=\"plan-officiel\" class=\"spaced\" \
+         data-skimap=\"https://skimap.org/skiareas/view/\" hidden>\
+         <a class=\"bouton\" rel=\"noopener\">Plan des pistes officiel ›</a> \
+         <span class=\"note\">sur Skimap.org</span></p>",
         "les contributeurs d’OpenStreetMap</a> (ODbL)",
         "<p>Description indisponible.</p>",
         "id=\"carte\" data-slug=\"gourette\" data-lat=\"42.958\" data-lon=\"-0.333\"",

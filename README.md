@@ -40,6 +40,12 @@ files and deploy. A station page shows the new domain within a day, the time a b
 - **What a domain holds.** The runs of the ski area with the `downhill` use, drawn as lines, and its lifts in
   operation: the kilometres of each kind, and each way with its name, its kind and its line. Nordic and ski touring
   runs, runs drawn as areas and closed lifts are left out.
+- **The official piste map.** A domain file also keeps the Skimap.org identifier of the ski area, `"skimap": "863"`,
+  when the ski area has exactly one `skimap.org` source in the dump; a ski area with none, or with several, has no
+  `skimap` member. The station page then links "Plan des pistes officiel" to
+  `https://skimap.org/skiareas/view/<identifier>`. It is a link only: the piste maps belong to their publishers, and
+  the site fetches, stores and relays none of them. On 2026-12-16, eight of the eleven stations have the link; Ax 3
+  Domaines, Les Angles and Saint-Lary do not.
 - **When it fails.** A station without `ski_area`, or whose ski area is not in the dump or has no piste or no lift
   in it, stops the generation with the name of the station, and no file is written. So does a dump the generator cannot read: OpenSkiData says its
   formats are not stable, and `src/openskidata.rs` follows
