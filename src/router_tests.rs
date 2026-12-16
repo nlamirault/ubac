@@ -971,3 +971,153 @@ async fn page_does_not_wait_long_for_a_service_that_hangs() {
     assert!(page.contains("<p>Prévisions indisponibles</p>"));
     assert!(page.contains("<p>Description indisponible.</p>"));
 }
+
+/// A Carto style cut to what the relay reads: its sources, and layers the relay must keep.
+const CARTO_STYLE: &str = r#"{"version": 8,
+    "sources": {"carto": {"type": "vector", "url": "https://tiles.example/carto.json"}},
+    "layers": [{"id": "background", "type": "background"},
+        {"id": "place", "type": "symbol", "source": "carto"}]}"#;
+
+/// Serves a stand-in for the Carto style, which answers `status` and `body`. Returns its
+/// endpoint and the calls it gets.
+async fn carto_stand_in(status: StatusCode, body: &'static str) -> (String, Calls) {
+    let calls = Calls::default();
+    let received = Arc::clone(&calls);
+    let answer = move |headers: HeaderMap, RawQuery(query): RawQuery| {
+        record(&received, &headers, decoded(&query.unwrap_or_default()));
+        async move { (status, [(header::CONTENT_TYPE, "application/json")], body) }
+    };
+    let stand_in = Router::new().route("/style.json", get(answer));
+    (serve(stand_in, "/style.json").await, calls)
+}
+
+/// The router with its map style asked at `endpoint` with these two keys, and no other service.
+fn style_from(endpoint: &str, carto_key: &str, maptiler_key: &str) -> Router {
+    router_with(Upstream {
+        style_endpoint: endpoint.to_owned(),
+        carto_key: carto_key.to_owned(),
+        maptiler_key: maptiler_key.to_owned(),
+        ..offline()
+    })
+}
+
+#[tokio::test]
+async fn map_style_with_a_maptiler_key_holds_the_satellite_source() {
+    let (endpoint, calls) = carto_stand_in(StatusCode::OK, CARTO_STYLE).await;
+
+    let response = answer(
+        style_from(&endpoint, "carto-secret", "maptiler-public"),
+        "/map/style.json",
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_DAY)
+    );
+    assert_eq!(
+        header_value(&response, header::CONTENT_TYPE),
+        Some("application/json")
+    );
+    assert_security_headers(response.headers(), "/map/style.json");
+    let body = text(response).await;
+    assert!(
+        !body.contains("carto-secret"),
+        "the Carto key left the server"
+    );
+    let style: Value = serde_json::from_str(&body).expect("should be JSON");
+    let satellite = &style["sources"]["satellite"];
+    assert_eq!(satellite["type"], "raster");
+    assert_eq!(
+        satellite["tiles"],
+        serde_json::json!([
+            "https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=maptiler-public"
+        ])
+    );
+    assert_eq!(satellite["tileSize"], 512);
+    assert_eq!(satellite["maxzoom"], 22);
+    let attribution = satellite["attribution"]
+        .as_str()
+        .expect("should credit the imagery");
+    for credit in [
+        "href=\"https://www.maptiler.com/copyright/\"",
+        "&copy; MapTiler",
+        "href=\"https://www.openstreetmap.org/copyright\"",
+        "&copy; OpenStreetMap contributors",
+    ] {
+        assert!(attribution.contains(credit), "the credit lacks {credit}");
+    }
+    // The rest of the Carto style is relayed, and the imagery is no layer of its own yet.
+    let carto: Value = serde_json::from_str(CARTO_STYLE).expect("should be JSON");
+    assert_eq!(style["sources"]["carto"], carto["sources"]["carto"]);
+    assert_eq!(style["layers"], carto["layers"]);
+    // Carto alone receives the Carto key, and never the MapTiler key.
+    let calls = calls_of(&calls);
+    assert_eq!(calls.len(), 1, "calls to Carto");
+    assert_eq!(
+        calls[0].fields,
+        BTreeMap::from([("key".to_owned(), "carto-secret".to_owned())])
+    );
+}
+
+#[tokio::test]
+async fn map_style_without_a_maptiler_key_is_the_carto_style_as_it_came() {
+    let (endpoint, calls) = carto_stand_in(StatusCode::OK, CARTO_STYLE).await;
+
+    let response = answer(style_from(&endpoint, "", ""), "/map/style.json").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_DAY)
+    );
+    let body = text(response).await;
+    assert_eq!(body, CARTO_STYLE, "the style is relayed byte for byte");
+    assert!(
+        !body.contains("satellite"),
+        "a satellite source without a key"
+    );
+    assert!(!body.contains("maptiler"), "the style names MapTiler");
+    let calls = calls_of(&calls);
+    assert_eq!(calls.len(), 1, "calls to Carto");
+    assert!(calls[0].fields.is_empty(), "no key parameter without a key");
+}
+
+#[tokio::test]
+async fn map_style_that_cannot_hold_the_satellite_source_gives_a_502_that_is_never_stored() {
+    for body in ["<html>not a style</html>", r#"{"version": 8}"#] {
+        let (endpoint, _) = carto_stand_in(StatusCode::OK, body).await;
+
+        let response = answer(
+            style_from(&endpoint, "", "maptiler-public"),
+            "/map/style.json",
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{body}");
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_NONE),
+            "{body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn carto_failure_gives_a_502_that_is_never_stored() {
+    let (endpoint, _) = carto_stand_in(StatusCode::SERVICE_UNAVAILABLE, "").await;
+
+    let response = answer(
+        style_from(&endpoint, "carto-secret", "maptiler-public"),
+        "/map/style.json",
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_NONE)
+    );
+    assert_security_headers(response.headers(), "/map/style.json");
+}

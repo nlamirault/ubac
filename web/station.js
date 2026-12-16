@@ -1,6 +1,6 @@
-// The server wrote the forecast, the week and the summary. This script adds the map, its 3D view
-// and the pistes: the clickable layer needs them in the browser, and their lines are too heavy
-// to hold the page back.
+// The server wrote the forecast, the week and the summary. This script adds the map, its 3D view,
+// its satellite imagery and the pistes: the clickable layer needs them in the browser, and their
+// lines are too heavy to hold the page back.
 const {slug, lat, lon} = $('#carte').dataset;
 // Label of each kind of way; its colour is the class of the same name in style.css.
 const PISTES = {novice: 'Vertes', easy: 'Bleues', intermediate: 'Rouges', advanced: 'Noires', autre: 'Autres', remontee: 'Remontées'};
@@ -54,6 +54,15 @@ try {
       carte.setTerrain({source: 'relief', exaggeration: 1.3});
       carte.once('idle', incliner);
     }
+  };
+  // The satellite button stays hidden unless the map has the imagery, which needs a MapTiler key
+  // on the server. The imagery is off on every load: no tile is asked before a visitor wants one.
+  pret.then(() => $('#satellite').hidden = !carte.getLayer('satellite'));
+  $('#satellite').onclick = () => {
+    const actif = $('#satellite').getAttribute('aria-pressed') !== 'true';
+    $('#satellite').setAttribute('aria-pressed', actif);
+    $('#satellite').textContent = actif ? 'Vue plan' : 'Vue satellite';
+    showSatellite(carte, actif);
   };
 } catch {
   carte = null;

@@ -4,6 +4,7 @@
 //! What the server needs to call another service: the addresses kept in the state of the router,
 //! the HTTP client and the server log.
 use crate::forecast::FORECAST_ENDPOINT;
+use crate::map::CARTO_STYLE;
 use crate::summary::WIKIPEDIA_ENDPOINT;
 #[cfg(not(target_arch = "wasm32"))]
 use core::time::Duration;
@@ -38,11 +39,26 @@ pub(crate) fn journal(message: &str) {
     worker::console_error!("{message}");
 }
 
+/// The optional keys of the site, each one empty when there is none. They are named fields, not
+/// two strings in a row: the two keys do not have the same secrecy, and must never be swapped.
+#[derive(Clone, Default)]
+pub struct Keys {
+    /// `CARTO_KEY`, the key of the Carto style. It never leaves the server.
+    pub carto: String,
+    /// `MAPTILER_KEY`, the key of the MapTiler satellite tiles. The browser needs it to load the
+    /// tiles, so it is written into the map style: MapTiler restricts it by HTTP origin.
+    pub maptiler: String,
+}
+
 /// What the handlers that call another service read from the state of the router.
 #[derive(Clone)]
 pub(crate) struct Upstream {
     /// Key of the Carto style, empty when there is none.
     pub(crate) carto_key: String,
+    /// Key of the MapTiler satellite tiles, empty when there is none.
+    pub(crate) maptiler_key: String,
+    /// Address of the Carto style.
+    pub(crate) style_endpoint: String,
     /// Address of the Open-Meteo forecast API.
     pub(crate) forecast_endpoint: String,
     /// Address of the MediaWiki Action API of Wikipedia.
@@ -58,15 +74,19 @@ impl Upstream {
     pub(crate) fn offline() -> Self {
         Self {
             carto_key: String::new(),
+            maptiler_key: String::new(),
+            style_endpoint: NOWHERE.to_owned(),
             forecast_endpoint: NOWHERE.to_owned(),
             wikipedia_endpoint: NOWHERE.to_owned(),
         }
     }
 
-    /// The public services the site calls, with `carto_key` for the Carto style.
-    pub(crate) fn public(carto_key: &str) -> Self {
+    /// The public services the site calls, with `keys` for the map style.
+    pub(crate) fn public(keys: &Keys) -> Self {
         Self {
-            carto_key: carto_key.trim().to_owned(),
+            carto_key: keys.carto.trim().to_owned(),
+            maptiler_key: keys.maptiler.trim().to_owned(),
+            style_endpoint: CARTO_STYLE.to_owned(),
             forecast_endpoint: FORECAST_ENDPOINT.to_owned(),
             wikipedia_endpoint: WIKIPEDIA_ENDPOINT.to_owned(),
         }

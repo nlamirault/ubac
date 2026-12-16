@@ -300,9 +300,14 @@ async fn country_views_are_real_addresses_with_one_canonical_url() {
 }
 
 #[tokio::test]
-async fn shared_script_holds_no_key_and_no_placeholder() {
+async fn scripts_hold_no_key_and_no_placeholder() {
     let key = "test-key-123";
-    let base = serve_router(ubac::routeur(key)).await;
+    let maptiler_key = "placeholder-only";
+    let keys = ubac::Keys {
+        carto: key.to_owned(),
+        maptiler: maptiler_key.to_owned(),
+    };
+    let base = serve_router(ubac::routeur(&keys)).await;
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(std::time::Duration::from_secs(10))
@@ -327,6 +332,14 @@ async fn shared_script_holds_no_key_and_no_placeholder() {
         script.contains("/map/style.json"),
         "the style must come from the relay"
     );
+    // The MapTiler key reaches the browser in the relayed style only: no script holds it. The
+    // pages are left out: with the public services of this router they would ask Open-Meteo.
+    for path in ["/commun.js", "/station.js"] {
+        let body = page(&format!("{base}{path}")).await;
+        for secret in [key, maptiler_key] {
+            assert!(!body.contains(secret), "{path} holds a key");
+        }
+    }
 }
 
 /// Asks the router for a path and returns the status it answers with.
@@ -557,9 +570,12 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
         "content-security-policy",
         "default-src 'self'; script-src 'self'; style-src 'self'; \
          img-src 'self' data: blob: https://tiles.basemaps.cartocdn.com \
-         https://s3.amazonaws.com/elevation-tiles-prod/; \
+         https://s3.amazonaws.com/elevation-tiles-prod/ \
+         https://api.maptiler.com/tiles/satellite-v2/ \
+         https://api.maptiler.com/resources/logo.svg; \
          connect-src 'self' https://tiles.basemaps.cartocdn.com \
-         https://s3.amazonaws.com/elevation-tiles-prod/; \
+         https://s3.amazonaws.com/elevation-tiles-prod/ \
+         https://api.maptiler.com/tiles/satellite-v2/; \
          font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'none'",
     ),
@@ -709,7 +725,8 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
     assert!(
         policy.contains(
             "connect-src 'self' https://tiles.basemaps.cartocdn.com \
-             https://s3.amazonaws.com/elevation-tiles-prod/;"
+             https://s3.amazonaws.com/elevation-tiles-prod/ \
+             https://api.maptiler.com/tiles/satellite-v2/;"
         ),
         "connect-src allows more than the site and the map: {policy}"
     );

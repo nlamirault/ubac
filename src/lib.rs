@@ -41,15 +41,17 @@ use crate::map::{map_style, pistes};
 use crate::pages::{accueil, fiche, pays, pays_jour, pays_mesure};
 use crate::security::security_headers;
 use crate::summary::summary;
+pub use crate::upstream::Keys;
 use crate::upstream::{Upstream, journal};
 use axum::{Router, routing::get};
 use std::sync::Once;
 
-/// Routes of the site. `carto_key` comes from `CARTO_KEY`: an environment variable locally, a
-/// Worker secret on Cloudflare. It is optional and never leaves the server: only the
-/// /map/style.json relay uses it.
-pub fn routeur(carto_key: &str) -> Router {
-    router_with(Upstream::public(carto_key))
+/// Routes of the site. `keys` come from `CARTO_KEY` and `MAPTILER_KEY`: environment variables
+/// locally, Worker secrets on Cloudflare. Both are optional and only the /map/style.json relay
+/// uses them. The Carto key never leaves the server; the MapTiler key is written into the style,
+/// because the browser loads the satellite tiles with it.
+pub fn routeur(keys: &Keys) -> Router {
+    router_with(Upstream::public(keys))
 }
 
 /// The routes of [`routeur`] with every other service at an address where nothing listens: a
@@ -63,12 +65,20 @@ pub fn offline_router() -> Router {
 /// Makes sure the missing Carto key is logged only once.
 static CARTO_KEY_MISSING: Once = Once::new();
 
+/// Makes sure the missing MapTiler key is logged only once.
+static MAPTILER_KEY_MISSING: Once = Once::new();
+
 /// The routes of [`routeur`], which call the services of `upstream`: the public ones for the
 /// site, local stand-ins for the tests.
 fn router_with(upstream: Upstream) -> Router {
     if upstream.carto_key.is_empty() {
         CARTO_KEY_MISSING.call_once(|| {
             journal("CARTO_KEY is missing or empty: the Carto style is requested without a key");
+        });
+    }
+    if upstream.maptiler_key.is_empty() {
+        MAPTILER_KEY_MISSING.call_once(|| {
+            journal("MAPTILER_KEY is missing or empty: the map has no satellite imagery");
         });
     }
     Router::new()

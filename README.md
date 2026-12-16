@@ -185,8 +185,8 @@ To keep `script-src` and `style-src` at `'self'`:
   name and fails before a browser does.
 
 A policy is only proven in a browser. After a change to the policy, to the map or to MapLibre, run `make run`, load
-`/`, `/pays/fr`, `/pays/fr/sol/2` and `/station/gourette`, switch the station map to the 3D view, and check that the console shows no
-`Content-Security-Policy` message.
+`/`, `/pays/fr`, `/pays/fr/sol/2` and `/station/gourette`, switch the station map to the 3D view and to the
+satellite view, and check that the console shows no `Content-Security-Policy` message.
 
 ### Carto key
 
@@ -201,6 +201,33 @@ from Carto with the key. The key is never sent to the browser.
   revoke the old key at Carto. The new secret is live as soon as the command returns.
 - **`make worker-dev`**: copy `.dev.vars.example` to `.dev.vars` and set the value there. Git ignores `.dev.vars`.
 - **`make run`**: set the `CARTO_KEY` environment variable, for example `CARTO_KEY=<key> make run`.
+
+### MapTiler key
+
+`MAPTILER_KEY` is optional. With it, the station map has a "Vue satellite" button, which drapes the
+[MapTiler satellite imagery](https://docs.maptiler.com/schema-raster/satellite/) over the map and its 3D terrain.
+Without it, the server writes one log line, the map style has no satellite source and the button stays hidden.
+
+Unlike the Carto key, this key is sent to the browser: the server writes it into the map style of
+`/map/style.json`, because the browser loads the satellite tiles from MapTiler itself. What protects it is the
+restriction of the key at MapTiler, not secrecy. The imagery is off on every page load and a hidden layer loads no
+tile, which keeps the site within the small quota of the free MapTiler plan.
+
+- **Origin restriction**: in the [MapTiler account](https://cloud.maptiler.com/account/keys/), give the key the
+  domain of the site as its only **Allowed HTTP origin**, without protocol or port. A key with no restriction works
+  from any site, on your quota. A Preview of the Worker has another domain: the imagery fails there unless that
+  domain is allowed too.
+- **Deployed Worker**: store it with `npx wrangler secret put MAPTILER_KEY`. Do not put it in `wrangler.jsonc` or
+  in any tracked file: a secret keeps it out of the repository and lets you change it without a deployment.
+- **Development**: create a second key whose allowed origins are `localhost` (the origin of `make worker-dev`) and
+  `127.0.0.1` (the origin of `make run`), and never use the production key locally. MapTiler warns that such a
+  rule matches any machine, so that key must not be the one of the site. For `make worker-dev`, set it in
+  `.dev.vars`; for `make run`, `MAPTILER_KEY=<key> make run`.
+- **Rotation**: create a new key at MapTiler with the same origin restriction, run
+  `npx wrangler secret put MAPTILER_KEY` again, then delete the old key at MapTiler **two days later**. The Worker
+  and the browsers each keep the map style for a day, and a stored style still holds the old key.
+- **Attribution**: MapTiler requires its text credit on the map, and its logo for a free account. The map shows both
+  while the imagery is visible. With a paid plan the logo is no longer required.
 
 ## Contributing
 

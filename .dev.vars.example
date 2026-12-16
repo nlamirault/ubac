@@ -1,3 +1,6 @@
 # Worker secrets for `make worker-dev`: copy this file to .dev.vars, which Git ignores.
 # CARTO_KEY is optional: left empty, the Carto style is requested without a key.
 CARTO_KEY=
+# MAPTILER_KEY is optional: left empty, the station map has no satellite imagery. It is sent to the
+# browser. Use a key of its own here, with `localhost` as its only allowed HTTP origin at MapTiler.
+MAPTILER_KEY=

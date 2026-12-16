@@ -14,7 +14,9 @@
   // `npx wrangler preview`, the deploy command of a branch build, refuses to run without this
   // block. It can stay empty: a Preview takes its settings from the top level.
   "previews": {}
-  // CARTO_KEY (optional) is a secret, never a "vars" entry of this file:
-  // `npx wrangler secret put CARTO_KEY`, or .dev.vars locally (template: .dev.vars.example).
-  // The Worker keeps it to itself and uses it for the /map/style.json relay.
+  // CARTO_KEY and MAPTILER_KEY (both optional) are secrets, never "vars" entries of this file:
+  // `npx wrangler secret put CARTO_KEY`, `npx wrangler secret put MAPTILER_KEY`, or .dev.vars
+  // locally (template: .dev.vars.example). Both serve the /map/style.json relay. The Worker keeps
+  // CARTO_KEY to itself. It writes MAPTILER_KEY into the style, for the satellite tiles the
+  // browser loads: that key is restricted by HTTP origin at MapTiler, not by secrecy.
 }

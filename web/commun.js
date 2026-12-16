@@ -13,6 +13,8 @@ function h(balise, attributs = {}, ...enfants) {
 /**
  * MapLibre map of a station: Carto basemap, OpenSnowMap pistes, terrain ready for 3D.
  * The Carto style goes through the server (/map/style.json), which keeps the key to itself.
+ * When the server has a MapTiler key, the style also holds a `satellite` source: the map then
+ * gets a hidden `satellite` layer, which showSatellite() shows.
  */
 function carteStation(conteneur, lat, lon) {
   // CSP build of MapLibre: its worker is a file of the site, not a blob: URL.
@@ -28,7 +30,39 @@ function carteStation(conteneur, lat, lon) {
       attribution: 'Relief : Terrain Tiles (AWS Open Data)'});
     carte.addSource('pistes', {type: 'raster', tileSize: 256, maxzoom: 18,
       tiles: [location.origin + '/pistes/{z}/{x}/{y}'], attribution: '© OpenSnowMap'});
+    // Hidden on every load: a hidden layer downloads no tile, and the free MapTiler quota is
+    // small. Under the first label of the basemap, so that place names stay readable over the
+    // imagery; the pistes, added next, are drawn above both.
+    if (carte.getSource('satellite')) {
+      const label = carte.getStyle().layers.find(layer => layer.type === 'symbol');
+      carte.addLayer({id: 'satellite', type: 'raster', source: 'satellite', layout: {visibility: 'none'}}, label?.id);
+    }
     carte.addLayer({id: 'pistes', type: 'raster', source: 'pistes'});
   });
   return {carte, pret};
+}
+
+/**
+ * The MapTiler logo as a map control. The free MapTiler plan requires it, with a link to
+ * MapTiler, on a map that shows its tiles. Its markup is the <template id="maptiler-logo"> of
+ * the page, which loads nothing: the image is only asked for once the control is on the map.
+ */
+const satelliteLogo = {
+  onAdd() {
+    this.element = h('div', {class: 'maplibregl-ctrl'}, $('#maptiler-logo').content.cloneNode(true));
+    return this.element;
+  },
+  onRemove() {
+    this.element.remove();
+  },
+};
+
+/**
+ * Shows or hides the satellite imagery of `carte`, with the MapTiler logo while it shows.
+ * MapLibre writes the text credit of the imagery itself, while the layer is visible.
+ */
+function showSatellite(carte, visible) {
+  carte.setLayoutProperty('satellite', 'visibility', visible ? 'visible' : 'none');
+  if (visible && !carte.hasControl(satelliteLogo)) carte.addControl(satelliteLogo, 'bottom-left');
+  if (!visible && carte.hasControl(satelliteLogo)) carte.removeControl(satelliteLogo);
 }

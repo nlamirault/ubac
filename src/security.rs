@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The security headers of every answer and the Content-Security-Policy of the site.
+use crate::map::SATELLITE_TILES;
 use axum::{
     http::{HeaderMap, HeaderValue, header},
     response::Response,
@@ -18,7 +19,16 @@ const TERRAIN_TILES: &str = "https://s3.amazonaws.com/elevation-tiles-prod/";
 
 /// What the map loads from another origin. MapLibre fetches a tile or loads it as an image,
 /// depending on the browser and on the tile: these sources are allowed for both.
-const MAP_SOURCES: [&str; 2] = [CARTO_TILES, TERRAIN_TILES];
+/// [`SATELLITE_TILES`] is the `satellite` source the style relay adds with a MapTiler key. Its
+/// path keeps the policy to the satellite tiles: the host alone would allow the whole MapTiler
+/// API, with a key any visitor can read.
+const MAP_SOURCES: [&str; 3] = [CARTO_TILES, TERRAIN_TILES, SATELLITE_TILES];
+
+/// The MapTiler logo, which the free plan of MapTiler requires on a map that shows its tiles.
+/// The address is the one of its documentation
+/// (docs.maptiler.com/guides/map-design/attribution/add-attribution, read on 2026-12-16), the
+/// same as in the `<template>` of `station.html`. It is an image and nothing fetches it.
+const MAPTILER_LOGO: &str = "https://api.maptiler.com/resources/logo.svg";
 
 /// The Content-Security-Policy of the site, one directive per line below.
 ///
@@ -35,7 +45,7 @@ fn content_security_policy() -> String {
         "style-src 'self'".to_owned(),
         // `data:`: the icons of the MapLibre style sheet. `blob:`: MapLibre turns a fetched tile
         // into an image through a `blob:` URL where `createImageBitmap` is missing.
-        format!("img-src 'self' data: blob: {map}"),
+        format!("img-src 'self' data: blob: {map} {MAPTILER_LOGO}"),
         // The forecasts, the pistes and the summary of a station come from the site, which asks
         // Open-Meteo and Wikipedia itself: the browser only fetches the map elsewhere.
         format!("connect-src 'self' {map}"),
@@ -114,10 +124,12 @@ pub(crate) async fn security_headers(mut response: Response) -> Response {
 #[cfg(test)]
 pub(crate) mod security_tests {
     use super::{
-        CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, TERRAIN_TILES, content_security_policy,
+        CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, MAPTILER_LOGO, TERRAIN_TILES,
+        content_security_policy,
     };
     use crate::assets::SCRIPT_COMMUN;
     use crate::forecast::tests_support::{gourette_bulletin, three_bulletins};
+    use crate::map::SATELLITE_TILES;
     use crate::pages::{Choice, page_accueil, page_pays, page_station};
     use crate::router_with;
     use crate::summary::Summary;
@@ -340,13 +352,54 @@ pub(crate) mod security_tests {
     fn map_sources_are_allowed_as_requests_and_as_images() {
         let policy = content_security_policy();
 
-        assert_eq!(MAP_SOURCES, [CARTO_TILES, TERRAIN_TILES]);
+        assert_eq!(MAP_SOURCES, [CARTO_TILES, TERRAIN_TILES, SATELLITE_TILES]);
         for directive in ["connect-src", "img-src"] {
             let allowed = sources(&policy, directive);
             for source in MAP_SOURCES {
                 assert!(allowed.contains(&source), "{directive} lacks {source}");
             }
         }
+    }
+
+    // The MapTiler key is public: the policy must not let it reach the rest of the MapTiler API.
+    #[test]
+    fn maptiler_is_allowed_its_satellite_tiles_and_its_logo_only() {
+        let policy = content_security_policy();
+        let connect = sources(&policy, "connect-src");
+
+        assert_eq!(
+            SATELLITE_TILES,
+            "https://api.maptiler.com/tiles/satellite-v2/"
+        );
+        assert!(allowed_by(
+            &connect,
+            "https://api.maptiler.com/tiles/satellite-v2/14/8157/6021.jpg?key=public-key"
+        ));
+        for url in [
+            "https://api.maptiler.com/geocoding/gourette.json?key=public-key",
+            "https://api.maptiler.com/maps/streets-v4/style.json?key=public-key",
+            "https://api.maptiler.com/tiles/terrain-rgb-v2/14/8157/6021.webp?key=public-key",
+            "https://api.maptiler.com/resources/logo.svg",
+        ] {
+            assert!(!allowed_by(&connect, url), "connect-src allows {url}");
+        }
+        let maptiler: Vec<&str> = policy
+            .split([' ', ';'])
+            .filter(|word| word.contains("maptiler"))
+            .collect();
+        assert_eq!(
+            maptiler,
+            [SATELLITE_TILES, MAPTILER_LOGO, SATELLITE_TILES],
+            "img-src: the tiles and the logo; connect-src: the tiles"
+        );
+        // The page holds the logo in a `<template>`, at the address the policy allows.
+        let page = include_str!("../web/station.html");
+        assert!(
+            page.contains(&format!(
+                "<img src=\"{MAPTILER_LOGO}\" alt=\"MapTiler logo\""
+            )),
+            "station.html lost the MapTiler logo"
+        );
     }
 
     // Issue #16: the server asks Open-Meteo and Wikipedia, the browser asks the site.
@@ -356,7 +409,7 @@ pub(crate) mod security_tests {
 
         assert_eq!(
             sources(&policy, "connect-src"),
-            ["'self'", CARTO_TILES, TERRAIN_TILES]
+            ["'self'", CARTO_TILES, TERRAIN_TILES, SATELLITE_TILES]
         );
         for host in ["overpass", "wikipedia", "wikimedia", "open-meteo"] {
             assert!(!policy.contains(host), "the policy names {host}: {policy}");

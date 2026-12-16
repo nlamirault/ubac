@@ -3,11 +3,11 @@
 
 //! The `Cache-Control` of every answer, and the cache of the Worker in front of the router.
 #[cfg(target_arch = "wasm32")]
-use crate::routeur;
-#[cfg(target_arch = "wasm32")]
 use crate::security::set_security_headers;
 #[cfg(target_arch = "wasm32")]
 use crate::upstream::journal;
+#[cfg(target_arch = "wasm32")]
+use crate::{Keys, routeur};
 #[cfg(target_arch = "wasm32")]
 use axum::http::{HeaderMap, StatusCode};
 use axum::{
@@ -31,8 +31,8 @@ pub(crate) const CACHE_FORECAST: &str = "public, max-age=1800";
 pub(crate) const CACHE_SITE: &str = "public, max-age=300";
 
 /// `Cache-Control` of what changes rarely: the logos, the piste tiles, the map style (Carto sends
-/// `public, max-age=86400` with it, read on 2026-12-15), the permanent redirects and the pistes of
-/// a station, which change with a deployment only.
+/// `public, max-age=86400` with it, read on 2026-12-15), with or without its satellite source,
+/// the permanent redirects and the pistes of a station, which change with a deployment only.
 pub(crate) const CACHE_DAY: &str = "public, max-age=86400";
 
 /// `Cache-Control` of the summary of a station. The introduction of a Wikipedia article changes
@@ -86,6 +86,11 @@ const CACHE_STATUS: &str = "x-ubac-cache";
 /// patience of Wikipedia. The key holds the host, so two domains of the Worker never share an
 /// entry, and it never holds the Carto key, which only appears in the upstream URL of the map
 /// style.
+///
+/// The stored map style holds the MapTiler key when there is one. That key is public, and the same
+/// for every visitor of a host, so one entry serves them all. A new `MAPTILER_KEY` only reaches a
+/// visitor once the stored style is a day old, and then once the copy of their browser is: the old
+/// key has to stay valid for two days after a rotation.
 /// `None` for the other routes and for a URI without scheme and host.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn cache_key(uri: &Uri) -> Option<String> {
@@ -205,7 +210,7 @@ fn cache_copy(headers: &HeaderMap, body: &[u8]) -> worker::Result<worker::Respon
 pub(crate) async fn through_cache(
     key: String,
     requete: worker::HttpRequest,
-    carto_key: &str,
+    keys: &Keys,
     ctx: &worker::Context,
 ) -> worker::Result<Response> {
     use tower_service::Service;
@@ -225,7 +230,7 @@ pub(crate) async fn through_cache(
         Ok(None) => {}
         Err(e) => journal(&format!("cache read {key}: {e}")),
     }
-    let response = routeur(carto_key).call(requete).await?;
+    let response = routeur(keys).call(requete).await?;
     if response.status() != StatusCode::OK {
         return Ok(response);
     }
