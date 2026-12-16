@@ -5,13 +5,23 @@ name: Build / Rust
 
 on:
   pull_request:
+    # Every path the build or the tests read. The crate embeds files of assets/, data/, web/ and
+    # tests/fixtures/ with include_str! and include_bytes!, askama compiles the pages of web/
+    # (askama.toml), and clippy --all-targets compiles examples/.
     paths:
     - "src/**"
-    - "web/**"
+    - "tests/**"
+    - "examples/**"
+    - "assets/**"
     - "data/**"
+    - "web/**"
+    - "hack/**"
     - "Cargo.toml"
     - "Cargo.lock"
     - "rust-toolchain.toml"
+    - "askama.toml"
+    - "wrangler.jsonc"
+    - ".github/workflows/build-rust.yml"
   push:
     branches:
     - main
@@ -20,6 +30,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the previous one. Runs on main are never
+# cancelled: github.run_id gives each of them its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build and Test
@@ -27,38 +43,25 @@ jobs:
     strategy:
       matrix:
         rust-version: [stable, beta]
-    # rust-toolchain.toml takes precedence over `rustup default`, which is all the toolchain action
-    # sets: without this variable both entries of the matrix would build the pinned version.
+    # rust-toolchain.toml takes precedence over the default toolchain of rustup: without this
+    # variable both entries of the matrix would build the pinned version.
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.rust-version }}
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
+    # The channel of the matrix, named explicitly: this job checks the crate against the current
+    # stable and beta, not against the version rust-toolchain.toml pins.
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@master
-      with:
-        toolchain: ${{ matrix.rust-version }}
-        components: rustfmt, clippy
+      run: rustup toolchain install "${RUSTUP_TOOLCHAIN}" --profile minimal --component rustfmt,clippy
 
-    - name: Cache cargo registry
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/registry
-        key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-
-    - name: Cache cargo index
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/git
-        key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
-
-    - name: Cache cargo build
-      uses: actions/cache@v4
-      with:
-        path: target
-        key: ${{ runner.os }}-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
+    # After the toolchain: the cache key holds the rustc version, the job and Cargo.lock.
+    - name: Cache cargo registry and build
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
     - name: Check formatting
       run: cargo fmt --all -- --check
@@ -72,10 +75,14 @@ jobs:
     - name: Run tests
       run: cargo test --verbose --all-features
 
+    # A prebuilt binary, checked against the checksum of the action's manifest.
+    - name: Install cargo-audit
+      uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+      with:
+        tool: cargo-audit
+
     - name: Security audit
-      run: |
-        cargo install cargo-audit
-        cargo audit
+      run: cargo audit
 
   # The Cloudflare Worker is the library compiled for wasm32-unknown-unknown: it has its own
   # dependencies and `cfg(target_arch = "wasm32")` code paths, which the native job never compiles.
@@ -96,23 +103,8 @@ jobs:
     - name: Install the pinned Rust toolchain
       run: rustup toolchain install
 
-    - name: Cache cargo registry
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.cargo/registry
-        key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-
-    - name: Cache cargo index
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.cargo/git
-        key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
-
-    - name: Cache cargo build
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: target
-        key: ${{ runner.os }}-cargo-build-target-wasm32-${{ hashFiles('**/Cargo.lock') }}
+    - name: Cache cargo registry and build
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
     - name: Check
       run: cargo check --target wasm32-unknown-unknown --all-features --lib
