@@ -53,8 +53,28 @@ pub(crate) struct Reponse<'a> {
 /// It is also what /api/meteo/{slug} sends to the station page, under `meteo`.
 #[derive(Debug, Deserialize, Serialize)]
 struct Forecast {
+    /// Conditions at the time of the answer. Only the station query asks for them: the answer to
+    /// the query of the bulletins has none, and none is written back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    current: Option<Current>,
     hourly: Hourly,
     daily: Daily,
+}
+
+/// Current conditions of a forecast, "based on 15-minutely weather model data"
+/// (open-meteo.com/en/docs, read on 2026-12-16). Every measure can be absent or `null`.
+#[derive(Debug, Deserialize, Serialize)]
+struct Current {
+    /// Air temperature at 2 m, in °C.
+    temperature_2m: Option<f64>,
+    /// WMO weather code.
+    weather_code: Option<u64>,
+    /// Wind speed at 10 m, in km/h.
+    wind_speed_10m: Option<f64>,
+    /// Wind gusts at 10 m, in km/h.
+    wind_gusts_10m: Option<f64>,
+    /// Altitude above sea level of the 0 °C level, in metres.
+    freezing_level_height: Option<f64>,
 }
 
 /// Hourly series of a forecast. A value can be `null` (seen on 2026-12-15 with
@@ -67,6 +87,10 @@ struct Hourly {
     /// Snow depth, in metres.
     #[serde(default)]
     snow_depth: Vec<Option<f64>>,
+    /// Altitude above sea level of the 0 °C level, in metres. Open-Meteo has no daily form of
+    /// it: the day reads its 12:00 value, as it does for the snow depth.
+    #[serde(default)]
+    freezing_level_height: Vec<Option<f64>>,
 }
 
 /// Daily series of a forecast, with the same tolerance for missing values as [`Hourly`].
@@ -83,6 +107,9 @@ struct Daily {
     /// Wind speed, in km/h.
     #[serde(default)]
     wind_speed_10m_max: Vec<Option<f64>>,
+    /// Wind gusts, in km/h.
+    #[serde(default)]
+    wind_gusts_10m_max: Vec<Option<f64>>,
     /// Temperatures, in °C.
     #[serde(default)]
     temperature_2m_min: Vec<Option<f64>>,
@@ -110,13 +137,23 @@ impl Forecast {
     }
 }
 
-/// Snow depth in metres at 12:00 local time on `date` (`YYYY-MM-DD`). The entry is found by its
-/// timestamp in `hourly.time`, never by its position: a day does not have to hold 24 values.
-/// `None` when the day has no 12:00 entry or when the entry holds no number.
-fn snow_depth_at_noon(hourly: &Hourly, date: &str) -> Option<f64> {
+/// Value of the hourly `series` at 12:00 local time on `date` (`YYYY-MM-DD`). The entry is found
+/// by its timestamp in `hourly.time`, never by its position: a day does not have to hold 24
+/// values. `None` when the day has no 12:00 entry or when the entry holds no number.
+fn value_at_noon(hourly: &Hourly, series: &[Option<f64>], date: &str) -> Option<f64> {
     let noon = format!("{date}T12:00");
     let position = hourly.time.iter().position(|time| *time == noon)?;
-    value_at(&hourly.snow_depth, position)
+    value_at(series, position)
+}
+
+/// Snow depth in metres at 12:00 local time on `date`, read by its timestamp.
+fn snow_depth_at_noon(hourly: &Hourly, date: &str) -> Option<f64> {
+    value_at_noon(hourly, &hourly.snow_depth, date)
+}
+
+/// Altitude in metres of the 0 °C level at 12:00 local time on `date`, read by its timestamp.
+fn freezing_level_at_noon(hourly: &Hourly, date: &str) -> Option<f64> {
+    value_at_noon(hourly, &hourly.freezing_level_height, date)
 }
 
 /// Why the body of an Open-Meteo answer could not be used.
@@ -183,11 +220,47 @@ pub(crate) const FORECAST_ENDPOINT: &str = "https://api.open-meteo.com/v1/foreca
 /// A country page has one address per day, counted from today under this number.
 pub(crate) const FORECAST_DAYS: usize = 7;
 
-/// What every forecast request asks for: the series read into [`Forecast`], over 7 days, each
-/// location in its own time zone.
+/// What the request of the bulletins asks for (the country pages, the home page and
+/// /api/stations): the series read into [`Jour`], over 7 days, each location in its own time zone.
 const FORECAST_PARAMETERS: &str = "hourly=snow_depth\
     &daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
     &forecast_days=7&timezone=auto";
+
+/// Number of days of the forecast of a station page, today included: the `forecast_days` of
+/// [`STATION_PARAMETERS`]. Open-Meteo allows up to 16 (open-meteo.com/en/docs, read on
+/// 2026-12-16). The days past [`FORECAST_DAYS`] are shown apart, as less certain.
+const STATION_FORECAST_DAYS: usize = 14;
+
+/// What the request of a station page asks for: the series of the bulletins, with the current
+/// conditions, the gusts and the altitude of the 0 °C level, over 14 days. Names and units were
+/// read in the Open-Meteo documentation on 2026-12-16: `wind_gusts_10m` and `wind_gusts_10m_max`
+/// in km/h, `freezing_level_height` in metres above sea level, hourly only.
+const STATION_PARAMETERS: &str = "current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
+    &hourly=snow_depth,freezing_level_height\
+    &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
+    &forecast_days=14&timezone=auto";
+
+/// Gusts above this speed, in km/h, make a day of strong wind: the page says that the lifts at
+/// the top may stop. A first value, to adjust with use.
+pub(crate) const STRONG_GUST_KMH: f64 = 60.0;
+
+/// Which of the two requests a forecast URL carries.
+#[derive(Clone, Copy, Debug)]
+enum Query {
+    /// The seven days of the bulletins, for any number of stations.
+    Bulletins,
+    /// The detailed forecast of one station page.
+    Station,
+}
+
+impl Query {
+    fn parameters(self) -> &'static str {
+        match self {
+            Self::Bulletins => FORECAST_PARAMETERS,
+            Self::Station => STATION_PARAMETERS,
+        }
+    }
+}
 
 /// Most locations sent to Open-Meteo in one request. Open-Meteo documents no maximum, but its
 /// front server refuses a long URL: on 2026-12-15 a request for 500 locations (a URL of about
@@ -196,10 +269,10 @@ const FORECAST_PARAMETERS: &str = "hourly=snow_depth\
 /// stay near 3 kB, well under that.
 const MAX_LOCATIONS_PER_REQUEST: usize = 100;
 
-/// URL of the forecast of `stations` at `endpoint`, the only place where the Open-Meteo query is
-/// written. Latitudes, longitudes and elevations are comma separated lists in the same order, and
-/// Open-Meteo answers in that order.
-fn forecast_url(endpoint: &str, stations: &[&Station]) -> String {
+/// URL of the forecast of `stations` at `endpoint` for `query`, the only place where the
+/// Open-Meteo query is written. Latitudes, longitudes and elevations are comma separated lists in
+/// the same order, and Open-Meteo answers in that order.
+fn forecast_url(endpoint: &str, stations: &[&Station], query: Query) -> String {
     let list = |field: fn(&Station) -> String| {
         stations
             .iter()
@@ -208,10 +281,11 @@ fn forecast_url(endpoint: &str, stations: &[&Station]) -> String {
             .join(",")
     };
     format!(
-        "{endpoint}?latitude={}&longitude={}&elevation={}&{FORECAST_PARAMETERS}",
+        "{endpoint}?latitude={}&longitude={}&elevation={}&{}",
         list(|station| station.lat.to_string()),
         list(|station| station.lon.to_string()),
         list(|station| station.alt.to_string()),
+        query.parameters(),
     )
 }
 
@@ -248,7 +322,7 @@ where
 {
     let mut forecasts = Vec::with_capacity(stations.len());
     for batch in stations.chunks(size.max(1)) {
-        let answer = fetch(forecast_url(endpoint, batch)).await?;
+        let answer = fetch(forecast_url(endpoint, batch, Query::Bulletins)).await?;
         forecasts.extend(parse_forecasts(&answer, batch.len())?);
     }
     Ok(forecasts)
@@ -363,9 +437,16 @@ pub(crate) async fn api_country(
     bulletin_response(&upstream.forecast_endpoint, &stations).await
 }
 
+/// Version of the answer of /api/meteo/{slug}, which is also what the Worker stores for a station
+/// page. It changes with the shape of the answer: a stored answer of another version is asked
+/// again, never read as this one. Version 2 holds 14 days, the current conditions, the gusts and
+/// the 0 °C level; the answers before it had no version.
+const STATION_WEATHER_VERSION: u32 = 2;
+
 /// Answer of /api/meteo/{slug}: the station and its forecast.
 #[derive(Debug, Serialize)]
 pub(crate) struct StationWeather<'a> {
+    version: u32,
     nom: &'a str,
     pays: &'a str,
     lat: f64,
@@ -396,6 +477,7 @@ pub(crate) async fn meteo(
 impl<'a> StationWeather<'a> {
     fn new(station: &'a Station, forecast: Forecast) -> Self {
         Self {
+            version: STATION_WEATHER_VERSION,
             nom: &station.nom,
             pays: &station.pays,
             lat: station.lat,
@@ -406,17 +488,130 @@ impl<'a> StationWeather<'a> {
     }
 }
 
-/// Forecast of one station, from the Open-Meteo API at `endpoint`.
+/// Detailed forecast of one station, from the Open-Meteo API at `endpoint`: one request, the
+/// one of [`Query::Station`].
 async fn station_forecast(
     endpoint: &str,
     station: &Station,
     timeout: Option<Duration>,
 ) -> Result<Forecast> {
-    fetch_forecasts(endpoint, &[station], timeout)
-        .await?
+    let answer = body(forecast_url(endpoint, &[station], Query::Station), timeout).await?;
+    parse_forecasts(&answer, 1)?
         .into_iter()
         .next()
         .context("no forecast")
+}
+
+/// The conditions at a station when Open-Meteo answered. A measure it did not give is `None`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Conditions {
+    pub(crate) temperature: Option<f64>,
+    /// WMO weather code.
+    pub(crate) code: Option<u64>,
+    pub(crate) wind_kmh: Option<f64>,
+    pub(crate) gusts_kmh: Option<f64>,
+    /// Altitude above sea level of the 0 °C level.
+    pub(crate) freezing_level_m: Option<f64>,
+}
+
+/// One day of a station page: the day of the bulletins and the measures only this page asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StationDay {
+    pub(crate) jour: Jour,
+    /// Strongest gust of the day.
+    pub(crate) gusts_kmh: Option<f64>,
+    /// Altitude above sea level of the 0 °C level at noon.
+    pub(crate) freezing_level_m: Option<f64>,
+}
+
+impl StationDay {
+    /// Whether the gusts of the day go above [`STRONG_GUST_KMH`]. A day without a gust figure is
+    /// not marked.
+    pub(crate) fn strong_wind(&self) -> bool {
+        self.gusts_kmh.is_some_and(|gusts| gusts > STRONG_GUST_KMH)
+    }
+}
+
+/// New snow over the first days of a forecast.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WeekSnow {
+    /// Sum of the daily snowfall figures.
+    pub(crate) total_cm: f64,
+    /// Number of days that gave a figure: the total is over these days.
+    pub(crate) days: usize,
+    /// Position of the day with the most snow and its snowfall, the first of two equal days.
+    /// `None` when no day has any.
+    pub(crate) peak: Option<(usize, f64)>,
+}
+
+/// The detailed bulletin of one station over its own days. There is at least one day, and one
+/// entry of `days` per date.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StationBulletin {
+    pub(crate) dates: Vec<String>,
+    pub(crate) days: Vec<StationDay>,
+    pub(crate) current: Option<Conditions>,
+}
+
+impl StationBulletin {
+    /// The bulletin read from `forecast`, over [`STATION_FORECAST_DAYS`] days at most. An error
+    /// when the forecast holds no day.
+    fn new(forecast: &Forecast) -> Result<Self> {
+        let dates: Vec<String> = forecast
+            .daily
+            .time
+            .iter()
+            .take(STATION_FORECAST_DAYS)
+            .cloned()
+            .collect();
+        anyhow::ensure!(!dates.is_empty(), "no day in the forecast of the station");
+        let days = dates
+            .iter()
+            .enumerate()
+            .map(|(position, date)| StationDay {
+                jour: forecast.day(date, position),
+                gusts_kmh: value_at(&forecast.daily.wind_gusts_10m_max, position),
+                freezing_level_m: freezing_level_at_noon(&forecast.hourly, date),
+            })
+            .collect();
+        let current = forecast.current.as_ref().map(|current| Conditions {
+            temperature: current.temperature_2m,
+            code: current.weather_code,
+            wind_kmh: current.wind_speed_10m,
+            gusts_kmh: current.wind_gusts_10m,
+            freezing_level_m: current.freezing_level_height,
+        });
+        Ok(Self {
+            dates,
+            days,
+            current,
+        })
+    }
+
+    /// New snow over the first [`FORECAST_DAYS`] days. `None` when none of them has a snowfall
+    /// figure: nothing is said then, rather than a zero.
+    pub(crate) fn week_snow(&self) -> Option<WeekSnow> {
+        let falls: Vec<(usize, f64)> = self
+            .days
+            .iter()
+            .take(FORECAST_DAYS)
+            .enumerate()
+            .filter_map(|(position, day)| Some((position, day.jour.fraiche_cm?)))
+            .collect();
+        if falls.is_empty() {
+            return None;
+        }
+        let peak = falls
+            .iter()
+            .copied()
+            .filter(|(_, fall)| *fall > 0.0)
+            .reduce(|best, day| if day.1 > best.1 { day } else { best });
+        Some(WeekSnow {
+            total_cm: falls.iter().map(|(_, fall)| fall).sum(),
+            days: falls.len(),
+            peak,
+        })
+    }
 }
 
 /// What a page reads back from a stored answer of /api/stations: the days, and the forecasts of
@@ -486,25 +681,35 @@ pub(crate) async fn page_bulletins(
     Ok(bulletins)
 }
 
-/// What a page reads back from a stored answer of /api/meteo/{slug}: the forecast.
+/// What a page reads back from a stored answer of /api/meteo/{slug}: its version and the forecast.
 #[derive(Debug, Deserialize)]
 struct StoredWeather {
+    version: u32,
     meteo: Forecast,
 }
 
-/// Bulletin of one station over its own days, for its page. `key` is the address of
-/// /api/meteo/{slug}, read and written as [`page_bulletins`] does.
+/// The forecast read from `text`, a stored answer of /api/meteo/{slug}. `None` when the text is
+/// not such an answer or is one of another [`STATION_WEATHER_VERSION`], as the 7-day answers
+/// stored before a deployment: the forecast is then asked again.
+fn stored_forecast(text: &str) -> Option<Forecast> {
+    let stored: StoredWeather = serde_json::from_str(text).ok()?;
+    (stored.version == STATION_WEATHER_VERSION).then_some(stored.meteo)
+}
+
+/// Detailed bulletin of one station over its own days, for its page. `key` is the address of
+/// /api/meteo/{slug}, read and written as [`page_bulletins`] does: a page view costs at most one
+/// request to Open-Meteo.
 pub(crate) async fn page_station_bulletin(
     endpoint: &str,
     key: Option<&str>,
     station: &'static Station,
-) -> Result<Reponse<'static>> {
+) -> Result<StationBulletin> {
     let stored = match stored_text(key).await {
-        Some(text) => serde_json::from_str::<StoredWeather>(&text).ok(),
+        Some(text) => stored_forecast(&text),
         None => None,
     };
     let forecast = match stored {
-        Some(stored) => stored.meteo,
+        Some(forecast) => forecast,
         None => {
             let forecast = station_forecast(endpoint, station, Some(PAGE_FORECAST_TIMEOUT)).await?;
             let weather = StationWeather::new(station, forecast);
@@ -512,7 +717,7 @@ pub(crate) async fn page_station_bulletin(
             weather.meteo
         }
     };
-    bulletins(&[station], &[forecast])
+    StationBulletin::new(&forecast)
 }
 
 #[cfg(test)]
@@ -586,7 +791,7 @@ mod tests {
 /// What the tests of the pages build their bulletins from.
 #[cfg(test)]
 pub(crate) mod tests_support {
-    use super::{Bulletin, Jour, Reponse, bulletins, parse_forecasts};
+    use super::{Bulletin, Jour, Reponse, StationBulletin, StationDay, bulletins, parse_forecasts};
     use ubac_core::stations::{Station, station_par_slug};
 
     /// La Pierre Saint-Martin, Gourette and Baqueira Beret: the stations of the recorded answers,
@@ -605,12 +810,46 @@ pub(crate) mod tests_support {
         bulletins(&three_stations(), &forecasts).expect("should build the bulletins")
     }
 
-    /// The bulletin of Gourette alone, from the answer recorded with the AROME model: no snow
-    /// depth, and no value past the range of the model.
-    pub(crate) fn gourette_bulletin() -> Reponse<'static> {
-        let text = include_str!("../tests/fixtures/open-meteo-one-station-arome.json");
+    /// The detailed bulletin read from `text`, the recorded answer for one station.
+    fn station_bulletin(text: &str) -> StationBulletin {
         let forecasts = parse_forecasts(text, 1).expect("should read the answer");
-        bulletins(&three_stations()[1..2], &forecasts).expect("should build the bulletin")
+        StationBulletin::new(&forecasts[0]).expect("should build the bulletin")
+    }
+
+    /// The bulletin of Gourette from the answer recorded with the AROME model and the query of
+    /// the bulletins: no snow depth, no value past the range of the model, and none of the
+    /// measures only the station query asks for.
+    pub(crate) fn gourette_bulletin() -> StationBulletin {
+        station_bulletin(include_str!(
+            "../tests/fixtures/open-meteo-one-station-arome.json"
+        ))
+    }
+
+    /// The bulletin of Gourette from the answer to the station query recorded on 2026-12-16:
+    /// 14 days and every measure.
+    pub(crate) fn gourette_detailed_bulletin() -> StationBulletin {
+        station_bulletin(include_str!(
+            "../tests/fixtures/open-meteo-station-detail.json"
+        ))
+    }
+
+    /// A bulletin of one station over `days`, from 2026-12-15, without current conditions. Each
+    /// day comes with its gusts and its 0 °C level.
+    pub(crate) fn station_days(days: Vec<(Jour, Option<f64>, Option<f64>)>) -> StationBulletin {
+        StationBulletin {
+            dates: (15..15 + days.len())
+                .map(|day| format!("2026-12-{day}"))
+                .collect(),
+            days: days
+                .into_iter()
+                .map(|(jour, gusts_kmh, freezing_level_m)| StationDay {
+                    jour,
+                    gusts_kmh,
+                    freezing_level_m,
+                })
+                .collect(),
+            current: None,
+        }
     }
 
     /// A day with this snow on the ground, snowfall and weather code, between -3.6 and 3.2 °C
@@ -654,8 +893,10 @@ pub(crate) mod tests_support {
 mod forecast_tests {
     use super::{
         FORECAST_DAYS, FORECAST_ENDPOINT, FORECAST_PARAMETERS, Forecast, ForecastError, Hourly,
-        Jour, MAX_LOCATIONS_PER_REQUEST, StationWeather, StoredWeather, bulletins, forecast_url,
-        forecasts_in_batches, parse_forecasts, snow_depth_at_noon, stored_bulletins,
+        Jour, MAX_LOCATIONS_PER_REQUEST, Query, STATION_FORECAST_DAYS, STATION_PARAMETERS,
+        STATION_WEATHER_VERSION, STRONG_GUST_KMH, StationBulletin, StationWeather, WeekSnow,
+        bulletins, forecast_url, forecasts_in_batches, freezing_level_at_noon, parse_forecasts,
+        snow_depth_at_noon, stored_bulletins, stored_forecast,
     };
     use anyhow::Result;
     use serde_json::{Value, json};
@@ -765,10 +1006,10 @@ mod forecast_tests {
         let stored = serde_json::to_string(&StationWeather::new(station, forecast))
             .expect("should serialize the answer");
 
-        let read: StoredWeather = serde_json::from_str(&stored).expect("should read it back");
+        let read = stored_forecast(&stored).expect("should read it back");
 
-        assert_eq!(read.meteo.daily.time, days);
-        assert_eq!(read.meteo.daily.temperature_2m_max[0], Some(5.7));
+        assert_eq!(read.daily.time, days);
+        assert_eq!(read.daily.temperature_2m_max[0], Some(5.7));
     }
 
     fn hourly(value: Value) -> Hourly {
@@ -1008,8 +1249,8 @@ mod forecast_tests {
     fn forecast_url_is_the_recorded_request() {
         let gourette = station_par_slug("gourette").expect("should be a known station");
 
-        let one = forecast_url(FORECAST_ENDPOINT, &[gourette]);
-        let three = forecast_url(FORECAST_ENDPOINT, &three_stations());
+        let one = forecast_url(FORECAST_ENDPOINT, &[gourette], Query::Bulletins);
+        let three = forecast_url(FORECAST_ENDPOINT, &three_stations(), Query::Bulletins);
 
         assert_eq!(
             one,
@@ -1025,6 +1266,284 @@ mod forecast_tests {
             ),
             "{three}"
         );
+    }
+
+    /// Real answer for Gourette to the station query, recorded on 2026-12-16 with one request to
+    /// the URL of `forecast_url` and the User-Agent of the site: a single object with `current`,
+    /// 14 days, the gusts and the 0 °C level, without a gap.
+    const STATION_DETAIL: &str = include_str!("../tests/fixtures/open-meteo-station-detail.json");
+
+    /// The recorded answer to the station query, as JSON a test can edit.
+    fn station_detail() -> Value {
+        serde_json::from_str(STATION_DETAIL).expect("should parse the fixture")
+    }
+
+    /// The bulletin of a station read from `answer`.
+    fn station_bulletin(answer: &Value) -> StationBulletin {
+        let forecasts = parse_forecasts(&answer.to_string(), 1).expect("should read the answer");
+        StationBulletin::new(&forecasts[0]).expect("should build the bulletin")
+    }
+
+    #[test]
+    fn station_request_is_the_recorded_one_and_leaves_the_bulletins_alone() {
+        let gourette = station_par_slug("gourette").expect("should be a known station");
+
+        let url = forecast_url(FORECAST_ENDPOINT, &[gourette], Query::Station);
+
+        assert_eq!(
+            url,
+            "https://api.open-meteo.com/v1/forecast?latitude=42.958&longitude=-0.333&elevation=1800\
+             &current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
+             &hourly=snow_depth,freezing_level_height\
+             &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
+             &forecast_days=14&timezone=auto"
+        );
+        assert!(STATION_PARAMETERS.contains(&format!("&forecast_days={STATION_FORECAST_DAYS}&")));
+        for extra in [
+            "current=",
+            "wind_gusts",
+            "freezing_level",
+            "forecast_days=14",
+        ] {
+            assert!(
+                !FORECAST_PARAMETERS.contains(extra),
+                "the request of the bulletins asks for {extra}"
+            );
+        }
+    }
+
+    #[test]
+    fn recorded_station_answer_gives_fourteen_days_with_every_measure() {
+        let bulletin = station_bulletin(&station_detail());
+
+        assert_eq!(bulletin.dates.len(), STATION_FORECAST_DAYS);
+        assert_eq!(bulletin.days.len(), STATION_FORECAST_DAYS);
+        assert_eq!(bulletin.dates[0], "2026-12-16");
+        assert_eq!(bulletin.dates[13], "2026-12-29");
+        let current = bulletin
+            .current
+            .as_ref()
+            .expect("should hold the conditions");
+        assert_eq!(current.temperature, Some(4.8));
+        assert_eq!(current.code, Some(3));
+        assert_eq!(current.wind_kmh, Some(26.0));
+        assert_eq!(current.gusts_kmh, Some(58.7));
+        assert_eq!(current.freezing_level_m, Some(2770.0));
+        let today = &bulletin.days[0];
+        assert_eq!(today.jour.neige_cm, Some(0.21 * 100.0));
+        assert_eq!(today.jour.vent_kmh, Some(31.8));
+        assert_eq!(today.gusts_kmh, Some(67.6));
+        assert_eq!(today.freezing_level_m, Some(3080.0), "the 12:00 value");
+        let last = &bulletin.days[13];
+        assert_eq!(last.jour.temp_max, Some(6.9));
+        assert_eq!(last.gusts_kmh, Some(27.4));
+        assert_eq!(last.freezing_level_m, Some(2760.0));
+        assert!(
+            bulletin
+                .days
+                .iter()
+                .all(|day| day.gusts_kmh.is_some() && day.freezing_level_m.is_some()),
+            "the recorded answer has no gap"
+        );
+    }
+
+    #[test]
+    fn freezing_level_of_a_day_is_read_at_noon_by_its_timestamp() {
+        let series = hourly(json!({
+            "time": ["2026-03-28T11:00", "2026-03-28T12:00", "2026-03-29T13:00"],
+            "freezing_level_height": [1500.0, 1650.0, 1800.0]
+        }));
+
+        assert_eq!(freezing_level_at_noon(&series, "2026-03-28"), Some(1650.0));
+        assert_eq!(
+            freezing_level_at_noon(&series, "2026-03-29"),
+            None,
+            "no 12:00 entry"
+        );
+        assert_eq!(snow_depth_at_noon(&series, "2026-03-28"), None);
+    }
+
+    #[test]
+    fn null_or_absent_new_measures_are_missing_values_and_the_rest_stays() {
+        let mut answer = station_detail();
+        answer["daily"]["wind_gusts_10m_max"][1] = Value::Null;
+        answer["current"]["freezing_level_height"] = Value::Null;
+        answer["current"]
+            .as_object_mut()
+            .expect("should be an object")
+            .remove("wind_gusts_10m");
+        answer["hourly"]
+            .as_object_mut()
+            .expect("should be an object")
+            .remove("freezing_level_height");
+
+        let bulletin = station_bulletin(&answer);
+
+        assert_eq!(bulletin.days[0].gusts_kmh, Some(67.6));
+        assert_eq!(bulletin.days[1].gusts_kmh, None, "null daily value");
+        assert!(!bulletin.days[1].strong_wind(), "no figure, no mark");
+        assert!(
+            bulletin
+                .days
+                .iter()
+                .all(|day| day.freezing_level_m.is_none()),
+            "an absent series is missing on every day"
+        );
+        let current = bulletin
+            .current
+            .as_ref()
+            .expect("should hold the conditions");
+        assert_eq!(current.freezing_level_m, None, "null current value");
+        assert_eq!(current.gusts_kmh, None, "absent current value");
+        assert_eq!(current.temperature, Some(4.8));
+        assert_eq!(bulletin.days[1].jour.fraiche_cm, Some(1.75));
+        assert_eq!(bulletin.days[1].jour.neige_cm, Some(0.22 * 100.0));
+    }
+
+    #[test]
+    fn answer_without_current_conditions_or_new_series_is_still_a_bulletin() {
+        let mut without_current = station_detail();
+        without_current
+            .as_object_mut()
+            .expect("should be an object")
+            .remove("current");
+        let mut null_current = station_detail();
+        null_current["current"] = Value::Null;
+        let arome: Value = serde_json::from_str(ONE_STATION_AROME).expect("should be JSON");
+
+        assert_eq!(station_bulletin(&without_current).current, None);
+        assert_eq!(station_bulletin(&null_current).current, None);
+        let old = station_bulletin(&arome);
+        assert_eq!(old.current, None);
+        assert_eq!(old.days.len(), 7);
+        assert!(
+            old.days
+                .iter()
+                .all(|day| day.gusts_kmh.is_none() && day.freezing_level_m.is_none())
+        );
+        assert_eq!(old.days[0].jour.temp_max, Some(5.7));
+    }
+
+    #[test]
+    fn forecast_without_a_day_is_no_station_bulletin() {
+        let forecast: Forecast =
+            serde_json::from_value(json!({"hourly": {"time": []}, "daily": {"time": []}}))
+                .expect("should read the forecast");
+
+        assert!(StationBulletin::new(&forecast).is_err());
+    }
+
+    #[test]
+    fn week_snow_sums_the_first_seven_days_and_names_the_peak() {
+        let bulletin = station_bulletin(&station_detail());
+
+        let snow = bulletin.week_snow().expect("should hold snowfall figures");
+
+        assert_eq!(snow.days, 7);
+        assert!(
+            (snow.total_cm - 132.09).abs() < 1e-9,
+            "0 + 1.75 + 3.11 + 1.05 + 35.67 + 47.46 + 43.05, without day 8: {}",
+            snow.total_cm
+        );
+        assert_eq!(snow.peak, Some((5, 47.46)));
+        assert_eq!(bulletin.dates[5], "2026-12-21");
+    }
+
+    #[test]
+    fn week_snow_skips_missing_days_and_has_no_peak_without_snow() {
+        let mut gaps = station_detail();
+        gaps["daily"]["snowfall_sum"][5] = Value::Null;
+        gaps["daily"]["snowfall_sum"][4] = json!(43.05);
+        let mut dry = station_detail();
+        dry["daily"]["snowfall_sum"] = json!([0.0, 0.0, null, 0.0, 0.0, 0.0, 0.0, 12.0]);
+        let mut unknown = station_detail();
+        unknown["daily"]
+            .as_object_mut()
+            .expect("should be an object")
+            .remove("snowfall_sum");
+
+        let gaps = station_bulletin(&gaps)
+            .week_snow()
+            .expect("should hold figures");
+
+        assert_eq!(gaps.days, 6, "the missing day is not counted");
+        assert_eq!(gaps.peak, Some((4, 43.05)), "the first of two equal days");
+        assert_eq!(
+            station_bulletin(&dry).week_snow(),
+            Some(WeekSnow {
+                total_cm: 0.0,
+                days: 6,
+                peak: None
+            }),
+            "the snow of day 8 is not in the week"
+        );
+        assert_eq!(station_bulletin(&unknown).week_snow(), None);
+    }
+
+    #[test]
+    fn strong_wind_starts_above_the_threshold() {
+        let mut answer = station_detail();
+        answer["daily"]["wind_gusts_10m_max"] = json!([60.0, 60.1, 59.9, null]);
+
+        let bulletin = station_bulletin(&answer);
+
+        assert_eq!(STRONG_GUST_KMH, 60.0);
+        let marked: Vec<bool> = bulletin.days[..5]
+            .iter()
+            .map(|day| day.strong_wind())
+            .collect();
+        assert_eq!(marked, [false, true, false, false, false]);
+    }
+
+    #[test]
+    fn stored_station_weather_carries_its_version_and_every_measure() {
+        let forecasts = parse_forecasts(STATION_DETAIL, 1).expect("should read the answer");
+        let forecast = forecasts
+            .into_iter()
+            .next()
+            .expect("should hold a forecast");
+        let expected = StationBulletin::new(&forecast).expect("should build the bulletin");
+        let stored = serde_json::to_value(StationWeather::new(three_stations()[1], forecast))
+            .expect("should serialize the answer");
+
+        let read = stored_forecast(&stored.to_string()).expect("should read it back");
+
+        assert_eq!(stored["version"], STATION_WEATHER_VERSION);
+        assert_eq!(stored["meteo"]["current"]["freezing_level_height"], 2770.0);
+        let read = StationBulletin::new(&read).expect("should build the bulletin");
+        assert_eq!(read.dates, expected.dates);
+        assert_eq!(read.current, expected.current);
+        assert_eq!(read.days[0].gusts_kmh, expected.days[0].gusts_kmh);
+        assert_eq!(read.days[13].freezing_level_m, Some(2760.0));
+    }
+
+    #[test]
+    fn stored_weather_of_another_version_is_not_read() {
+        let forecasts = parse_forecasts(ONE_STATION_AROME, 1).expect("should read the answer");
+        let forecast = forecasts
+            .into_iter()
+            .next()
+            .expect("should hold a forecast");
+        let current = serde_json::to_value(StationWeather::new(three_stations()[1], forecast))
+            .expect("should serialize the answer");
+        // What the site stored before this version: the same answer without a version.
+        let mut before = current.clone();
+        before
+            .as_object_mut()
+            .expect("should be an object")
+            .remove("version");
+        let mut other = current.clone();
+        other["version"] = json!(STATION_WEATHER_VERSION + 1);
+
+        assert!(stored_forecast(&current.to_string()).is_some());
+        assert!(
+            stored_forecast(&before.to_string()).is_none(),
+            "a 7-day answer stored before the version would be read as 14 days"
+        );
+        assert!(stored_forecast(&other.to_string()).is_none());
+        for text in ["", "{}", "[]", "<html>", r#"{"version": 2}"#] {
+            assert!(stored_forecast(text).is_none(), "{text:?}");
+        }
     }
 
     /// As many made-up stations as asked, each at its own latitude.
