@@ -410,7 +410,7 @@ async fn pistes_of_a_known_slug_are_its_domain_file_and_ask_no_other_service() {
     );
     assert_security_headers(response.headers(), "/api/pistes/gourette");
     let body = text(response).await;
-    assert_eq!(body, include_str!("../data/domains/gourette.json"));
+    assert_eq!(body, include_str!("../../../data/domains/gourette.json"));
 }
 
 // What `station.js` reads: `km` by category, `ways` with a name, a category and a line of

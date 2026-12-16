@@ -1,12 +1,19 @@
-// Worker Cloudflare d'Ubac : le routeur axum de src/lib.rs, compilé en WebAssembly.
+// Worker Cloudflare d'Ubac : le routeur axum de crates/ubac-web/src/lib.rs, compilé en WebAssembly.
+// This file stays at the root of the repository, where `npx wrangler` runs, locally and on Workers
+// Builds: the paths below are relative to it.
 {
   "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
   "name": "ubac",
-  "main": "build/index.js",
+  // worker-build writes the JavaScript shim and the Wasm module to build/, in the directory of the
+  // crate.
+  "main": "crates/ubac-web/build/index.js",
   "compatibility_date": "2026-12-01",
   "build": {
     // The script installs the Rust toolchain when the build machine has none (Workers Builds).
-    "command": "./hack/worker-build.sh"
+    "command": "./hack/worker-build.sh",
+    // `wrangler dev` builds again when a file of this directory changes. Without this key wrangler
+    // watches ./src, where the crate was before the workspace.
+    "watch_dir": "crates/ubac-web/src"
   },
   "observability": {
     "enabled": true

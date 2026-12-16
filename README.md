@@ -36,7 +36,7 @@ files and deploy. A station page shows the new domain within a day, the time a b
   of the ski area in OpenSkiData: `openstreetmap:relation/4631854` (the `site=piste` relation of Gourette) or
   `skimap.org:863`. The identifier OpenSkiData gives a ski area is a hash that changes with every build, so it is
   not stored. To add a station, find its ski area on OpenSkiMap.org, copy its OpenStreetMap or Skimap.org source,
-  run `make domains` and add the slug to `DOMAINS` in `src/domain.rs`.
+  run `make domains` and add the slug to `DOMAINS` in `crates/ubac-web/src/domain.rs`.
 - **What a domain holds.** The runs of the ski area with the `downhill` use, drawn as lines, and its lifts in
   operation: the kilometres of each kind, and each way with its name, its kind and its line. Nordic and ski touring
   runs, runs drawn as areas and closed lifts are left out.
@@ -48,7 +48,7 @@ files and deploy. A station page shows the new domain within a day, the time a b
   Domaines, Les Angles and Saint-Lary do not.
 - **When it fails.** A station without `ski_area`, or whose ski area is not in the dump or has no piste or no lift
   in it, stops the generation with the name of the station, and no file is written. So does a dump the generator cannot read: OpenSkiData says its
-  formats are not stable, and `src/openskidata.rs` follows
+  formats are not stable, and `crates/ubac-web/src/openskidata.rs` follows
   [openskidata-format](https://github.com/russellporter/openskidata-format) 16.0.0.
 - **Size.** The eleven files weigh 490 kB. With them the Worker is 2 961 KiB (950 KiB gzipped) instead of 2 535 KiB
   (824 KiB), far from the 64 MiB a Worker may weigh.
@@ -57,11 +57,11 @@ The domain files are a part of the OpenSkiData dump, under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/) like the OpenStreetMap data it comes from: each
 has its `.license` file, and the station page credits OpenSkiData, OpenSkiMap.org, the OpenStreetMap contributors
 and Skimap.org. The generator needs nothing but the Rust toolchain: it is an example of the crate
-(`examples/generate_domains.rs`) and is not compiled into the Worker.
+(`crates/ubac-web/examples/generate_domains.rs`) and is not compiled into the Worker.
 
 ## Deploy
 
-The site runs as a Cloudflare Worker: the axum router of `src/lib.rs`, compiled to WebAssembly by
+The site runs as a Cloudflare Worker: the axum router of `crates/ubac-web/src/lib.rs`, compiled to WebAssembly by
 `worker-build`. The Rust toolchain is pinned in `rust-toolchain.toml`: its version, the
 `wasm32-unknown-unknown` target, rustfmt and clippy. The build command is `hack/worker-build.sh`: it installs
 rustup when `cargo` is missing, as on Cloudflare Workers Builds, then the pinned toolchain with
@@ -71,6 +71,10 @@ rustup when `cargo` is missing, as on Cloudflare Workers Builds, then the pinned
 make worker-check   # build only
 make deploy         # build and deploy
 ```
+
+The repository is a Cargo workspace, and the site is its crate `crates/ubac-web`. `wrangler.jsonc` stays at the root of
+the repository, where `npx wrangler` runs: the build command moves to the crate, and `worker-build` writes the Worker to
+`crates/ubac-web/build`.
 
 ### Cache
 
@@ -94,9 +98,9 @@ two pages that show a map, `/country.js` and `/station.js`. The home page has no
 ### Pages
 
 The server writes the pages: the HTML that leaves it already holds the figures, the dates, the sentences and the
-lists. The templates are the files of `web/`, compiled into the binary by [Askama](https://askama.rs) (`askama.toml`
-names the folder), which escapes every value it writes. `src/format.rs` holds the rules of the texts (rounding,
-signs, French numbers and dates, sky), and `src/pages/` builds what each page shows.
+lists. The templates are the files of `web/`, compiled into the binary by [Askama](https://askama.rs) (`crates/ubac-web/askama.toml`
+names the folder), which escapes every value it writes. `crates/ubac-web/src/format.rs` holds the rules of the texts (rounding,
+signs, French numbers and dates, sky), and `crates/ubac-web/src/pages/` builds what each page shows.
 
 A script does only what needs a browser: the map and its markers on a country page, with the search field; the map,
 its 3D view and the pistes (`/api/pistes/{slug}`) on a station page. Without JavaScript every page still shows its
@@ -151,7 +155,7 @@ domain or a route; on a `*.workers.dev` address its operations may have no effec
 ### Security headers
 
 Every answer carries the same security headers: pages, files, API answers, errors and unknown addresses. One layer
-of the router sets them (`security_headers`, in `src/security.rs`), so the local server and the Worker send the same ones.
+of the router sets them (`security_headers`, in `crates/ubac-web/src/security.rs`), so the local server and the Worker send the same ones.
 An answer that the Worker takes from its cache receives them again when it leaves.
 
 | Header                      | Value                                                 | Why                                                                             |
@@ -166,7 +170,7 @@ An answer that the Worker takes from its cache receives them again when it leave
 `Strict-Transport-Security` has no `includeSubDomains` and no `preload`: both commit the whole domain the Worker is
 attached to. Browsers ignore the header over plain HTTP, so `make run` sends it without effect.
 
-The policy, built by `content_security_policy` in `src/security.rs`:
+The policy, built by `content_security_policy` in `crates/ubac-web/src/security.rs`:
 
 | Directive                                              | Sources                                           | Why                                                              |
 | ------------------------------------------------------ | ------------------------------------------------- | ---------------------------------------------------------------- |
@@ -188,7 +192,7 @@ To keep `script-src` and `style-src` at `'self'`:
 - The script of a page is a file. A page holds no `<script>` block, no `style` attribute and no `on…` attribute:
   the server gives a script its data in `data-` attributes, a color is a class of `style.css`, and the scripts set
   handlers through the DOM.
-- A script that calls a new host needs that host in the policy: a test of `src/security.rs` reads the addresses the scripts
+- A script that calls a new host needs that host in the policy: a test of `crates/ubac-web/src/security.rs` reads the addresses the scripts
   name and fails before a browser does.
 
 A policy is only proven in a browser. After a change to the policy, to the map or to MapLibre, run `make run`, load

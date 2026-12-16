@@ -126,7 +126,7 @@ pub(crate) struct SkiDomain {
 /// The domain files of the stations named, embedded at compile time, each with its slug.
 macro_rules! embedded_domains {
     ($($slug:literal),* $(,)?) => {
-        &[$(($slug, include_str!(concat!("../data/domains/", $slug, ".json")))),*]
+        &[$(($slug, include_str!(concat!("../../../data/domains/", $slug, ".json")))),*]
     };
 }
 

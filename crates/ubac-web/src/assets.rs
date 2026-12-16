@@ -10,7 +10,7 @@ use axum::{
 };
 
 /// Script shared by the pages that show a map, as it is served.
-pub(crate) const SCRIPT_COMMUN: &str = include_str!("../web/commun.js");
+pub(crate) const SCRIPT_COMMUN: &str = include_str!("../../../web/commun.js");
 
 /// A text file embedded in the binary, with its `Content-Type` and `Cache-Control` headers.
 pub(crate) type Text = ([(header::HeaderName, &'static str); 2], &'static str);
@@ -21,7 +21,7 @@ pub(crate) async fn style() -> Text {
             (header::CONTENT_TYPE, "text/css; charset=utf-8"),
             (header::CACHE_CONTROL, CACHE_SITE),
         ],
-        include_str!("../web/style.css"),
+        include_str!("../../../web/style.css"),
     )
 }
 
@@ -39,12 +39,12 @@ fn svg(image: &'static str) -> Svg {
 
 /// Logo du bandeau : la variante pour fond sombre.
 pub(crate) async fn logo() -> Svg {
-    svg(include_str!("../assets/logo/ubac-dark.svg"))
+    svg(include_str!("../../../assets/logo/ubac-dark.svg"))
 }
 
 /// Icône d'onglet ; elle suit seule le thème clair ou sombre du navigateur.
 pub(crate) async fn favicon() -> Svg {
-    svg(include_str!("../assets/logo/favicon.svg"))
+    svg(include_str!("../../../assets/logo/favicon.svg"))
 }
 
 pub(crate) type Police = ([(header::HeaderName, &'static str); 2], &'static [u8]);
@@ -55,14 +55,16 @@ pub(crate) type Police = ([(header::HeaderName, &'static str); 2], &'static [u8]
 pub(crate) async fn police(Path(fichier): Path<String>) -> Result<Police, StatusCode> {
     let octets: &'static [u8] = match fichier.as_str() {
         "bricolage-grotesque-1.001-latin.woff2" => {
-            include_bytes!("../assets/fonts/bricolage-grotesque-1.001-latin.woff2")
+            include_bytes!("../../../assets/fonts/bricolage-grotesque-1.001-latin.woff2")
         }
         "bricolage-grotesque-1.001-latin-ext.woff2" => {
-            include_bytes!("../assets/fonts/bricolage-grotesque-1.001-latin-ext.woff2")
+            include_bytes!("../../../assets/fonts/bricolage-grotesque-1.001-latin-ext.woff2")
         }
-        "dm-sans-4.004-latin.woff2" => include_bytes!("../assets/fonts/dm-sans-4.004-latin.woff2"),
+        "dm-sans-4.004-latin.woff2" => {
+            include_bytes!("../../../assets/fonts/dm-sans-4.004-latin.woff2")
+        }
         "dm-sans-4.004-latin-ext.woff2" => {
-            include_bytes!("../assets/fonts/dm-sans-4.004-latin-ext.woff2")
+            include_bytes!("../../../assets/fonts/dm-sans-4.004-latin-ext.woff2")
         }
         _ => return Err(StatusCode::NOT_FOUND),
     };
@@ -96,12 +98,12 @@ pub(crate) async fn commun() -> Text {
 /// is a file and not a `<script>` block of the page, so that the Content-Security-Policy can
 /// refuse every inline script. The home page has no script.
 pub(crate) async fn country_script() -> Text {
-    script(CACHE_SITE, include_str!("../web/country.js"))
+    script(CACHE_SITE, include_str!("../../../web/country.js"))
 }
 
 /// Script of a station page: its map, the 3D view and the pistes.
 pub(crate) async fn station_script() -> Text {
-    script(CACHE_SITE, include_str!("../web/station.js"))
+    script(CACHE_SITE, include_str!("../../../web/station.js"))
 }
 
 /// MapLibre GL JS, served by the site: the browser no longer calls a CDN, and the policy names no
@@ -112,7 +114,7 @@ pub(crate) async fn station_script() -> Text {
 pub(crate) async fn maplibre_script() -> Text {
     script(
         CACHE_YEAR,
-        include_str!("../assets/maplibre/maplibre-gl-csp-4.7.1.js"),
+        include_str!("../../../assets/maplibre/maplibre-gl-csp-4.7.1.js"),
     )
 }
 
@@ -120,7 +122,7 @@ pub(crate) async fn maplibre_script() -> Text {
 pub(crate) async fn maplibre_worker() -> Text {
     script(
         CACHE_YEAR,
-        include_str!("../assets/maplibre/maplibre-gl-csp-worker-4.7.1.js"),
+        include_str!("../../../assets/maplibre/maplibre-gl-csp-worker-4.7.1.js"),
     )
 }
 
@@ -131,7 +133,7 @@ pub(crate) async fn maplibre_style() -> Text {
             (header::CONTENT_TYPE, "text/css; charset=utf-8"),
             (header::CACHE_CONTROL, CACHE_YEAR),
         ],
-        include_str!("../assets/maplibre/maplibre-gl-4.7.1.css"),
+        include_str!("../../../assets/maplibre/maplibre-gl-4.7.1.css"),
     )
 }
 

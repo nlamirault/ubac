@@ -4,7 +4,19 @@
     ".": {
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
-      "release-type": "rust"
+      "release-type": "simple",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "Cargo.toml",
+          "jsonpath": "$.workspace.package.version"
+        },
+        {
+          "type": "toml",
+          "path": "Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value.startsWith('ubac'))].version"
+        }
+      ]
     }
   },
   "changelog-sections": [

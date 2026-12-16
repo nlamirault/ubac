@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "ubac-web"
+description = "The web site of Ubac: router, pages, Cloudflare Worker and local server."
+autobenches = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+# Also the contact of the `User-Agent` sent to the services the server calls (src/upstream.rs).
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+# cdylib : le module WebAssembly du Worker Cloudflare. rlib : le binaire local et les tests.
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[[bin]]
+bench = false
+name = "ubac"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+askama = { version = "0.16.1", default-features = false, features = ["derive", "config", "std"] }
+axum = { version = "0.8", default-features = false, features = ["json"] }
+futures-util = { version = "0.3", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Serveur local.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+flate2 = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+
+# Worker Cloudflare.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tower-service = "0.3"
+worker = { version = "0.9", features = ["axum", "http"] }
+
+# Router tests: `tower::ServiceExt::oneshot` sends one request to the router, without a socket.
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", default-features = false, features = ["util"] }
+
+[lints]
+workspace = true
