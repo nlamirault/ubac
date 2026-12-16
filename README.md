@@ -132,6 +132,13 @@ and 3 seconds for Wikipedia. When a service fails, the page still answers `200` 
 indisponibles" or "Description indisponible." in place of the block that failed, the other block as usual, and
 `no-store`, so that no cache keeps it. A station without an article is not a failure.
 
+A station page asks Open-Meteo once, with its own query: the series of the bulletins, plus the current conditions
+(`current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height`), the gusts of each day
+(`wind_gusts_10m_max`) and the altitude of the 0 °C level (`freezing_level_height`, hourly, read at noon), over 14
+days. `/api/meteo/{slug}` answers that forecast, with a `version` that changes with its shape: a stored answer of
+another version is asked again. The home page, the country pages and `/api/stations` keep their query, their seven
+days and their JSON. The days whose gusts go above 60 km/h are marked "Vent fort" (`STRONG_GUST_KMH`).
+
 `/a-propos`, the About page, lists the data sources of the maps, the pistes and the forecasts: what each one gives,
 its license and the credit it asks for. It asks no other service, so it is always complete. A new data source goes
 into `web/a-propos.html` and into the test of `crates/ubac-web/src/pages.rs` that reads the list.

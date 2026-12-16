@@ -198,10 +198,10 @@ components:
     rounded: "{rounded.xl}"
     padding: "28px"
   day-card:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.background}"
     textColor: "{colors.text}"
-    rounded: "{rounded.lg}"
-    padding: "18px"
+    rounded: "{rounded.md}"
+    padding: "16px 20px"
   day-card-snow:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
@@ -272,7 +272,8 @@ piste map and the size of the ski area. The direction is called **Bulletin** and
 
 The page reads like a printed weather bulletin, not like a dashboard:
 
-- **The number is the picture.** There is no photo, no illustration and no icon set. The snow figure of the day is
+- **The number is the picture.** There is no photo and no illustration. Small line icons name the measures of a
+  station page (see "Icons"), next to their words, never in place of them. The snow figure of the day is
   set up to 300px tall in red on near-black, and that is the hero, on the home page as on a country page.
 - **Two grounds only.** A near-black band opens each page and carries the answer (how much snow, where, when). The
   rest of the page is white and carries the detail.
@@ -390,11 +391,12 @@ Rules:
   right, aligned on the baseline (`align-items:end`), with 24px below.
 - **Touch targets**: 44px minimum for links in the band (`line-height:44px`), 48 to 52px for buttons and filters,
   76px for day tabs.
-- **Horizontal scroll, not wrapping**, for the two seven-day strips (`.onglets`, `.semaine`): `overflow-x:auto` with
-  a fixed minimum width per item (120px and 140px).
+- **Horizontal scroll, not wrapping**, for the day tabs (`.onglets`, 120px minimum per tab) and for the forecast
+  table when its columns do not fit (`.tableau`): `overflow-x:auto`.
 
 There is one breakpoint, `max-width:700px`. Under it, a station row keeps the name and the snow height on the first
-line and moves the details to a second line, and the open-data panel padding goes from `48px 40px` to `32px 24px`.
+line and moves the details to a second line, the open-data panel padding goes from `48px 40px` to `32px 24px`, and
+the forecast table becomes one card per day.
 Everything else adapts through `clamp()` and wrapping.
 
 ## Elevation & Depth
@@ -404,7 +406,7 @@ The interface is flat. Depth is expressed by tone, in three steps:
 1. **Page**: white `#FFFFFF`.
 2. **Tinted surface**: `#F0F1F3` on white, `#25292E` on the band. Used for pills, cards and unselected controls.
 3. **Inverted surface**: `#111315` on white, `#FFFFFF` on the band. Used for the selected control, the primary
-   button, and a day with snow in the week strip.
+   button, and a day with snow in the forecast table.
 
 Selection is always an inversion of the ground, never a border or a shadow.
 
@@ -423,16 +425,16 @@ Corners are large and there are only four values:
 
 | Token  | Value  | Used for                                                   |
 | ------ | ------ | ---------------------------------------------------------- |
-| `md`   | `16px` | Day tabs in the band                                       |
-| `lg`   | `20px` | Day cards of the week strip                                |
+| `md`   | `16px` | Day tabs in the band, forecast table and its day cards     |
+| `lg`   | `20px` | Kept in the scale; no component uses it today              |
 | `xl`   | `28px` | Large blocks: map, country cards, open-data panel          |
 | `full` | `99px` | Everything pill-shaped: buttons, filters, search, markers  |
 
 The radius grows with the size of the block. Anything that is clicked and fits on one line is a pill. Lists and rows
 have no radius at all: they are ruled lines on the page. The piste dot is a 12px circle.
 
-There are no icons, except the 18px search glyph drawn inline (2px stroke, round caps, `#555B63`). Arrows are text
-characters ("←", "→").
+Icons are line drawings in one style, the one of the 18px search glyph: 2px stroke, round caps and joins, no fill
+(see "Icons"). Arrows are text characters ("←", "→").
 
 ## Components
 
@@ -519,8 +521,10 @@ another measure than the one selected. The sentence under each section heading s
 The server writes the whole page (`crates/ubac-web/src/pages.rs`, templates in `web/`): names, figures, dates, sentences and lists
 are in the HTML it sends. Nothing of the forecast loads later, and a heading never shows a placeholder.
 
-A figure the server could not get shows an en dash ("– cm") with its legend. Only the map and the piste table of a
-station fill in the browser: each holds a sentence until then, and has a `min-height`, so that nothing moves when
+When a whole forecast is missing, the figures of the band show an en dash ("– cm") with their legend, next to the
+sentence that says so. On a station page that has its forecast, a single measure Open-Meteo did not give is left
+out: its tile, its cell or its whole column is absent, and the page never shows a dash or a zero in its place. Only
+the map and the piste table of a station fill in the browser: each holds a sentence until then, and has a `min-height`, so that nothing moves when
 the data lands.
 
 ### Country cards (`.pays-cartes`)
@@ -545,11 +549,80 @@ with `gap:18px`. An optional overline (`.surtitre`) in `#B3261E` sits above a he
 Same ruled-list language as the station list: piste dot, label (500), length in Bricolage Grotesque 800 22px,
 `padding:14px 0`.
 
-### Week strip (`.semaine`)
+### Icons (`.icone`)
 
-Seven day cards of 140px minimum, 20px radius, `padding:18px`, `gap:10px`. Default: `#F0F1F3`. A day with at least
-0.5 cm of fresh snow (`.neige`): `#111315` with white text. Content, top to bottom: day (14px), fresh snow
-(800 34px), sky in one word (700), temperatures, wind (14px), snow on the ground (14px).
+A station page draws one icon per measure and per sky, to make the forecast readable at a glance. The drawings are
+the `<symbol>` elements of `web/icones.html`, written once at the top of the page and drawn with
+`<svg class="icone" aria-hidden="true"><use href="#i-<name>"/></svg>`: no icon font, no library, no file from
+another site.
+
+| Name                                                        | Stands for                                     |
+| ----------------------------------------------------------- | ---------------------------------------------- |
+| `soleil`, `nuages`, `brouillard`, `pluie`, `neige`, `orage` | The sky, in the six words of the weather codes |
+| `thermometre`, `chaud`, `froid`                             | Temperature now, maximum, minimum              |
+| `flocon`, `sol`                                             | Fresh snow, snow on the ground                 |
+| `vent`, `rafales`                                           | Wind, gusts and the "Vent fort" mark           |
+| `isotherme`                                                 | Altitude of the 0 °C level                     |
+
+- **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
+  color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
+- **Sizes**: 18px in a tile legend and above a column header, 26px for the sky of a day in the table, 14px in the
+  "Vent fort" mark, 0.62em before the figure of the week snow headline (the only icon in `#B3261E`).
+- **Always with its words.** Every icon is `aria-hidden` and sits next to the label or the value it illustrates
+  ("Nuages", "Rafales"). An icon is never the only signal and never a control.
+- **Where**: the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the
+  snow headline, the strong-wind mark. The home page and the country pages have none yet.
+
+### Current conditions (`.tuiles.calme`)
+
+On a station page, the dark card of the band holds two groups of tiles (`.tuiles`), each under its overline: "Bulletin
+du jour" (snow on the ground, fresh snow of the day, maximum wind) and "En ce moment" (temperature, sky, wind, gusts,
+0 °C level). In the first group the fresh snow is the figure in `#FF4D4F`; the second group has the modifier `.calme`
+and no red figure, so the card keeps one thing to read first. A measure Open-Meteo did not give has no tile, and a
+forecast without current conditions has no second group. The card ends with the note that says this is a model
+forecast, not a reading.
+
+### Week snow headline (`.cumul`)
+
+Opens "La semaine.": the total of new snow over the first seven days as a very large figure (Bricolage Grotesque 800,
+`clamp(56px,9vw,104px)`, `#111315`, on its own line), then the sentence that finishes it in 18px `#555B63`: "132 cm
+en 7 jours, dont 47 cm lundi." The peak day is named by its weekday. When no snow is expected there is no figure,
+only the sentence "Aucune chute de neige prévue sur 7 jours.": never "0 cm". The count of days is the number of days
+that have a snowfall figure. Without any figure the headline is absent.
+
+### Forecast table (`.tableau`, `.previsions`)
+
+The week of a station, and the days after it, as a real `<table>`: a `<caption>` that gives the dates ("Prévisions
+jour par jour, du mer. 16 au mar. 22"), a header row of `<th scope="col">` (Jour, Ciel, Maxi, Mini, Neige fraîche,
+Neige au sol, Vent, Rafales, Isotherme 0 °C) and one row per day that opens with a `<th scope="row">` ("jeu. 17").
+Every element carries its ARIA table role, because the phone layout changes their `display`.
+
+- **Desktop**: a white block with a 16px radius and a 1px `#D3D6DA` border (`.tableau`, which scrolls sideways when
+  the columns do not fit). Rows are ruled lines, 1px `#D3D6DA`. Figures are right-aligned, 15px, weight 500, on one
+  line; the day is left-aligned in 700; column headers are 12px 700 `#555B63`.
+- **Phone** (under 700px, CSS only): each row is a card (white, 16px radius, `padding:16px 20px`, 12px apart). The
+  day is its title (18px, 800). Each cell is a line: the column header, written from `data-label` in `#555B63`, then
+  the value on the right. The header row is moved off screen, still read by assistive technology.
+- **A day with snow** (at least 0.5 cm, `.neige`) inverts its ground: `#111315` with white text, as a row and as a
+  card.
+- **A missing measure** leaves its cell empty; on a phone the empty line is not shown. A measure that no day of the
+  table holds has no column.
+
+The 0 °C level of a day is the value at noon; the note under the table says so.
+
+### Strong wind (`.alerte`)
+
+A day whose gusts go above 60 km/h (`STRONG_GUST_KMH` in `crates/ubac-web/src/forecast.rs`) carries the words "Vent
+fort" under its gusts: 12px uppercase 700, `#B3261E` on white and `#FF4D4F` on a dark row. The words are the signal;
+the red only repeats them. When a day is marked, one sentence under the table says what it means: "Vent fort :
+rafales de plus de 60 km/h. Les remontées du haut du domaine peuvent s’arrêter." The mark opens with the `rafales`
+icon. There is no warning color.
+
+### Later days (`.apres`)
+
+Days 8 to 14 sit in a `<details>` under the week, closed on load, with no script. Its `<summary>` is 700, 48px tall,
+and says what is inside and how much to trust it: "Jours 8 à 14, moins certains". Open, it shows a second forecast
+table and a note: beyond seven days the forecast is a trend that changes from one model run to the next.
 
 ### Map (`.carte`)
 
@@ -594,9 +667,12 @@ Don't:
 - Don't add a second accent color, a gradient, or a success, warning or error color.
 - Don't use `#FF4D4F` for text on white, or white text on `#FF4D4F`.
 - Don't add shadows, borders around cards, or blur. The map marker is the only shadow.
-- Don't add photos, illustrations, emoji or an icon library.
+- Don't add photos, illustrations, emoji or an icon library: an icon is a `<symbol>` of `web/icones.html`, in the
+  one line style, next to its words.
 - Don't use a radius other than 16, 20, 28 or 99px, and don't round list rows.
 - Don't set body text under 14px or headings in DM Sans.
 - Don't use the piste colors for anything but piste difficulty and lifts.
 - Don't add a dark mode: the band and the page already are the two grounds.
+- Don't mark a state with a color alone: strong wind is written "Vent fort".
+- Don't write a dash or a zero for a measure that is missing on a station page: leave it out.
 - Don't build a ranking or a "best resort" badge: the list is sorted by a stated measure, nothing more.

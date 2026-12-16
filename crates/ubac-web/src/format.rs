@@ -74,6 +74,64 @@ pub(crate) fn sky(code: Option<u64>) -> &'static str {
     }
 }
 
+/// A WMO weather code as one word, or `None` without a code: the caller leaves the sky out.
+pub(crate) fn known_sky(code: Option<u64>) -> Option<&'static str> {
+    code.map(|code| sky(Some(code)))
+}
+
+/// Name of the icon of a WMO weather code, in the ranges of [`sky`]: the `<symbol>` of
+/// `web/icones.html` whose id is `i-` and this name. `None` without a code.
+pub(crate) fn sky_icon(code: Option<u64>) -> Option<&'static str> {
+    Some(match code? {
+        0 => "soleil",
+        1..=3 => "nuages",
+        4..=48 => "brouillard",
+        71..=77 | 85 | 86 => "neige",
+        95.. => "orage",
+        _ => "pluie",
+    })
+}
+
+/// A figure as a whole number written in French with its unit, such as `2 770 m`. `None` when
+/// the figure is missing: the caller leaves the measure out, with neither a dash nor a zero.
+pub(crate) fn with_unit(value: Option<f64>, unit: &str) -> Option<String> {
+    value.map(|value| format!("{} {unit}", grouped(rounded(value))))
+}
+
+/// The new snow of the coming days, as the headline of a week: a large figure and the sentence
+/// that follows it.
+#[derive(Debug, PartialEq)]
+pub(crate) struct SnowHeadline {
+    /// The total, such as `132 cm`. `None` when no snow is expected: the sentence says so alone.
+    pub(crate) figure: Option<String>,
+    pub(crate) sentence: String,
+}
+
+/// Headline of `total_cm` of new snow over `days` days. `peak` is the snowfall of the day with
+/// the most snow and its date (`YYYY-MM-DD`): it is named when it rounds to a centimetre at
+/// least. A total that rounds to zero is said in words, never as `0 cm`.
+pub(crate) fn snow_headline(total_cm: f64, days: usize, peak: Option<(f64, &str)>) -> SnowHeadline {
+    let span = format!("{days} jour{}", plural(days));
+    if rounded(total_cm) <= 0 {
+        return SnowHeadline {
+            figure: None,
+            sentence: format!("Aucune chute de neige prévue sur {span}."),
+        };
+    }
+    let sentence = match peak.filter(|(fall, _)| rounded(*fall) > 0) {
+        Some((fall, date)) => format!(
+            "en {span}, dont {} cm {}.",
+            grouped(rounded(fall)),
+            weekday(date)
+        ),
+        None => format!("en {span}."),
+    };
+    SnowHeadline {
+        figure: Some(format!("{} cm", grouped(rounded(total_cm)))),
+        sentence,
+    }
+}
+
 /// Rank of a value in a sort or a comparison: a missing value comes after every figure.
 fn rank(value: Option<f64>) -> f64 {
     value.unwrap_or(f64::NEG_INFINITY)
@@ -180,8 +238,8 @@ pub(crate) fn long_day(date: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        grouped, highest, highest_first, leads, long_day, number, plural, short_day, signed, sky,
-        temperatures, weekday,
+        SnowHeadline, grouped, highest, highest_first, known_sky, leads, long_day, number, plural,
+        short_day, signed, sky, sky_icon, snow_headline, temperatures, weekday, with_unit,
     };
     use core::cmp::Ordering;
 
@@ -277,6 +335,78 @@ mod tests {
             assert_eq!(sky(Some(code)), expected, "code {code}");
         }
         assert_eq!(sky(None), "–");
+    }
+
+    #[test]
+    fn missing_measure_has_no_text_at_all() {
+        assert_eq!(
+            with_unit(Some(2770.0), "m").as_deref(),
+            Some("2\u{202f}770 m")
+        );
+        assert_eq!(with_unit(Some(58.7), "km/h").as_deref(), Some("59 km/h"));
+        assert_eq!(with_unit(Some(-0.4), "°C").as_deref(), Some("0 °C"));
+        assert_eq!(with_unit(None, "m"), None);
+        assert_eq!(known_sky(Some(73)), Some("Neige"));
+        assert_eq!(known_sky(None), None);
+    }
+
+    #[test]
+    fn sky_icon_follows_the_word_of_the_sky() {
+        for (word, icon) in [
+            ("Soleil", "soleil"),
+            ("Nuages", "nuages"),
+            ("Brouillard", "brouillard"),
+            ("Pluie", "pluie"),
+            ("Neige", "neige"),
+            ("Orage", "orage"),
+        ] {
+            for code in (0..=100).filter(|code| sky(Some(*code)) == word) {
+                assert_eq!(sky_icon(Some(code)), Some(icon), "code {code}");
+            }
+        }
+        assert_eq!(sky_icon(None), None);
+    }
+
+    #[test]
+    fn snow_headline_gives_the_total_and_names_the_peak_day() {
+        assert_eq!(
+            snow_headline(132.09, 7, Some((47.46, "2026-12-21"))),
+            SnowHeadline {
+                figure: Some("132 cm".to_owned()),
+                sentence: "en 7 jours, dont 47 cm lundi.".to_owned(),
+            }
+        );
+        assert_eq!(
+            snow_headline(1200.0, 1, Some((1200.0, "2026-12-15"))),
+            SnowHeadline {
+                figure: Some("1\u{202f}200 cm".to_owned()),
+                sentence: "en 1 jour, dont 1\u{202f}200 cm mardi.".to_owned(),
+            }
+        );
+        assert_eq!(
+            snow_headline(0.9, 6, Some((0.3, "2026-12-15"))).sentence,
+            "en 6 jours.",
+            "a peak that rounds to zero is not named"
+        );
+        assert_eq!(snow_headline(3.0, 7, None).sentence, "en 7 jours.");
+    }
+
+    #[test]
+    fn snow_headline_without_snow_is_a_sentence_and_never_a_zero() {
+        for total in [0.0, 0.49] {
+            assert_eq!(
+                snow_headline(total, 7, Some((total, "2026-12-15"))),
+                SnowHeadline {
+                    figure: None,
+                    sentence: "Aucune chute de neige prévue sur 7 jours.".to_owned(),
+                },
+                "{total}"
+            );
+        }
+        assert_eq!(
+            snow_headline(0.0, 1, None).sentence,
+            "Aucune chute de neige prévue sur 1 jour."
+        );
     }
 
     #[test]

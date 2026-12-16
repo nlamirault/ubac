@@ -62,10 +62,12 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .fiche #detail a{color:#fff}
 .tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
 .tuiles div{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:12px;background:var(--nuit);border:1px solid var(--filet)}
-.tuiles span{font-size:12px;color:var(--clair)}
+.tuiles span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--clair)}
 .tuiles b{font-size:26px;font-weight:800;line-height:1.2;white-space:nowrap}
 .tuiles div:nth-child(2) b{color:var(--accent)}
 .tuiles small{font-size:.55em;margin-left:.25em}
+/* The conditions of the moment: no figure of this group is the one to read first. */
+.tuiles.calme div:nth-child(2) b{color:inherit}
 .fiche.large{flex-basis:480px}
 .fiche.large .tuiles{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 .fiche.large .tuiles b{font-size:22px}
@@ -144,12 +146,34 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .domaine li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--trait)}
 .domaine span:nth-child(2){flex:1;font-weight:500}
 .domaine b{font-size:18px;font-weight:800}
-.semaine{display:flex;gap:12px;overflow-x:auto;padding:4px;min-height:200px}
-.semaine div{flex:1 0 140px;display:flex;flex-direction:column;gap:4px;padding:16px;background:#fff;border:1px solid var(--trait);border-radius:16px}
-.semaine div.neige{background:var(--nuit);border-color:var(--nuit);color:#fff}
-.semaine small{font-size:12px}
-.semaine b{font-size:26px;font-weight:800;line-height:1.2;white-space:nowrap}
-.semaine strong{font-weight:700}
+/* Icons: line drawings of web/icones.html, in the colour of the text they sit next to. Decoration only: the words stay. */
+.icone{flex:none;width:18px;height:18px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* New snow of the week: the figure first, very large, then the sentence that finishes it. */
+.cumul{padding-bottom:32px;font-size:18px;color:var(--gris)}
+.cumul .icone{width:.62em;height:.62em;margin-right:.14em;vertical-align:-.04em;stroke-width:1.5;color:var(--accent-texte)}
+.cumul b{display:block;font:800 clamp(56px,9vw,104px)/1 var(--titre);letter-spacing:-.04em;color:var(--nuit);white-space:nowrap}
+/* Forecast table: one row per day, one column per measure. Rows are ruled lines; a day with snow inverts its ground. */
+.tableau{overflow-x:auto;background:#fff;border:1px solid var(--trait);border-radius:16px;box-shadow:var(--ombre)}
+.previsions{width:100%;border-collapse:collapse;font-size:15px}
+.previsions caption{padding:16px 20px;text-align:left;font-size:13px;color:var(--gris)}
+.previsions th,.previsions td{padding:14px 20px;text-align:right;white-space:nowrap;border-top:1px solid var(--trait)}
+.previsions th:first-child{text-align:left}
+.previsions thead th{font-size:12px;font-weight:700;color:var(--gris)}
+.previsions thead .icone{display:block;margin:0 0 6px auto;color:var(--nuit)}
+.previsions td .icone{width:26px;height:26px;margin-right:8px;vertical-align:-8px}
+.previsions tbody th{font-weight:700}
+.previsions td{font-weight:500}
+.previsions .neige{background:var(--nuit);color:#fff}
+.previsions .neige th,.previsions .neige td{border-color:var(--nuit2)}
+/* Strong wind is said in words; the red only repeats it. */
+.alerte{font-weight:700;color:var(--accent-texte)}
+.previsions .alerte{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.previsions .alerte .icone{width:14px;height:14px;margin-right:4px;vertical-align:-2px}
+.previsions .neige .alerte{color:var(--accent)}
+/* Days 8 to 14, closed until asked for. */
+.apres{margin-top:24px}
+.apres summary{width:fit-content;min-height:48px;line-height:48px;padding:0 4px;font-weight:700;cursor:pointer}
+.apres[open] summary{margin-bottom:12px}
 
 /* Accueil : choix du pays, atouts, données ouvertes */
 .pays-cartes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px}
@@ -188,6 +212,20 @@ footer a{color:#fff}
 .ouvert{padding:32px 24px}
 .stats{gap:12px}
 .stats b{font-size:22px}
+/* The forecast table becomes one card per day: each cell is a line, its column header written in front of it. */
+.tableau{overflow:visible;background:none;border:0;border-radius:0;box-shadow:none}
+.previsions,.previsions caption,.previsions tbody,.previsions tr,.previsions th,.previsions td{display:block}
+.previsions thead{position:absolute;left:-9999px}
+.previsions caption{padding:0 0 12px}
+.previsions tbody tr{margin-bottom:12px;padding:16px 20px;background:#fff;border:1px solid var(--trait);border-radius:16px}
+.previsions tbody tr.neige{background:var(--nuit);border-color:var(--nuit)}
+.previsions tbody th{padding:0 0 8px;border:0;font-size:18px;font-weight:800;white-space:normal}
+.previsions td{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:0 12px;padding:8px 0;white-space:normal}
+.previsions td::before{content:attr(data-label);margin-right:auto;font-weight:400;color:var(--gris)}
+.previsions .neige td::before{color:var(--clair)}
+.previsions td:empty{display:none}
+.previsions td .icone{margin-right:0;align-self:center}
+.previsions .alerte{display:inline}
 }
 @media(prefers-reduced-motion:reduce){
 .defile{animation:none;flex-wrap:wrap;width:auto;padding:0;gap:8px 24px}
