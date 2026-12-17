@@ -50,11 +50,14 @@
 <div class="entete">
 <div><p class="surtitre">{{ t.map_overline }}</p><h2 class="grand">{{ t.piste_map_heading }}</h2></div>
 <div class="actions">
+<button class="bouton" id="basemap" type="button" aria-pressed="false" hidden><svg class="icone" aria-hidden="true"><use href="#i-layers"/></svg><span>{{ t.basemap_winter }}</span></button>
 <button class="bouton" id="satellite" type="button" aria-pressed="false" hidden>{{ t.satellite_view }}</button>
 <button class="bouton" id="vue" type="button" aria-pressed="false">{{ t.view_3d }}</button>
 </div>
 </div>
 <div class="carte" id="carte" data-slug="{{ slug }}" data-lat="{{ lat }}" data-lon="{{ lon }}">{{ t.map_loading }}</div>
+<p class="note" id="basemap-status" role="status"></p>
+<template id="maptoolkit-logo"><a class="maptoolkit" href="https://www.maptoolkit.org/" target="_blank" rel="noopener"><img src="https://www.maptoolkit.org/assets/maptoolkit-attribution.png" alt="Maptoolkit" height="24"></a></template>
 <template id="maptiler-logo"><a class="maptiler" href="https://www.maptiler.com" target="_blank" rel="noopener"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler logo" width="67" height="20"></a></template>
 <ul class="pilules spaced"><li><span class="point novice"></span>{{ t.runs_green }}</li><li><span class="point easy"></span>{{ t.runs_blue }}</li><li><span class="point intermediate"></span>{{ t.runs_red }}</li><li><span class="point advanced"></span>{{ t.runs_black }}</li><li><span class="point remontee"></span>{{ t.lifts }}</li></ul>
 </div></section>

@@ -646,10 +646,14 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
          img-src 'self' data: blob: https://tiles.basemaps.cartocdn.com \
          https://tiles.mapterhorn.com \
          https://api.maptiler.com/tiles/satellite-v2/ \
-         https://api.maptiler.com/resources/logo.svg; \
+         https://tiles.maptoolkit.org https://icons.maptoolkit.org \
+         https://api.maptiler.com/resources/logo.svg \
+         https://www.maptoolkit.org/assets/maptoolkit-attribution.png; \
          connect-src 'self' https://tiles.basemaps.cartocdn.com \
          https://tiles.mapterhorn.com \
-         https://api.maptiler.com/tiles/satellite-v2/; \
+         https://api.maptiler.com/tiles/satellite-v2/ \
+         https://tiles.maptoolkit.org https://icons.maptoolkit.org \
+         https://styles.maptoolkit.org https://fonts.maptoolkit.org; \
          font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'none'",
     ),
@@ -851,7 +855,9 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
         policy.contains(
             "connect-src 'self' https://tiles.basemaps.cartocdn.com \
              https://tiles.mapterhorn.com \
-             https://api.maptiler.com/tiles/satellite-v2/;"
+             https://api.maptiler.com/tiles/satellite-v2/ \
+             https://tiles.maptoolkit.org https://icons.maptoolkit.org \
+             https://styles.maptoolkit.org https://fonts.maptoolkit.org;"
         ),
         "connect-src allows more than the site and the map: {policy}"
     );

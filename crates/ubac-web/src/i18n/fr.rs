@@ -162,6 +162,9 @@ pub(super) const MESSAGES: Messages = Messages {
     map_view: "Vue plan",
     view_3d: "Vue 3D",
     view_flat: "Vue à plat",
+    basemap_winter: "Fond hiver",
+    basemap_default: "Fond classique",
+    basemap_failed: "Le fond hiver n’a pas pu être chargé : la carte garde le fond classique.",
     runs_green: "Vertes",
     runs_blue: "Bleues",
     runs_red: "Rouges",
@@ -239,6 +242,8 @@ pub(super) const MESSAGES: Messages = Messages {
     about_mapterhorn_link: "la liste de ses sources",
     about_maptiler: "L’imagerie satellite du bouton « Vue satellite » de la carte d’une station, quand le site dispose d’une clé MapTiler.",
     about_maptiler_logo: "et le logo MapTiler, affichés sur la carte avec l’imagerie.",
+    about_maptoolkit: "Le fond de carte d’hiver du bouton « Fond hiver » des cartes : le style « Winter » et ses tuiles, dessinés à partir d’OpenStreetMap, que le navigateur charge auprès de Maptoolkit. Le choix du fond est gardé dans le navigateur, sans cookie, et n’est envoyé à aucun serveur.",
+    about_maptoolkit_logo: "et le logo Maptoolkit, affichés sur la carte avec ce fond.",
 
     // Full map: every entry of the page in this block.
     nav_all_map: "Carte des stations",

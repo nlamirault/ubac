@@ -137,8 +137,9 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 
 /* Cartes MapLibre, légende et marqueurs */
 .carte{height:min(70vh,520px);min-height:360px;border-radius:16px;overflow:hidden;background:var(--voile);border:1px solid var(--trait);display:grid;place-items:center;color:var(--gris)}
-/* The MapTiler logo, a map control shown with the satellite imagery: a block, so the link is as tall as its image. */
-.maptiler,.maptiler img{display:block}
+/* The MapTiler logo, a map control shown with the satellite imagery, and the Maptoolkit logo, shown with the Winter basemap: blocks, so the link is as tall as its image. Maptoolkit asks for 24px at least. */
+.maptiler,.maptiler img,.maptoolkit,.maptoolkit img{display:block}
+.maptoolkit img{height:24px;width:auto}
 .pilules{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .pilules li{display:flex;align-items:center;gap:8px;background:var(--voile);border-radius:99px;padding:6px 14px;font-size:13px;font-weight:600}
 .bandeau .pilules li{background:var(--nuit2);border:1px solid var(--filet)}
