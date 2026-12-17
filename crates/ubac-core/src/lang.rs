@@ -95,6 +95,17 @@ impl Lang {
         }
     }
 
+    /// What stands between the units and the decimals of a number, as `toLocaleString` writes it
+    /// for `fr-FR`, `en-GB` and `es-ES` (Node.js 26, read on 2026-12-17): `28,7`, `28.7` and
+    /// `28,7`.
+    #[must_use]
+    pub const fn decimal_separator(self) -> char {
+        match self {
+            Self::Fr | Self::Es => ',',
+            Self::En => '.',
+        }
+    }
+
     /// The language a browser asks for with its `Accept-Language` header: the language of
     /// [`Lang::ALL`] with the highest weight, the first named on a tie, and [`Lang::DEFAULT`]
     /// when none is named. Only the primary subtag counts: `es-AR` is Spanish. A range with a

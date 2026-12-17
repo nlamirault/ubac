@@ -76,6 +76,12 @@ pub(crate) struct DomainSummary {
 }
 
 impl DomainSummary {
+    /// Kilometres of ways of each category, the lifts among them: the lengths the bar of the
+    /// piste colours is drawn from.
+    pub(crate) const fn km(&self) -> &BTreeMap<WayCategory, f64> {
+        &self.km
+    }
+
     /// Kilometres of pistes, the lifts left out. `None` for a domain without a piste.
     pub(crate) fn piste_km(&self) -> Option<f64> {
         let mut pistes = self

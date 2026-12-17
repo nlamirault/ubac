@@ -60,7 +60,8 @@
 <section class="page bloc duo">
 <div class="panneau">
 <h2 class="moyen">{{ t.area_heading }}</h2>
-<ul class="domaine" id="domaine"><li><span></span><span>{{ t.area_loading }}</span></li></ul>
+{% if let Some(bar) = piste_bar %}<svg class="shares" role="img" aria-label="{{ bar.label }}">{% for share in bar.shares %}<rect class="{{ share.class }}" x="{{ share.x }}%" width="{{ share.width }}%" height="100%"><title>{{ share.text }}</title></rect>{% endfor %}</svg>
+{% endif %}<ul class="domaine" id="domaine"><li><span></span><span>{{ t.area_loading }}</span></li></ul>
 <p id="plan-officiel" class="spaced" data-skimap="https://skimap.org/skiareas/view/" hidden><a class="bouton" rel="noopener">{{ t.official_map }} ›</a> <span class="note">{{ t.on_skimap }}</span></p>
 <p class="note">{{ t.area_note_lead }} <a href="https://openskidata.org/">OpenSkiData</a> / <a href="https://openskimap.org/">OpenSkiMap.org</a>, © <a href="https://www.openstreetmap.org/copyright">{{ t.osm_contributors }}</a> (ODbL), Skimap.org.</p>
 </div>
