@@ -477,6 +477,7 @@ pub(crate) async fn fiche(
             &upstream.forecast_endpoint,
             forecast_key.as_deref(),
             station,
+            upstream.clock,
         ),
         page_summary(
             &upstream.wikipedia_endpoint,

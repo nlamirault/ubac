@@ -15,6 +15,11 @@
 //! the bottom and of the top of the pistes, and the number of lifts. See [`domains_from_dump`]
 //! for what each one counts.
 //!
+//! A domain file is dated: it holds the time OpenSkiData finished building the dump it was
+//! written from, which the station page shows with the domain. The time is read from the
+//! `metadata.json` of the dump, never guessed from the day the generator ran: see
+//! [`DUMP_METADATA`].
+//!
 //! OpenSkiData allows an automated download "at most once per day" (openskidata.org, "Terms of
 //! use", read on 2026-12-16): the dump is kept in a cache directory and asked again only when the
 //! last request is a day old.
@@ -36,12 +41,23 @@ use std::io::{BufReader, ErrorKind, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use ubac_core::USER_AGENT;
-use ubac_core::domain::{DomainWay, InvalidSkimapId, KeyFigures, SkiDomain, SkimapId, WayCategory};
+use ubac_core::domain::{
+    DomainWay, DumpTime, InvalidSkimapId, KeyFigures, SkiDomain, SkimapId, WayCategory,
+};
 use ubac_core::stations::{STATIONS, Station};
 
 /// Address of the GeoJSON files of the dump: `{DUMP_ENDPOINT}/ski_areas.geojson`, and the same
 /// for `runs` and `lifts` (the links of openskidata.org, "Downloads", read on 2026-12-16).
 const DUMP_ENDPOINT: &str = "https://tiles.openskimap.org/geojson";
+
+/// Address of the description of the dump, which openskidata.org offers to those who automate a
+/// download: "`metadata.json` carries the build time, the OpenStreetMap data timestamp,
+/// per-dataset feature counts and uncompressed file sizes" ("Downloads", read on 2026-12-17).
+/// The file read that day holds `"version": 1`, `"formatVersion": "16.0.0"` and, under `run`,
+/// `"startedAt"` and `"finishedAt": "2026-12-16T23:43:57.227Z"`: the generator reads
+/// `run.finishedAt`, the time the build of the dump ended. The three GeoJSON files had a
+/// `Last-Modified` of 23:46:39 to 23:46:42 GMT the same day, three minutes later.
+const DUMP_METADATA: &str = "https://tiles.openskimap.org/metadata.json";
 
 const SKI_AREAS: &str = "ski_areas";
 const RUNS: &str = "runs";
@@ -67,6 +83,11 @@ const DOWNLOAD_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// written before the request: a download that fails still counts as the request of the day,
 /// and leaves the dump of the day before in the cache.
 const REQUEST_MARKER: &str = "requested";
+
+/// File of the cache directory that holds the build time of the dump kept there, as the
+/// `metadata.json` of the dump writes it. It is absent when the build of the cached files is not
+/// known: the domain files are then written without a date.
+const BUILD_TIME: &str = "built";
 
 /// How long the generator waits for a connection to OpenSkiData, and then for each part of a
 /// file. There is no limit on a whole file: the runs weigh 250 MB on the wire.
@@ -667,8 +688,29 @@ pub(crate) fn domain_of(
         bottom_m: figures.bottom_m,
         top_m: figures.top_m,
         lifts: figures.lifts,
+        // The date is the one of the dump, which the caller knows: see [`Generator::run`].
+        dump_built_at: None,
         ways,
     }
+}
+
+/// The part of the `metadata.json` of the dump the generator reads.
+#[derive(Debug, Deserialize)]
+struct DumpMetadata {
+    run: DumpRun,
+}
+
+/// The build of a dump, in its `metadata.json`.
+#[derive(Debug, Deserialize)]
+struct DumpRun {
+    /// When the build ended, in UTC.
+    #[serde(rename = "finishedAt")]
+    finished_at: DumpTime,
+}
+
+/// The time the build of a dump ended, read from `metadata`, the text of its `metadata.json`.
+fn build_time_of(metadata: &str) -> serde_json::Result<DumpTime> {
+    serde_json::from_str::<DumpMetadata>(metadata).map(|metadata| metadata.run.finished_at)
 }
 
 /// The text of the domain file of `domain`: the JSON of the answer of /api/domain/{slug} on one
@@ -892,6 +934,9 @@ pub struct WrittenDomain {
     pub figures: KeyFigures,
     /// Size of the file, in bytes.
     pub bytes: usize,
+    /// When OpenSkiData finished building the dump the file was written from, which the file
+    /// holds. `None` when the build of the dump is not known: the file then has no date.
+    pub dump_built_at: Option<DumpTime>,
 }
 
 /// Writes the domain file of every station of `data/stations.json` from the OpenSkiData dump.
@@ -899,6 +944,8 @@ pub struct WrittenDomain {
 pub struct Generator {
     /// Address the three files of the dump are under.
     pub endpoint: String,
+    /// Address of the `metadata.json` of the dump, which dates its build.
+    pub metadata_url: String,
     /// Where the dump is kept between two runs. The directory is not in git.
     pub cache_dir: PathBuf,
     /// Where the domain files go: `data/domains`.
@@ -918,13 +965,15 @@ impl Generator {
             .expect("should find the repository two directories above the crate");
         Self {
             endpoint: DUMP_ENDPOINT.to_owned(),
+            metadata_url: DUMP_METADATA.to_owned(),
             cache_dir: root.join(".cache").join("openskidata"),
             output_dir: root.join("data").join("domains"),
         }
     }
 
     /// Downloads the dump when the cache has none of today, then writes one domain file and its
-    /// licence sidecar per station.
+    /// licence sidecar per station. Each file holds the build time of the dump when the cache
+    /// knows it, and no date otherwise.
     ///
     /// # Errors
     ///
@@ -932,6 +981,13 @@ impl Generator {
     /// when a file cannot be written. Nothing is written unless every station has its domain.
     pub async fn run(&self) -> Result<Vec<WrittenDomain>> {
         self.refresh_dump().await?;
+        let built_at = self.cached_build_time();
+        if built_at.is_none() {
+            journal(
+                "the build of the dump in the cache is not known: the domain files are written \
+                 without a date",
+            );
+        }
         let domains = domains_from_dump(
             self.open(SKI_AREAS)?,
             self.open(RUNS)?,
@@ -942,7 +998,8 @@ impl Generator {
             .with_context(|| format!("creating {}", self.output_dir.display()))?;
         domains
             .into_iter()
-            .map(|(slug, domain)| {
+            .map(|(slug, mut domain)| {
+                domain.dump_built_at.clone_from(&built_at);
                 let text = domain_file(&domain)?;
                 let path = self.output_dir.join(format!("{slug}.json"));
                 fs::write(&path, &text).with_context(|| format!("writing {}", path.display()))?;
@@ -962,6 +1019,7 @@ impl Generator {
                     skimap: domain.skimap.as_ref().map(|id| id.as_str().to_owned()),
                     figures: domain.key_figures(),
                     bytes: text.len(),
+                    dump_built_at: domain.dump_built_at,
                 })
             })
             .collect()
@@ -979,8 +1037,55 @@ impl Generator {
         Ok(BufReader::new(GzDecoder::new(BufReader::new(file))))
     }
 
+    /// The build time of the dump in the cache, when the download that filled the cache could
+    /// tell it. `None` for a cache filled before the generator dated the dump, and for a file
+    /// that does not hold a time, which is logged.
+    fn cached_build_time(&self) -> Option<DumpTime> {
+        let path = self.cache_dir.join(BUILD_TIME);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => {
+                if error.kind() != ErrorKind::NotFound {
+                    journal(&format!("reading {}: {error}", path.display()));
+                }
+                return None;
+            }
+        };
+        DumpTime::try_from(text.trim().to_owned())
+            .inspect_err(|error| journal(&format!("reading {}: {error}", path.display())))
+            .ok()
+    }
+
+    /// The build time the `metadata.json` of the dump gives now. `None` when the file cannot be
+    /// asked or read, which is logged: the dump is still usable, only not dated.
+    async fn build_time(&self, client: &reqwest::Client) -> Option<DumpTime> {
+        let url = &self.metadata_url;
+        let asked = async {
+            let metadata = client
+                .get(url)
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .with_context(|| format!("requesting {url}"))?
+                .text()
+                .await
+                .with_context(|| format!("downloading {url}"))?;
+            build_time_of(&metadata).with_context(|| format!("reading {url}"))
+        };
+        asked
+            .await
+            .inspect_err(|error: &anyhow::Error| {
+                journal(&format!("the dump is not dated: {error:#}"))
+            })
+            .ok()
+    }
+
     /// Makes sure the cache holds the three files of one build of the dump, and asks OpenSkiData
     /// for them only when the last request is at least a day old.
+    ///
+    /// The build is dated by the `metadata.json` of the dump, asked before and after the three
+    /// files. The cache keeps the time only when both answers agree: a dump rebuilt during the
+    /// download is kept without a date, never with the date of another build.
     async fn refresh_dump(&self) -> Result<()> {
         let marker = self.cache_dir.join(REQUEST_MARKER);
         let requested = match fs::metadata(&marker).and_then(|marker| marker.modified()) {
@@ -1030,13 +1135,37 @@ impl Generator {
         // The three files take their place together, once they are all whole: a download that
         // stops halfway leaves the last dump as it was, never the ski areas of one build next
         // to the runs of another.
+        let before = self.build_time(&client).await;
         for dataset in DATASETS {
             self.download(&client, dataset).await?;
+        }
+        let after = self.build_time(&client).await;
+        // The date of the last dump goes before its files do: the cache never holds the files
+        // of one build under the date of another.
+        let built = self.cache_dir.join(BUILD_TIME);
+        match fs::remove_file(&built) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                return Err(error).with_context(|| format!("removing {}", built.display()));
+            }
+            _ => {}
         }
         for dataset in DATASETS {
             let path = self.cached(dataset);
             fs::rename(Self::partial(&path), &path)
                 .with_context(|| format!("writing {}", path.display()))?;
+        }
+        match (before, after) {
+            (Some(before), Some(after)) if before == after => {
+                fs::write(&built, format!("{}\n", after.as_str()))
+                    .with_context(|| format!("writing {}", built.display()))?;
+                journal(&format!("OpenSkiData dump built at {}", after.as_str()));
+            }
+            (Some(before), Some(after)) => journal(&format!(
+                "the dump was rebuilt during the download ({} then {}): it is kept without a date",
+                before.as_str(),
+                after.as_str()
+            )),
+            _ => {}
         }
         Ok(())
     }
@@ -1084,8 +1213,9 @@ impl Generator {
 #[cfg(test)]
 mod tests {
     use super::{
-        Collected, DATASETS, DumpError, Generator, LICENCE_SIDECAR, LiftTrace, Position,
-        REQUEST_MARKER, domain_file, domain_of, domains_from_dump, lift_count,
+        BUILD_TIME, Collected, DATASETS, DumpError, Generator, LICENCE_SIDECAR, LiftTrace,
+        Position, REQUEST_MARKER, build_time_of, domain_file, domain_of, domains_from_dump,
+        lift_count,
     };
     use axum::Router;
     use axum::extract::{Path, State};
@@ -1097,7 +1227,7 @@ mod tests {
     use std::io::Write as _;
     use std::sync::{Arc, Mutex};
     use std::time::SystemTime;
-    use ubac_core::domain::{KeyFigures, SkiDomain, SkimapId, WayCategory};
+    use ubac_core::domain::{DumpTime, KeyFigures, SkiDomain, SkimapId, WayCategory};
     use ubac_core::stations::{STATIONS, Station, lire_stations};
 
     /// Real features of the OpenSkiData dump of 2026-12-16 (format 16.0.0), whole, in the layout
@@ -1552,9 +1682,12 @@ mod tests {
             let domain: SkiDomain = serde_json::from_str(&committed).expect("should parse");
 
             let figures = domain.key_figures();
+            // The date is the one of the dump: the generator gives it to the domain it built.
+            let built_at = domain.dump_built_at.clone();
 
-            let written = domain_file(&domain_of(domain.skimap, figures, domain.ways))
-                .expect("should serialize");
+            let mut rebuilt = domain_of(domain.skimap, figures, domain.ways);
+            rebuilt.dump_built_at = built_at;
+            let written = domain_file(&rebuilt).expect("should serialize");
 
             assert_eq!(written, committed, "run `make domains`: {}", station.slug);
         }
@@ -1751,6 +1884,41 @@ mod tests {
         let stand_in = Router::new()
             .route("/geojson/{file}", axum::routing::get(answer))
             .with_state(Arc::clone(&requests));
+        (format!("{}/geojson", serve(stand_in).await), requests)
+    }
+
+    /// The `metadata.json` of the dump read on 2026-12-17, cut down to what dates it.
+    const METADATA: &str = r#"{"version":1,"formatVersion":"16.0.0","bbox":null,
+        "source":{"openStreetMap":{"dataTimestamp":"2026-12-16T01:00:00.000Z"}},
+        "run":{"startedAt":"2026-12-16T23:33:59.572Z","finishedAt":"2026-12-16T23:43:57.227Z",
+        "durationSeconds":598}}"#;
+
+    /// The build time of [`METADATA`].
+    const BUILT_AT: &str = "2026-12-16T23:43:57.227Z";
+
+    /// Serves a stand-in for the `metadata.json` of the dump, which gives the build times
+    /// `finished_at` one request after the other, and the last one from then on. Returns its
+    /// address.
+    async fn metadata_stand_in(finished_at: &[&str]) -> String {
+        let answers: Vec<String> = finished_at
+            .iter()
+            .map(|time| METADATA.replace(BUILT_AT, time))
+            .collect();
+        let asked = Arc::new(Mutex::new(0_usize));
+        let answer = async move |State(asked): State<Arc<Mutex<usize>>>| {
+            let mut asked = asked.lock().expect("should lock the count");
+            let position = (*asked).min(answers.len() - 1);
+            *asked += 1;
+            answers[position].clone()
+        };
+        let stand_in = Router::new()
+            .route("/metadata.json", axum::routing::get(answer))
+            .with_state(asked);
+        format!("{}/metadata.json", serve(stand_in).await)
+    }
+
+    /// Serves `stand_in` on a free loopback port and returns its address.
+    async fn serve(stand_in: Router) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("should bind a free loopback port");
@@ -1758,12 +1926,15 @@ mod tests {
             .local_addr()
             .expect("should read the local address");
         tokio::spawn(async move { axum::serve(listener, stand_in).await });
-        (format!("http://{address}/geojson"), requests)
+        format!("http://{address}")
     }
 
     fn generator(endpoint: &str, directory: &tempfile::TempDir) -> Generator {
         Generator {
             endpoint: endpoint.to_owned(),
+            // Nothing answers there: the dump of these tests is not dated, unless a test says
+            // where its `metadata.json` is.
+            metadata_url: "http://127.0.0.1:1/metadata.json".to_owned(),
             cache_dir: directory.path().join("cache"),
             output_dir: directory.path().join("domains"),
         }
@@ -1908,6 +2079,97 @@ mod tests {
                 Some(DumpError::NoSkiArea { .. })
             ),
             "the dump of the day before was not read: {after:#}"
+        );
+    }
+
+    #[test]
+    fn build_time_is_the_end_of_the_run_in_the_metadata_of_the_dump() {
+        let built = build_time_of(METADATA).expect("should read the metadata");
+
+        assert_eq!(built.as_str(), BUILT_AT);
+        assert_eq!(built.utc_day(), "2026-12-16");
+        for metadata in [
+            r#"{"version":1}"#,
+            r#"{"run":{"startedAt":"2026-12-16T23:33:59.572Z"}}"#,
+            r#"{"run":{"finishedAt":"yesterday"}}"#,
+            r#"{"run":{"finishedAt":"2026-12-16T23:43:57+01:00"}}"#,
+            "not JSON",
+        ] {
+            assert!(build_time_of(metadata).is_err(), "{metadata}");
+        }
+    }
+
+    // The sample lacks ski areas, so no domain file is written: these tests read the date the
+    // cache keeps, which `run` writes in every file.
+    #[tokio::test]
+    async fn dump_is_dated_by_its_metadata_and_keeps_its_date_in_the_cache() {
+        let (endpoint, _) = openskidata_stand_in(true).await;
+        let directory = tempfile::tempdir().expect("should create a directory");
+        let mut generator = generator(&endpoint, &directory);
+        generator.metadata_url = metadata_stand_in(&[BUILT_AT]).await;
+
+        generator.run().await.expect_err("should lack ski areas");
+        let downloaded = generator.cached_build_time();
+        // Nothing answers any more: the date is read from the cache, as the dump is.
+        generator.metadata_url = "http://127.0.0.1:1/metadata.json".to_owned();
+        generator.run().await.expect_err("should lack ski areas");
+
+        assert_eq!(downloaded.as_ref().map(DumpTime::as_str), Some(BUILT_AT));
+        assert_eq!(generator.cached_build_time(), downloaded);
+    }
+
+    #[tokio::test]
+    async fn dump_rebuilt_during_the_download_or_without_metadata_has_no_date() {
+        let (endpoint, _) = openskidata_stand_in(true).await;
+        let rebuilt = metadata_stand_in(&[BUILT_AT, "2026-12-17T23:44:02.118Z"]).await;
+        for metadata_url in [rebuilt.as_str(), "http://127.0.0.1:1/metadata.json"] {
+            let directory = tempfile::tempdir().expect("should create a directory");
+            let mut generator = generator(&endpoint, &directory);
+            generator.metadata_url = metadata_url.to_owned();
+
+            generator.run().await.expect_err("should lack ski areas");
+
+            assert_eq!(generator.cached_build_time(), None, "{metadata_url}");
+            for dataset in DATASETS {
+                assert!(generator.cached(dataset).is_file(), "{dataset}");
+            }
+        }
+    }
+
+    // A dump that cannot be dated takes the place of a dated one: its files must not keep the
+    // date of the build before.
+    #[tokio::test]
+    async fn refreshed_dump_never_keeps_the_date_of_the_dump_before() {
+        let (endpoint, _) = openskidata_stand_in(true).await;
+        let directory = tempfile::tempdir().expect("should create a directory");
+        let mut generator = generator(&endpoint, &directory);
+        generator.metadata_url = metadata_stand_in(&[BUILT_AT]).await;
+        generator.run().await.expect_err("should lack ski areas");
+        date_request(&generator, Duration::from_secs(25 * 60 * 60));
+        generator.metadata_url = "http://127.0.0.1:1/metadata.json".to_owned();
+
+        generator.run().await.expect_err("should lack ski areas");
+
+        assert_eq!(generator.cached_build_time(), None);
+    }
+
+    #[test]
+    fn cached_build_time_refuses_a_file_that_holds_no_time() {
+        let directory = tempfile::tempdir().expect("should create a directory");
+        let generator = generator("http://127.0.0.1:1/geojson", &directory);
+        fs::create_dir_all(&generator.cache_dir).expect("should create the cache");
+
+        assert_eq!(generator.cached_build_time(), None, "no file");
+        fs::write(generator.cache_dir.join(BUILD_TIME), "yesterday\n").expect("should write");
+        assert_eq!(generator.cached_build_time(), None, "not a time");
+        fs::write(
+            generator.cache_dir.join(BUILD_TIME),
+            format!("{BUILT_AT}\n"),
+        )
+        .expect("should write");
+        assert_eq!(
+            generator.cached_build_time().as_ref().map(DumpTime::as_str),
+            Some(BUILT_AT)
         );
     }
 

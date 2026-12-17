@@ -9,6 +9,7 @@
 //! `en-GB` and `es-ES`. Every function that writes a text takes the language of the page.
 use crate::i18n::{Lang, Messages, fill, messages, plural};
 use core::cmp::Ordering;
+use ubac_core::status::Timestamp;
 
 /// What stands for a value that Open-Meteo did not give: an en dash, never a zero.
 pub(crate) const MISSING: &str = "–";
@@ -209,9 +210,9 @@ fn days_in_month(year: i64, month: i64) -> i64 {
     }
 }
 
-/// Day of the week (0 for Monday) and day of the month of `date`, written `YYYY-MM-DD` as
+/// Year, month (1 for January) and day of the month of `date`, written `YYYY-MM-DD` as
 /// Open-Meteo writes its days. `None` for any other text and for a day that does not exist.
-fn weekday_and_day(date: &str) -> Option<(usize, i64)> {
+fn calendar_day(date: &str) -> Option<(i64, i64, i64)> {
     let mut parts = date.split('-');
     let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
     let well_formed = parts.next().is_none()
@@ -228,6 +229,13 @@ fn weekday_and_day(date: &str) -> Option<(usize, i64)> {
     if !(1..=12).contains(&month) || !(1..=days_in_month(year, month)).contains(&day) {
         return None;
     }
+    Some((year, month, day))
+}
+
+/// Day of the week (0 for Monday) and day of the month of `date`, written `YYYY-MM-DD`. `None`
+/// for any other text and for a day that does not exist.
+fn weekday_and_day(date: &str) -> Option<(usize, i64)> {
+    let (year, month, day) = calendar_day(date)?;
     // Days since 1970-01-01, a Thursday ("days from civil", Howard Hinnant, public domain).
     let shifted_year = if month <= 2 { year - 1 } else { year };
     let era = shifted_year.div_euclid(400);
@@ -264,14 +272,132 @@ pub(crate) fn long_day(lang: Lang, date: &str) -> String {
     }
 }
 
+/// The months in the language of `t`, January first, each as a date holds it (`décembre`,
+/// `December`, `diciembre`).
+const fn months(t: &Messages) -> [&'static str; 12] {
+    [
+        t.january,
+        t.february,
+        t.march,
+        t.april,
+        t.may,
+        t.june,
+        t.july,
+        t.august,
+        t.september,
+        t.october,
+        t.november,
+        t.december,
+    ]
+}
+
+/// A day and its month as `lang` writes them in a sentence: `16 décembre` and `1er décembre`,
+/// `16 December`, `16 de diciembre`. `None` for a month that is not 1 to 12.
+fn day_and_month(lang: Lang, month: i64, day: i64) -> Option<String> {
+    let t = messages(lang);
+    let name = *months(t).get(usize::try_from(month.checked_sub(1)?).ok()?)?;
+    let day = if day == 1 {
+        t.first_day_of_month.to_owned()
+    } else {
+        day.to_string()
+    };
+    Some(fill(t.date_day_month, &[("day", &day), ("month", name)]))
+}
+
+/// A day with its year, such as `16 décembre 2026`, `16 December 2026` or `16 de diciembre de
+/// 2026`, from `date` written `YYYY-MM-DD`. `None` for any other text and for a day that does
+/// not exist: the caller then writes no date, never a wrong one.
+pub(crate) fn long_date(lang: Lang, date: &str) -> Option<String> {
+    let (year, month, day) = calendar_day(date)?;
+    Some(fill(
+        messages(lang).date_with_year,
+        &[
+            ("date", &day_and_month(lang, month, day)?),
+            ("year", &year.to_string()),
+        ],
+    ))
+}
+
+/// Largest offset from UTC a time is written with, in seconds. The zones of the world go from
+/// UTC-12 to UTC+14: an offset further than a day is not one, and no time is written with it.
+const MAX_UTC_OFFSET_SECONDS: u32 = 24 * 60 * 60;
+
+/// Seconds in a day.
+const DAY_SECONDS: i64 = 24 * 60 * 60;
+
+/// Year, month (1 for January) and day of the month of the day that is `days` after
+/// 1970-01-01 ("civil from days", Howard Hinnant, public domain): the inverse of the count in
+/// [`weekday_and_day`].
+const fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + if month <= 2 { 1 } else { 0 };
+    (year, month, day)
+}
+
+/// Whether `lang` writes the hour of a time with two digits: `06:05` in English, when French
+/// writes `6 h 05` and Spanish `6:05`.
+const fn two_digit_hour(lang: Lang) -> bool {
+    match lang {
+        Lang::En => true,
+        Lang::Fr | Lang::Es => false,
+    }
+}
+
+/// A day and a time without their year, short, as `lang` writes them: `17 décembre à 10 h 05`,
+/// `17 December at 10:05`, `17 de diciembre, 10:05`. The time is `instant` on the clock of a
+/// place whose offset from UTC is `utc_offset_seconds` at that instant, east positive: the
+/// caller gives the offset, and no time zone database is needed. `None` for an offset that is
+/// not one and for an instant out of the calendar: the caller then writes no date.
+pub(crate) fn date_time(lang: Lang, instant: Timestamp, utc_offset_seconds: i32) -> Option<String> {
+    if utc_offset_seconds.unsigned_abs() > MAX_UTC_OFFSET_SECONDS {
+        return None;
+    }
+    let seconds = i64::try_from(instant.0 / 1000)
+        .ok()?
+        .checked_add(i64::from(utc_offset_seconds))?;
+    let (year, month, day) = civil_from_days(seconds.div_euclid(DAY_SECONDS));
+    if !(1970..=9999).contains(&year) {
+        return None;
+    }
+    let second_of_day = seconds.rem_euclid(DAY_SECONDS);
+    let (hour, minute) = (second_of_day / 3600, second_of_day % 3600 / 60);
+    let hour = if two_digit_hour(lang) {
+        format!("{hour:02}")
+    } else {
+        hour.to_string()
+    };
+    Some(fill(
+        messages(lang).date_at_time,
+        &[
+            ("date", &day_and_month(lang, month, day)?),
+            ("hour", &hour),
+            ("minute", &format!("{minute:02}")),
+        ],
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         SnowHeadline, grouped, highest, highest_first, known_sky, leads, long_day, number,
         short_day, signed, sky, sky_icon, snow_headline, temperatures, tenths, weekday, with_unit,
     };
+    use super::{civil_from_days, date_time, long_date};
     use crate::i18n::Lang;
     use core::cmp::Ordering;
+    use ubac_core::status::Timestamp;
 
     const FR: Lang = Lang::Fr;
     const EN: Lang = Lang::En;
@@ -638,5 +764,110 @@ mod tests {
         }
         assert_eq!(long_day(FR, ""), "");
         assert_eq!(long_day(FR, "demain"), "Demain");
+    }
+
+    // Issue #64. 1 797 498 300 s is 2026-12-17T09:05:00Z (`date -u -r 1797498300`): 10:05 at a
+    // station of France or Spain, whose offset Open-Meteo gave as 3 600 s that day.
+    const FETCHED: Timestamp = Timestamp(1_797_498_300_000);
+
+    #[test]
+    fn date_time_is_written_in_each_language_on_the_clock_of_the_station() {
+        assert_eq!(
+            date_time(FR, FETCHED, 3600).as_deref(),
+            Some("17 décembre à 10 h 05")
+        );
+        assert_eq!(
+            date_time(EN, FETCHED, 3600).as_deref(),
+            Some("17 December at 10:05")
+        );
+        assert_eq!(
+            date_time(ES, FETCHED, 3600).as_deref(),
+            Some("17 de diciembre, 10:05")
+        );
+    }
+
+    #[test]
+    fn date_time_follows_the_offset_across_midnight_and_the_year() {
+        // 2026-12-17T09:05Z is the morning before in Vancouver and the evening in Tokyo.
+        assert_eq!(
+            date_time(EN, FETCHED, -8 * 3600).as_deref(),
+            Some("17 December at 01:05")
+        );
+        assert_eq!(
+            date_time(FR, FETCHED, -10 * 3600).as_deref(),
+            Some("16 décembre à 23 h 05")
+        );
+        assert_eq!(
+            date_time(ES, FETCHED, 9 * 3600).as_deref(),
+            Some("17 de diciembre, 18:05")
+        );
+        // 2026-12-31T23:30:00Z: the first of January east of Greenwich, half past five in India.
+        let new_year_eve = Timestamp(1_798_759_800_000);
+        assert_eq!(
+            date_time(FR, new_year_eve, 3600).as_deref(),
+            Some("1er janvier à 0 h 30")
+        );
+        assert_eq!(
+            date_time(EN, new_year_eve, 19_800).as_deref(),
+            Some("1 January at 05:00")
+        );
+        assert_eq!(
+            date_time(ES, new_year_eve, 0).as_deref(),
+            Some("31 de diciembre, 23:30")
+        );
+        // The seconds and the milliseconds are dropped, never rounded up to the next minute.
+        assert_eq!(
+            date_time(FR, Timestamp(FETCHED.0 + 59_999), 0).as_deref(),
+            Some("17 décembre à 9 h 05")
+        );
+    }
+
+    #[test]
+    fn date_time_writes_nothing_for_an_offset_or_an_instant_it_cannot_place() {
+        assert_eq!(date_time(FR, FETCHED, 86_401), None);
+        assert_eq!(date_time(FR, FETCHED, i32::MIN), None);
+        assert_eq!(date_time(FR, Timestamp(u64::MAX), 0), None);
+        assert_eq!(date_time(FR, Timestamp(0), -3600), None, "before 1970");
+        assert_eq!(
+            date_time(FR, Timestamp(0), 0).as_deref(),
+            Some("1er janvier à 0 h 00")
+        );
+    }
+
+    #[test]
+    fn civil_from_days_is_the_calendar_of_the_days_since_1970() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
+        assert_eq!(civil_from_days(59), (1970, 3, 1));
+        // 2024-02-29 and 2026-12-17: 19 782 and 20 804 days after 1970-01-01.
+        assert_eq!(civil_from_days(19_782), (2024, 2, 29));
+        assert_eq!(civil_from_days(20_804), (2026, 12, 17));
+    }
+
+    #[test]
+    fn long_date_is_written_in_each_language_and_refuses_what_is_no_day() {
+        assert_eq!(
+            long_date(FR, "2026-12-16").as_deref(),
+            Some("16 décembre 2026")
+        );
+        assert_eq!(
+            long_date(EN, "2026-12-16").as_deref(),
+            Some("16 December 2026")
+        );
+        assert_eq!(
+            long_date(ES, "2026-12-16").as_deref(),
+            Some("16 de diciembre de 2026")
+        );
+        assert_eq!(
+            long_date(FR, "2027-01-01").as_deref(),
+            Some("1er janvier 2027")
+        );
+        assert_eq!(
+            long_date(ES, "2027-08-01").as_deref(),
+            Some("1 de agosto de 2027")
+        );
+        for date in ["", "2026-12-32", "2026-02-30", "2026-13-01", "16/12/2026"] {
+            assert_eq!(long_date(FR, date), None, "{date}");
+        }
     }
 }

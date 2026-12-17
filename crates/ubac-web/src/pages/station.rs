@@ -11,7 +11,8 @@ use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay,
 };
 use crate::format::{
-    SnowHeadline, known_sky, number, short_day, signed, sky_icon, snow_headline, tenths, with_unit,
+    SnowHeadline, date_time, known_sky, long_date, number, short_day, signed, sky_icon,
+    snow_headline, tenths, with_unit,
 };
 use crate::i18n::{Lang, Messages, fill, language_in, messages, plural};
 use crate::summary::Summary;
@@ -706,6 +707,29 @@ impl PisteBar {
     }
 }
 
+/// The sentence that dates the forecast of `bulletin`, written in `lang`: when it was fetched
+/// from Open-Meteo, on the clock of the station, such as `Prévision récupérée le 17 décembre à
+/// 10 h 05 (heure de la station).` The time is the one kept with the forecast, so a page written
+/// from a stored forecast says when that forecast was fetched. `None` when the bulletin does not
+/// know it: the page then names Open-Meteo without a date.
+fn forecast_fetched(lang: Lang, bulletin: &StationBulletin) -> Option<String> {
+    let fetched = bulletin.fetched?;
+    let date = date_time(lang, fetched.at, fetched.utc_offset_seconds)?;
+    Some(fill(messages(lang).forecast_fetched, &[("date", &date)]))
+}
+
+/// The sentence that dates the ski domain, written in `lang`: the day OpenSkiData finished
+/// building the dump its file was written from, such as `Export OpenSkiData du 16 décembre 2026
+/// (UTC).` The day is the UTC one, and the sentence says so: a dump is built once for the whole
+/// world, and its day in the zone of the station would need an offset the domain file does not
+/// hold. `None` for a station without a domain file and for a file without a date: the page then
+/// names the sources of the domain alone.
+fn domain_dated(lang: Lang, domain: Option<&DomainSummary>) -> Option<String> {
+    let built_at = domain?.dump_built_at.as_ref()?;
+    let date = long_date(lang, built_at.utc_day())?;
+    Some(fill(messages(lang).area_dump_date, &[("date", &date)]))
+}
+
 /// The summary of a station as its page shows it: the text, and the credit Wikipedia asks for.
 #[derive(Debug, PartialEq)]
 struct SummaryView<'a> {
@@ -764,6 +788,13 @@ pub(super) struct StationPage<'a> {
     /// The note under the week, which names the altitude of the forecast, or both of them and
     /// which one the new snow of the week and the mark of a strong wind are read at.
     week_note: String,
+    /// When the forecast was fetched, written after the two notes that name Open-Meteo: the
+    /// one of the bulletin of the day and the one of the week. Every forecast block of the page
+    /// comes from one fetch, so the other blocks do not repeat it. `None` when it is not known.
+    forecast_fetched: Option<String>,
+    /// The date of the OpenSkiData dump, written after the sources of the domain. `None` when
+    /// the domain file holds none.
+    domain_dated: Option<String>,
     lat: f64,
     lon: f64,
     /// `None` when there is no forecast: the page says so and keeps its dashes.
@@ -843,6 +874,8 @@ impl<'a> StationPage<'a> {
             key_figures: key_figures(lang, domain.as_ref()),
             forecast_around: either(t.forecast_at_both, t.forecast_around),
             week_note: either(t.week_note_both, t.week_note),
+            forecast_fetched: bulletin.and_then(|bulletin| forecast_fetched(lang, bulletin)),
+            domain_dated: domain_dated(lang, domain.as_ref()),
             lat: station.lat,
             lon: station.lon,
             figures: bulletin.and_then(|bulletin| Figures::new(lang, bulletin)),
@@ -877,14 +910,15 @@ impl<'a> StationPage<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Cell, Ends, Figures, PisteBar, StationPage, Table, Tile, WHOLE, key_figures, shares,
+        Cell, Ends, Figures, PisteBar, StationPage, Table, Tile, WHOLE, domain_dated,
+        forecast_fetched, key_figures, shares,
     };
     use crate::domain::{DomainSummary, domain_summary};
     use crate::forecast::tests_support::{
         day, gourette_bottom_top_bulletin, gourette_bulletin, gourette_detailed_bulletin,
         station_days, three_stations,
     };
-    use crate::forecast::{LowerBulletin, StationBulletin, StationDay};
+    use crate::forecast::{FetchTime, LowerBulletin, StationBulletin, StationDay};
     use crate::format::SnowHeadline;
     use crate::i18n::Lang;
     use crate::pages::tests_support::{icon_names, symbol_names, without_icons};
@@ -892,6 +926,7 @@ mod tests {
     use std::collections::BTreeMap;
     use ubac_core::domain::WayCategory;
     use ubac_core::stations::STATIONS;
+    use ubac_core::status::Timestamp;
 
     /// Labels and values of some tiles.
     fn texts(tiles: &[Tile]) -> Vec<(&str, &str)> {
@@ -2214,5 +2249,136 @@ mod tests {
         ] {
             assert!(!page.contains(absent), "the page holds: {absent}");
         }
+    }
+
+    /// 2026-12-17T09:05:00Z, 10:05 at Gourette: Open-Meteo gave an offset of 3 600 s that day.
+    const FETCHED: FetchTime = FetchTime {
+        at: Timestamp(1_797_498_300_000),
+        utc_offset_seconds: 3600,
+    };
+
+    /// The detailed bulletin of Gourette, fetched at [`FETCHED`].
+    fn dated_bulletin() -> StationBulletin {
+        StationBulletin {
+            fetched: Some(FETCHED),
+            ..gourette_detailed_bulletin()
+        }
+    }
+
+    // Issue #64.
+    #[test]
+    fn forecast_is_dated_in_each_language_on_the_clock_of_the_station() {
+        let bulletin = dated_bulletin();
+
+        let sentences = Lang::ALL.map(|lang| forecast_fetched(lang, &bulletin));
+
+        assert_eq!(
+            sentences.each_ref().map(Option::as_deref),
+            [
+                Some("Prévision récupérée le 17 décembre à 10 h 05 (heure de la station)."),
+                Some("Forecast fetched on 17 December at 10:05 (resort time)."),
+                Some("Previsión obtenida el 17 de diciembre, 10:05 (hora de la estación)."),
+            ]
+        );
+    }
+
+    // The date follows the two notes that name Open-Meteo, the one of the bulletin of the day
+    // and the one of the week, and no other block repeats it.
+    #[test]
+    fn page_dates_its_forecast_where_it_names_open_meteo() {
+        let bulletin = dated_bulletin();
+        let fetched = "Prévision récupérée le 17 décembre à 10 h 05 (heure de la station).";
+
+        let page = StationPage::new(Lang::Fr, three_stations()[1], "", Some(&bulletin), None)
+            .render()
+            .expect("should write the page");
+
+        assert!(
+            page.contains(&format!(
+                "<p class=\"note\">Prévision d’un modèle Open-Meteo, pas un relevé. {fetched}</p>"
+            )),
+            "the note of the bulletin of the day"
+        );
+        assert!(
+            page.contains(&format!(
+                "L’isotherme 0 °C est celle de midi. {fetched}</p>"
+            )),
+            "the note of the week"
+        );
+        assert_eq!(page.matches(fetched).count(), 2);
+    }
+
+    #[test]
+    fn forecast_without_its_fetch_time_names_its_source_alone() {
+        let bulletin = gourette_detailed_bulletin();
+        // A time without a zone it can be written in is no date either.
+        let unplaced = StationBulletin {
+            fetched: Some(FetchTime {
+                utc_offset_seconds: i32::MAX,
+                ..FETCHED
+            }),
+            ..gourette_detailed_bulletin()
+        };
+
+        for lang in Lang::ALL {
+            assert_eq!(forecast_fetched(lang, &bulletin), None, "{lang}");
+            assert_eq!(forecast_fetched(lang, &unplaced), None, "{lang}");
+        }
+        let page = StationPage::new(Lang::Fr, three_stations()[1], "", Some(&bulletin), None)
+            .render()
+            .expect("should write the page");
+        assert!(
+            page.contains("<p class=\"note\">Prévision d’un modèle Open-Meteo, pas un relevé.</p>")
+        );
+        assert!(page.contains("L’isotherme 0 °C est celle de midi.</p>"));
+        assert!(!page.contains("récupérée"), "a date without a fetch time");
+    }
+
+    // The files of `data/domains` are those of the dump built at 2026-12-16T23:43:57.227Z.
+    #[test]
+    fn domain_is_dated_by_its_dump_in_each_language() {
+        let domain = domain_summary("gourette");
+
+        let sentences = Lang::ALL.map(|lang| domain_dated(lang, domain.as_ref()));
+        let page = StationPage::new(Lang::Fr, three_stations()[1], "", None, None)
+            .render()
+            .expect("should write the page");
+
+        assert_eq!(
+            sentences.each_ref().map(Option::as_deref),
+            [
+                Some("Export OpenSkiData du 16 décembre 2026 (UTC)."),
+                Some("OpenSkiData export of 16 December 2026 (UTC)."),
+                Some("Exportación de OpenSkiData del 16 de diciembre de 2026 (UTC)."),
+            ]
+        );
+        assert!(
+            page.contains("(ODbL), Skimap.org. Export OpenSkiData du 16 décembre 2026 (UTC).</p>"),
+            "the date follows the sources of the domain"
+        );
+    }
+
+    #[test]
+    fn domain_file_without_a_date_names_its_sources_alone() {
+        let old = summary(r#"{"km":{"easy":1.25,"remontee":3},"ways":[]}"#);
+        let impossible = summary(r#"{"km":{},"dump_built_at":"2026-02-30T23:43:57Z","ways":[]}"#);
+        let mut page = StationPage::new(Lang::Fr, three_stations()[1], "", None, None);
+
+        for lang in Lang::ALL {
+            assert_eq!(domain_dated(lang, Some(&old)), None, "{lang}");
+            assert_eq!(
+                domain_dated(lang, Some(&impossible)),
+                None,
+                "{lang}: no 30 February"
+            );
+            assert_eq!(domain_dated(lang, None), None, "{lang}: no domain file");
+        }
+        page.domain_dated = domain_dated(Lang::Fr, Some(&old));
+        let html = page.render().expect("should write the page");
+        assert!(html.contains("(ODbL), Skimap.org.</p>"));
+        assert!(
+            !html.contains("Export OpenSkiData"),
+            "a date the file does not hold"
+        );
     }
 }

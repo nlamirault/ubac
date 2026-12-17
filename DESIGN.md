@@ -659,7 +659,7 @@ du jour" (snow on the ground, fresh snow of the day, maximum wind) and "En ce mo
 0 °C level). In the first group the fresh snow is the figure in `#FF4D4F`; the second group has the modifier `.calme`
 and no red figure, so the card keeps one thing to read first. A measure Open-Meteo did not give has no tile, and a
 forecast without current conditions has no second group. The card ends with the note that says this is a model
-forecast, not a reading.
+forecast, not a reading, and when it was fetched: see "Notes and footer".
 
 ### Bottom and top of the pistes (`.ends`, `.pair`, `.upper`, `.lower`)
 
@@ -799,7 +799,25 @@ These elements sit on map tiles of unknown colour, so they carry a shadow, as th
 
 ### Notes and footer
 
-`.note` is 14px `#555B63` (`#D0D4D9` on the band) and carries sources, limits and safety advice. The footer is 14px
+`.note` is 14px `#555B63` (`#D0D4D9` on the band) and carries sources, limits and safety advice.
+
+A note that names a source also dates it, in the same `.note` and in the language of the page: the date is one more
+sentence after the source, never a block, a badge or an icon of its own. On a station page:
+
+- **The forecast** is dated by its fetch from Open-Meteo, on the clock of the station: "Prévision récupérée le 17
+  décembre à 10 h 05 (heure de la station)." ("Forecast fetched on 17 December at 10:05 (resort time).", "Previsión
+  obtenida el 17 de diciembre, 10:05 (hora de la estación)."). The sentence follows the two notes that name
+  Open-Meteo, the one that ends the dark card and the one under the week. Every forecast block of the page comes
+  from one fetch, so the tiles of the moment, the tables and the later days do not repeat it. A forecast served from
+  the cache keeps the time of its fetch: the page never shows the time it was written at.
+- **The ski domain** is dated by its OpenSkiData dump, after its sources: "Export OpenSkiData du 16 décembre 2026
+  (UTC)." The day is the one the dump was built, in UTC, and the note says so.
+- **The Wikipedia summary** has no date: its note names the article, which holds its own history.
+
+A date that is not known is left out and the source stays alone: no dash, no "unknown", and never the date of the
+request in its place. The server writes every date; no script computes or localises one.
+
+The footer is 14px
 `#555B63`, three blocks pushed apart: the tagline, the data credits, which end with a link to the About page
 (`/{lang}/about`), and the language switch.
 
@@ -832,7 +850,8 @@ Do:
 - Mark selection by inverting the ground: white on the band, `#111315` on white.
 - Use `#B3261E` for red text on white, and `#111315` for text on red.
 - End headings with a full stop and keep them to a few words.
-- Write the unit after every number, and say where the figure comes from in a `.note`.
+- Write the unit after every number, and say where the figure comes from in a `.note`, with its date when it is
+  known.
 - Keep interactive elements at least 44px tall, with the 3px focus ring.
 - Say failures in words where the content would be, and hide controls that cannot work.
 - Pair every piste color with its label.

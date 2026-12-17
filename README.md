@@ -61,6 +61,14 @@ files and deploy. A station page shows the new domain within a day, the time a b
   `https://skimap.org/skiareas/view/<identifier>`. It is a link only: the piste maps belong to their publishers, and
   the site fetches, stores and relays none of them. On 2026-12-16, eight of the eleven stations have the link; Ax 3
   Domaines, Les Angles and Saint-Lary do not.
+- **The date of the dump.** A domain file holds the time OpenSkiData finished building the dump it was written
+  from, `"dump_built_at": "2026-12-16T23:43:57.227Z"`, and the station page writes its day after the sources of the
+  domain: "Export OpenSkiData du 16 décembre 2026 (UTC)." The time is the `run.finishedAt` of
+  `https://tiles.openskimap.org/metadata.json`, which OpenSkiData publishes for automated downloads; it is never the
+  day the generator ran. The generator reads that small file before and after the three files of the dump and keeps
+  the time in `.cache/openskidata/built` only when both readings agree. A dump rebuilt during the download, a
+  `metadata.json` that cannot be read and a cache filled before the date existed give domain files without
+  `dump_built_at`, and the page then names its sources without a date. The generator says which case it is in.
 - **When it fails.** A station without `ski_area`, or whose ski area is not in the dump or has no piste or no lift
   in it, stops the generation with the name of the station, and no file is written. So does a dump the generator cannot read: OpenSkiData says its
   formats are not stable, and `crates/ubac-openskidata/src/lib.rs` follows
@@ -242,8 +250,19 @@ that reads the same at both ends on every day of a table is shown once, and a no
 
 `/api/forecast/{slug}` answers these forecasts under `levels`, one entry per altitude asked, each with its `level`
 (`bottom` and `top`, or `reference` alone), its `altitude` and its forecast (`meteo`), next to the reference `alt`
-of the station. Its `version` changes with its shape (3 since `levels`; version 2 held one forecast under `meteo`):
-a stored answer of another version, or of other altitudes than the ones the station is asked at, is asked again.
+of the station. Its `version` changes with its shape (4 since `fetched_at`; version 3 brought `levels`, and
+version 2 held one forecast under `meteo`): a stored answer of another version, or of other altitudes than the ones
+the station is asked at, is asked again.
+
+The answer also holds `fetched_at`, the time the forecasts were received from Open-Meteo, in milliseconds since the
+Unix epoch, and each forecast keeps the `utc_offset_seconds` of the Open-Meteo answer: the requests send
+`timezone=auto`, so it is the offset of the time zone of the station (3 600 for Gourette on 2026-12-17, with
+`"timezone":"Europe/Paris"`). The station page writes the time of the fetch with that offset, "Prévision récupérée
+le 17 décembre à 10 h 05 (heure de la station).", and the Worker bundle holds no time zone database. The Worker
+stores the time with the forecast, so a page written from the stored answer shows the time of the fetch, not the
+time it is served at. A forecast is stored for 30 minutes and a page is kept 5 minutes by a browser: a page shows a
+fetch time that is at most 35 minutes old. A forecast without `fetched_at` or without an offset is shown with its
+source alone. The clock is a value of the state of the router (`Upstream::clock`), which the tests replace.
 The home page, the country pages, the map of every station and `/api/stations` keep their query, the single
 reference altitude, their seven days and their JSON.
 
