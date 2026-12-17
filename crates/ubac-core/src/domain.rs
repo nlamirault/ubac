@@ -98,6 +98,104 @@ impl From<SkimapId> for String {
     }
 }
 
+/// A text that is not a time of the form [`DumpTime`] keeps.
+#[derive(Debug, PartialEq, Eq)]
+pub struct InvalidDumpTime(pub String);
+
+impl core::fmt::Display for InvalidDumpTime {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "\"{}\" is not a UTC time written YYYY-MM-DDTHH:MM:SS, with or without a fraction, \
+             and a Z",
+            self.0
+        )
+    }
+}
+
+impl core::error::Error for InvalidDumpTime {}
+
+/// When OpenSkiData finished building the dump a domain file was written from: the
+/// `run.finishedAt` of the `metadata.json` of the dump, kept as it is written there, such as
+/// `2026-12-16T23:43:57.227Z`. It is a time in UTC, and nothing else is accepted: the station
+/// page prints its day, so a text of another shape must never reach it.
+///
+/// Only the shape and the range of each number are checked, not that the day exists in its
+/// month: the page checks the calendar when it writes the day, and writes none it cannot read.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct DumpTime(String);
+
+impl DumpTime {
+    /// Length of `YYYY-MM-DD`, the day at the start of the time.
+    const DAY_LENGTH: usize = 10;
+
+    /// The whole time, as the dump writes it.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The UTC day of the time, written `YYYY-MM-DD`.
+    pub fn utc_day(&self) -> &str {
+        &self.0[..Self::DAY_LENGTH]
+    }
+
+    /// Whether `text` is `YYYY-MM-DDTHH:MM:SS`, an optional fraction of a second, and `Z`.
+    fn well_formed(text: &str) -> bool {
+        let Some(time) = text.strip_suffix('Z') else {
+            return false;
+        };
+        let (seconds, fraction) = match time.split_once('.') {
+            Some((seconds, fraction)) => (seconds, Some(fraction)),
+            None => (time, None),
+        };
+        let digits =
+            |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        if fraction.is_some_and(|fraction| !digits(fraction) || fraction.len() > 9) {
+            return false;
+        }
+        // The pattern of the time: a digit for `0`, the separator itself otherwise.
+        let pattern = b"0000-00-00T00:00:00";
+        let shaped = seconds.len() == pattern.len()
+            && seconds.bytes().zip(pattern).all(|(byte, expected)| {
+                if *expected == b'0' {
+                    byte.is_ascii_digit()
+                } else {
+                    byte == *expected
+                }
+            });
+        if !shaped {
+            return false;
+        }
+        // Every slice below holds two ASCII digits: the shape was checked above.
+        let number = |start: usize| seconds[start..start + 2].parse::<u32>().unwrap_or(u32::MAX);
+        (1..=12).contains(&number(5))
+            && (1..=31).contains(&number(8))
+            && number(11) < 24
+            && number(14) < 60
+            // 60 is a leap second.
+            && number(17) <= 60
+    }
+}
+
+impl TryFrom<String> for DumpTime {
+    type Error = InvalidDumpTime;
+
+    fn try_from(time: String) -> Result<Self, Self::Error> {
+        if Self::well_formed(&time) {
+            Ok(Self(time))
+        } else {
+            Err(InvalidDumpTime(time))
+        }
+    }
+}
+
+impl From<DumpTime> for String {
+    fn from(time: DumpTime) -> Self {
+        time.0
+    }
+}
+
 /// The key figures of a ski domain, which the header of the station page shows next to the
 /// kilometres of pistes. Each one is `None` when the generator could not compute it: the page
 /// then leaves it out.
@@ -132,6 +230,11 @@ pub struct SkiDomain {
     /// Number of lifts in operation, a lift drawn as several ways counted once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifts: Option<u32>,
+    /// When OpenSkiData finished building the dump the file was written from: the station page
+    /// dates the domain with it. Left out of the file when the generator could not tell which
+    /// build its dump was; a file written before the date existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dump_built_at: Option<DumpTime>,
     /// The pistes and the lifts of the domain.
     pub ways: Vec<DomainWay>,
 }
@@ -149,7 +252,7 @@ impl SkiDomain {
 
 #[cfg(test)]
 mod tests {
-    use super::{InvalidSkimapId, KeyFigures, SkiDomain, SkimapId};
+    use super::{DumpTime, InvalidDumpTime, InvalidSkimapId, KeyFigures, SkiDomain, SkimapId};
 
     #[test]
     fn skimap_identifier_is_digits_only() {
@@ -224,5 +327,68 @@ mod tests {
             serde_json::to_string(&domain).expect("should serialize"),
             text
         );
+    }
+
+    // Issue #64. The time is the `run.finishedAt` read in the `metadata.json` of the dump on
+    // 2026-12-17.
+    #[test]
+    fn dump_time_is_a_utc_time_and_gives_its_day() {
+        for time in ["2026-12-16T23:43:57.227Z", "2026-12-16T23:43:57Z"] {
+            let parsed = DumpTime::try_from(time.to_owned()).expect("should accept a UTC time");
+
+            assert_eq!(parsed.as_str(), time);
+            assert_eq!(parsed.utc_day(), "2026-12-16");
+        }
+        for time in [
+            "",
+            "2026-12-16",
+            "2026-12-16T23:43:57",
+            "2026-12-16T23:43:57+01:00",
+            "2026-12-16 23:43:57Z",
+            "2026-13-16T23:43:57Z",
+            "2026-12-32T23:43:57Z",
+            "2026-12-16T24:43:57Z",
+            "2026-12-16T23:60:57Z",
+            "2026-12-16T23:43:57.Z",
+            "2026-12-16T23:43:57.2x7Z",
+            "٢٠٢٦-12-16T23:43:57Z",
+            "<b>2026-12-16T23:43:57Z",
+        ] {
+            assert_eq!(
+                DumpTime::try_from(time.to_owned()),
+                Err(InvalidDumpTime(time.to_owned())),
+                "{time}"
+            );
+        }
+    }
+
+    // A file written before the date existed still parses and is written back without it; a
+    // date is written between the key figures and the ways, and one that is no UTC time is
+    // refused with the whole file.
+    #[test]
+    fn dump_time_is_optional_and_written_after_the_key_figures() {
+        let old = r#"{"km":{},"lifts":12,"ways":[]}"#;
+        let dated = r#"{"km":{},"lifts":12,"dump_built_at":"2026-12-16T23:43:57.227Z","ways":[]}"#;
+
+        let without: SkiDomain = serde_json::from_str(old).expect("should parse an old file");
+        let with: SkiDomain = serde_json::from_str(dated).expect("should parse a dated file");
+
+        assert_eq!(without.dump_built_at, None);
+        assert_eq!(
+            serde_json::to_string(&without).expect("should serialize"),
+            old
+        );
+        assert_eq!(
+            with.dump_built_at.as_ref().map(DumpTime::utc_day),
+            Some("2026-12-16")
+        );
+        assert_eq!(
+            serde_json::to_string(&with).expect("should serialize"),
+            dated
+        );
+        let error =
+            serde_json::from_str::<SkiDomain>(r#"{"km":{},"dump_built_at":"yesterday","ways":[]}"#)
+                .expect_err("should refuse the time");
+        assert!(error.to_string().contains("is not a UTC time"), "{error}");
     }
 }

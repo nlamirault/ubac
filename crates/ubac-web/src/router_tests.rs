@@ -6,7 +6,7 @@
 //! answers a recorded answer and keeps what each request asked: no test here reaches another
 //! host.
 use crate::cache::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK};
-use crate::forecast::{Altitudes, station_forecast};
+use crate::forecast::{Altitudes, FetchTime, page_station_bulletin, station_forecast};
 use crate::pages::tests_support::without_icons;
 use crate::router_with;
 use crate::security::security_tests::{
@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
 use ubac_core::USER_AGENT;
 use ubac_core::stations::{STATIONS, station_par_slug, stations_in_country};
+use ubac_core::status::Timestamp;
 
 /// Recorded answer for Gourette alone: a single object.
 const ONE_STATION: &str = include_str!("../tests/fixtures/open-meteo-one-station-arome.json");
@@ -346,7 +347,7 @@ async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
     let weather = json(answer(forecasts_from(&endpoint), "/api/forecast/gourette").await).await;
     let bulletin = json(answer(forecasts_from(&endpoint), "/api/stations/fr").await).await;
 
-    assert_eq!(weather["version"], 3);
+    assert_eq!(weather["version"], 4);
     assert_eq!(
         weather.get("meteo"),
         None,
@@ -532,6 +533,114 @@ async fn station_page_asks_open_meteo_once_for_its_detailed_forecast() {
     );
 }
 
+/// 2026-12-17T09:05:00Z: the time of the clock a test dates its fetch with. 10:05 at Gourette,
+/// whose recorded answers hold `"utc_offset_seconds":3600`.
+const FETCHED_AT: Timestamp = Timestamp(1_797_498_300_000);
+
+/// The clock of a test at the time of the fetch.
+fn clock_at_the_fetch() -> Timestamp {
+    FETCHED_AT
+}
+
+/// The clock of a test 25 minutes after [`FETCHED_AT`], while the forecast is still stored.
+fn clock_later() -> Timestamp {
+    Timestamp(FETCHED_AT.0 + 25 * 60 * 1000)
+}
+
+// Issue #64. The clocks are injected: no test waits. The store is the stand-in the tests have
+// for the cache of the Worker, under a key only this test uses.
+#[tokio::test]
+async fn stored_forecast_served_later_keeps_the_time_of_its_fetch() {
+    let (endpoint, queries) = open_meteo_answering(BOTTOM_TOP).await;
+    let station = station_par_slug("gourette").expect("should be a known station");
+    let key = Some("test://served-later/api/forecast/gourette");
+    let fetched = Some(FetchTime {
+        at: FETCHED_AT,
+        utc_offset_seconds: 3600,
+    });
+
+    let first = page_station_bulletin(&endpoint, key, station, clock_at_the_fetch)
+        .await
+        .expect("should fetch the forecast");
+    let later = page_station_bulletin(&endpoint, key, station, clock_later)
+        .await
+        .expect("should read the stored forecast");
+    // Without a key nothing is stored, as on the local server: the forecast is fetched again
+    // and dated by the clock of that fetch.
+    let again = page_station_bulletin(&endpoint, None, station, clock_later)
+        .await
+        .expect("should fetch the forecast again");
+
+    assert_eq!(first.fetched, fetched);
+    assert_eq!(
+        later.fetched, fetched,
+        "the stored forecast took the time it was served at"
+    );
+    assert_eq!(later.dates, first.dates);
+    assert_eq!(
+        again.fetched,
+        Some(FetchTime {
+            at: clock_later(),
+            utc_offset_seconds: 3600,
+        })
+    );
+    assert_eq!(
+        received(&queries).len(),
+        2,
+        "the stored forecast was asked again"
+    );
+}
+
+// The page and /api/forecast/{slug} date the forecast with the clock of the router, in the zone
+// the answer of Open-Meteo names.
+#[tokio::test]
+async fn station_page_and_its_forecast_route_carry_the_time_of_the_fetch() {
+    let (endpoint, _) = open_meteo_answering(BOTTOM_TOP).await;
+    let site = || {
+        router_with(Upstream {
+            forecast_endpoint: endpoint.clone(),
+            clock: clock_at_the_fetch,
+            ..offline()
+        })
+    };
+
+    let weather = json(answer(site(), "/api/forecast/gourette").await).await;
+    let pages = [
+        (
+            "/fr/resort/gourette",
+            "Prévision récupérée le 17 décembre à 10 h 05 (heure de la station).",
+        ),
+        (
+            "/en/resort/gourette",
+            "Forecast fetched on 17 December at 10:05 (resort time).",
+        ),
+        (
+            "/es/resort/gourette",
+            "Previsión obtenida el 17 de diciembre, 10:05 (hora de la estación).",
+        ),
+    ];
+
+    assert_eq!(weather["fetched_at"], json!(FETCHED_AT.0));
+    assert_eq!(weather["levels"][0]["meteo"]["utc_offset_seconds"], 3600);
+    for (path, fetched) in pages {
+        let page = text(answer(site(), path).await).await;
+
+        assert_eq!(page.matches(fetched).count(), 2, "{path}");
+    }
+}
+
+// A page without its forecast has nothing to date: it names no fetch.
+#[tokio::test]
+async fn station_page_without_its_forecast_shows_no_fetch_time() {
+    let page = text(answer(router_with(offline()), "/fr/resort/gourette").await).await;
+
+    assert!(
+        !page.contains("récupérée"),
+        "a fetch time without a forecast"
+    );
+    assert!(page.contains("Export OpenSkiData du 16 décembre 2026 (UTC)."));
+}
+
 #[tokio::test]
 async fn unknown_slug_or_country_gives_404_without_an_upstream_call() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
@@ -678,8 +787,8 @@ async fn pistes_of_a_known_slug_are_its_domain_file_and_ask_no_other_service() {
 // What `station.js` reads: `km` by category, `ways` with a name, a category and a line of
 // [longitude, latitude] points, and `skimap` when the ski area has a page at Skimap.org. Without
 // `skimap`, the shape is the one the route had before the domain files. The key figures of the
-// header (issue #62) are three more members, which the script does not read: the server writes
-// them in the page.
+// header (issue #62) and the date of the dump (issue #64) are four more members, which the
+// script does not read: the server writes them in the page.
 #[tokio::test]
 async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
     let categories = [
@@ -705,7 +814,7 @@ async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
             .collect();
         assert_eq!(
             members,
-            ["bottom_m", "km", "lifts", "top_m", "ways"],
+            ["bottom_m", "dump_built_at", "km", "lifts", "top_m", "ways"],
             "members of {path}"
         );
         for figure in ["bottom_m", "top_m", "lifts"] {

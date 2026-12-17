@@ -35,7 +35,7 @@
 {% endif %}<div class="tuiles">{% for tile in figures.today %}{% include "tile.html" %}{% endfor %}</div>
 {% if !figures.now.is_empty() %}<p class="surtitre">{{ t.now_overline }}</p>
 <div class="tuiles calme">{% for tile in figures.now %}{% include "tile.html" %}{% endfor %}</div>
-{% endif %}<p class="note">{{ t.forecast_note }}</p>{% else %}<div class="tuiles">
+{% endif %}<p class="note">{{ t.forecast_note }}{% if let Some(fetched) = forecast_fetched %} {{ fetched }}{% endif %}</p>{% else %}<div class="tuiles">
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-sol"/></svg>{{ t.snow_on_ground }}</span><b>– cm</b></div>
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-flocon"/></svg>{{ t.fresh_today }}</span><b>– cm</b></div>
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-vent"/></svg>{{ t.max_wind }}</span><b>– km/h</b></div>
@@ -65,7 +65,7 @@
 {% if let Some(bar) = piste_bar %}<svg class="shares" role="img" aria-label="{{ bar.label }}">{% for share in bar.shares %}<rect class="{{ share.class }}" x="{{ share.x }}%" width="{{ share.width }}%" height="100%"><title>{{ share.text }}</title></rect>{% endfor %}</svg>
 {% endif %}<ul class="domaine" id="domaine"><li><span></span><span>{{ t.area_loading }}</span></li></ul>
 <p id="plan-officiel" class="spaced" data-skimap="https://skimap.org/skiareas/view/" hidden><a class="bouton" rel="noopener">{{ t.official_map }} ›</a> <span class="note">{{ t.on_skimap }}</span></p>
-<p class="note">{{ t.area_note_lead }} <a href="https://openskidata.org/">OpenSkiData</a> / <a href="https://openskimap.org/">OpenSkiMap.org</a>, © <a href="https://www.openstreetmap.org/copyright">{{ t.osm_contributors }}</a> (ODbL), Skimap.org.</p>
+<p class="note">{{ t.area_note_lead }} <a href="https://openskidata.org/">OpenSkiData</a> / <a href="https://openskimap.org/">OpenSkiMap.org</a>, © <a href="https://www.openstreetmap.org/copyright">{{ t.osm_contributors }}</a> (ODbL), Skimap.org.{% if let Some(dated) = domain_dated %} {{ dated }}{% endif %}</p>
 </div>
 <div class="panneau">
 <h2 class="moyen">{{ t.resort_heading }}</h2>
@@ -85,7 +85,7 @@
 {% let table = later.table %}{% include "forecast.html" %}
 <p class="note spaced">{{ t.later_note }}</p>
 </details>
-{% endif %}<p class="note spaced">{{ week_note }}</p>{% else %}<p>{{ t.forecast_unavailable }}</p>{% endif %}
+{% endif %}<p class="note spaced">{{ week_note }}{% if let Some(fetched) = forecast_fetched %} {{ fetched }}{% endif %}</p>{% else %}<p>{{ t.forecast_unavailable }}</p>{% endif %}
 <p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
 </section>
 </main>

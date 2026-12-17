@@ -33,5 +33,12 @@ async fn main() -> anyhow::Result<()> {
         written.len(),
         generator.output_dir.display()
     );
+    match written
+        .first()
+        .and_then(|domain| domain.dump_built_at.as_ref())
+    {
+        Some(built_at) => println!("each one dated by its dump, built at {}", built_at.as_str()),
+        None => println!("none is dated: the build of the dump is not known"),
+    }
     Ok(())
 }
