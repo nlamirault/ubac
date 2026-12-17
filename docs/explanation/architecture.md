@@ -18,15 +18,17 @@ The two targets differ only where the platform does:
 
 - **The cache.** A Worker has the Cache API; the local server has none. The cache sits around the router, in the
   Worker entry point, and the handlers do not know it is there. See [Caching](caching.md).
-- **The clock.** `std::time` has no clock in a Worker. The clock is a value of the state of the router
-  (`Upstream::clock`), which also lets a test give its own.
+- **The forecasts.** The Worker reads them from an R2 bucket its Cron Trigger fills, the local server from the
+  directory `make forecasts` writes. `ForecastFiles` names the place. The pass itself is the same code on both
+  targets: it asks its caller for the HTTP client, the store, the timer and the clock (`Services`), because
+  `std::time` has no clock in a Worker, and a test gives its own.
 - **The domain files of the catalogue.** The Worker reads them from an R2 bucket, the local server from a directory.
   `DomainFiles` names the place, and the handlers ask it without knowing which one it is.
 - **The keys.** Worker secrets on Cloudflare, environment variables locally, both read into the same `Keys`.
 
-Everything a handler needs from the outside world is in that state: the addresses of Open-Meteo, Wikipedia and
-Carto, the keys, the clock. The tests replace the addresses with one where nothing listens, so a test never reaches
-another host and a page is written without its forecast.
+Everything a handler needs from the outside world is in that state: the addresses of Wikipedia and Carto, the
+keys, the places the stored files are read from. The tests replace the addresses with one where nothing listens
+and store the forecasts they need, so a test never reaches another host.
 
 ## Pages written by the server
 
@@ -42,8 +44,8 @@ the back button can return to.
 The `/api/` routes are all kept, as a JSON form of the same data, but the pages call only `/api/domain/{slug}`: a
 page does not fetch its forecast and build itself.
 
-Writing the page on the server has a cost: a page waits for Open-Meteo, and for Wikipedia on a resort page. The
-waits are short (4 and 3 seconds), and a service that fails does not fail the page. The page answers `200` with its
+Writing the page on the server has a cost: a resort page waits for Wikipedia. The wait is short (3 seconds), and
+a service that fails, or a forecast that is not stored, does not fail the page. The page answers `200` with its
 frame and says that the forecast or the description is unavailable, and it is sent with `no-store` so that no cache
 keeps the incomplete page.
 

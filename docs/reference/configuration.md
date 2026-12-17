@@ -17,6 +17,9 @@ At the root of the repository, where `npx wrangler` runs. Its paths are relative
 | `previews`                  | `{}`                             | required by `npx wrangler preview`; a Preview takes the top-level settings |
 | `r2_buckets[0].bucket_name` | `ubac-domains`                   | R2 bucket of the domain files of the catalogue                             |
 | `r2_buckets[0].binding`     | `ubac_domains`                   | name the Worker reads the bucket under (`BUCKET_BINDING`)                  |
+| `r2_buckets[1].bucket_name` | `ubac-forecasts`                 | R2 bucket of the forecasts a pass stores                                   |
+| `r2_buckets[1].binding`     | `ubac_forecasts`                 | name the Worker reads and writes that bucket under                         |
+| `triggers.crons`            | `0 3,11,17 * * *`                | the forecast passes, in UTC: 04:00, 12:00 and 18:00 in Paris in winter     |
 
 The file holds no `vars` entry.
 
@@ -62,20 +65,20 @@ rustup 1.28 or later.
 
 ## Limits written in the code
 
-| Constant                    | Value | File                                  | Meaning                                                          |
-| --------------------------- | ----- | ------------------------------------- | ---------------------------------------------------------------- |
-| `FORECAST_DAYS`             | 7     | `crates/ubac-web/src/forecast.rs`     | days of a bulletin, today included                               |
-| `STATION_FORECAST_DAYS`     | 14    | `crates/ubac-web/src/forecast.rs`     | days of the forecast of a resort page                            |
-| `MAX_LOCATIONS_PER_REQUEST` | 100   | `crates/ubac-web/src/forecast.rs`     | locations in one request to Open-Meteo                           |
-| `MIN_ALTITUDE_SPAN_M`       | 200   | `crates/ubac-web/src/forecast.rs`     | span above which a resort is asked at its bottom and top         |
-| `STRONG_GUST_KMH`           | 60    | `crates/ubac-web/src/forecast.rs`     | gusts above which a day is marked as strong wind                 |
-| `STATION_WEATHER_VERSION`   | 4     | `crates/ubac-web/src/forecast.rs`     | version of the answer of `/api/forecast/{slug}`                  |
-| `ZOOM_MAX`                  | 18    | `crates/ubac-web/src/map.rs`          | finest zoom of the piste tiles                                   |
-| `SATELLITE_MAX_ZOOM`        | 22    | `crates/ubac-web/src/map.rs`          | finest zoom of the satellite tiles                               |
-| `MAX_RESULTS`               | 60    | `crates/ubac-web/src/pages/search.rs` | stations a search lists                                          |
-| `MAX_QUERY_CHARS`           | 64    | `crates/ubac-web/src/pages/search.rs` | characters of a search query                                     |
-| `DOWNLOAD_INTERVAL`         | 24 h  | `crates/ubac-openskidata/src/lib.rs`  | shortest time between two requests of the dump                   |
-| `NETWORK_PATIENCE`          | 60 s  | `crates/ubac-openskidata/src/lib.rs`  | wait for a connection to OpenSkiData and for each part of a file |
+| Constant                    | Value | File                                     | Meaning                                                          |
+| --------------------------- | ----- | ---------------------------------------- | ---------------------------------------------------------------- |
+| `FORECAST_DAYS`             | 7     | `crates/ubac-forecast/src/open_meteo.rs` | days of a bulletin, today included                               |
+| `STATION_FORECAST_DAYS`     | 14    | `crates/ubac-forecast/src/open_meteo.rs` | days of the forecast of a resort page                            |
+| `MAX_LOCATIONS_PER_REQUEST` | 100   | `crates/ubac-forecast/src/open_meteo.rs` | locations in one request to Open-Meteo                           |
+| `MIN_ALTITUDE_SPAN_M`       | 200   | `crates/ubac-forecast/src/altitudes.rs`  | span above which a resort is asked at its bottom and top         |
+| `STRONG_GUST_KMH`           | 60    | `crates/ubac-web/src/forecast.rs`        | gusts above which a day is marked as strong wind                 |
+| `STATION_WEATHER_VERSION`   | 4     | `crates/ubac-forecast/src/station.rs`    | version of the answer of `/api/forecast/{slug}`                  |
+| `ZOOM_MAX`                  | 18    | `crates/ubac-web/src/map.rs`             | finest zoom of the piste tiles                                   |
+| `SATELLITE_MAX_ZOOM`        | 22    | `crates/ubac-web/src/map.rs`             | finest zoom of the satellite tiles                               |
+| `MAX_RESULTS`               | 60    | `crates/ubac-web/src/pages/search.rs`    | stations a search lists                                          |
+| `MAX_QUERY_CHARS`           | 64    | `crates/ubac-web/src/pages/search.rs`    | characters of a search query                                     |
+| `DOWNLOAD_INTERVAL`         | 24 h  | `crates/ubac-openskidata/src/lib.rs`     | shortest time between two requests of the dump                   |
+| `NETWORK_PATIENCE`          | 60 s  | `crates/ubac-openskidata/src/lib.rs`     | wait for a connection to OpenSkiData and for each part of a file |
 
 The lifetimes of the answers and the waits are in [Cache](cache.md).
 

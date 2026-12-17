@@ -18,10 +18,11 @@ The targets of the `Makefile`. `make` alone, or `make help`, lists them.
 | ------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------- |
 | `domains`           | `cargo run --release --package ubac-openskidata`                          | `data/domains/`, for the stations of `data/stations.json` |
 | `domains-catalogue` | `cargo run --release --package ubac-openskidata -- catalogue-domains`     | `.cache/domains/`, for every station of `data/stations/`  |
+| `forecasts`         | `cargo run --release --package ubac-forecast`                             | `.cache/forecasts/`, the forecasts of every station       |
 | `domains-publish`   | `cf r2 buckets objects upload`, once per file                             | the objects of the R2 bucket `ubac-domains`               |
 | `stations`          | `cargo run --release --package ubac-openskidata -- stations $(COUNTRIES)` | `data/stations/` and `data/slugs.json`                    |
 
-The three generator targets download the OpenSkiData dump to `.cache/openskidata/` at most once a day.
+`forecasts` asks Open-Meteo and takes about two minutes. The three generator targets download the OpenSkiData dump to `.cache/openskidata/` at most once a day.
 
 | Variable       | Target            | Default                                     | Meaning                                                  |
 | -------------- | ----------------- | ------------------------------------------- | -------------------------------------------------------- |
@@ -60,10 +61,10 @@ The three generator targets download the OpenSkiData dump to `.cache/openskidata
 
 ## Documentation
 
-| Target     | Command                                     | Effect                                 |
-| ---------- | ------------------------------------------- | -------------------------------------- |
-| `doc`      | `cargo doc --no-deps --all-features`        | writes the rustdoc of the three crates |
-| `doc-open` | `cargo doc --no-deps --all-features --open` | writes the rustdoc and opens it        |
+| Target     | Command                                     | Effect                                |
+| ---------- | ------------------------------------------- | ------------------------------------- |
+| `doc`      | `cargo doc --no-deps --all-features`        | writes the rustdoc of the four crates |
+| `doc-open` | `cargo doc --no-deps --all-features --open` | writes the rustdoc and opens it       |
 
 ## Maintenance
 

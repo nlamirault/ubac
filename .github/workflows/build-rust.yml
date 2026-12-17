@@ -9,7 +9,9 @@ on:
     # tests/ and its askama.toml. ubac-core embeds the station and country files of data/ with
     # include_str!. ubac-web embeds files of assets/, data/domains, web/ and of its tests/fixtures/
     # with include_str! and include_bytes!, and askama compiles the pages of web/. The tests of
-    # ubac-openskidata embed its tests/fixtures/ and read the files of data/domains.
+    # ubac-openskidata embed its tests/fixtures/ and read the files of data/domains. The tests of
+    # ubac-forecast and of ubac-web embed the answers of Open-Meteo recorded in
+    # crates/ubac-forecast/tests/fixtures/.
     paths:
     - "crates/**"
     - "assets/**"
@@ -87,7 +89,8 @@ jobs:
   # dependencies and `cfg(target_arch = "wasm32")` code paths, which the native job never compiles.
   # Only `--lib`: the binary and the integration tests are native only (tokio). The packages are
   # named, never `--workspace`: ubac-openskidata, the generator of the domain files, is a native
-  # crate that ubac-web does not depend on, so this job does not compile it. No Cloudflare
+  # crate that ubac-web does not depend on, so this job does not compile it. ubac-forecast is
+  # named: its library is the forecast pass the scheduled handler of the Worker runs. No Cloudflare
   # credential is needed, so the job also runs on pull requests from forks.
   wasm:
     name: Check the Worker (wasm32)
@@ -111,9 +114,13 @@ jobs:
     - name: Check ubac-core
       run: cargo check --package ubac-core --target wasm32-unknown-unknown --all-features
 
+    # The library alone: the binary of ubac-forecast is the native `make forecasts`.
+    - name: Check ubac-forecast
+      run: cargo check --package ubac-forecast --target wasm32-unknown-unknown --all-features --lib
+
     - name: Check
       run: cargo check --package ubac-web --target wasm32-unknown-unknown --all-features --lib
 
     - name: Run clippy
       run: >-
-        cargo clippy --package ubac-core --package ubac-web --target wasm32-unknown-unknown --all-features --lib -- -D warnings
+        cargo clippy --package ubac-core --package ubac-forecast --package ubac-web --target wasm32-unknown-unknown --all-features --lib -- -D warnings

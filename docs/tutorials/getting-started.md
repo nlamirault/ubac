@@ -11,7 +11,7 @@ It takes about fifteen minutes, most of it the first compilation.
 - `git` and `make`.
 - [rustup](https://rustup.rs/). The repository pins its own Rust toolchain in `rust-toolchain.toml`: rustup installs
   it by itself on the first build.
-- A connection to the Internet: the site asks Open-Meteo for the forecasts.
+- A connection to the Internet: the forecasts come from Open-Meteo.
 
 We need no Cloudflare account and no key.
 
@@ -22,13 +22,21 @@ git clone https://github.com/nlamirault/ubac.git
 cd ubac
 ```
 
-## Step 2: start the site
+## Step 2: fetch the forecasts and start the site
+
+```sh
+make forecasts
+```
+
+The command asks Open-Meteo for the forecasts of every resort and writes them to `.cache/forecasts/`. It spaces
+its requests and takes about two minutes. When it is done, the terminal shows a line that starts with
+`forecast pass:` and ends with `0 failures`.
 
 ```sh
 make run
 ```
 
-The first build compiles the whole workspace. When it is done, the terminal shows:
+The first build compiles the site. When it is done, the terminal shows:
 
 ```text
 Ouvrez http://127.0.0.1:3000
@@ -46,9 +54,8 @@ Open <http://127.0.0.1:3000/> in a browser.
 The address bar now shows `http://127.0.0.1:3000/fr/`, `/en/` or `/es/`: the site sent us to the home page in the
 language our browser asks for. We see the bulletin of the day, with one figure of fresh snow per resort.
 
-The local server asks Open-Meteo again for every page we load. If a page says "Forecast unavailable for the
-moment.", we went too fast for Open-Meteo, which answered `429 Too Many Requests`: wait a minute, reload the page,
-and take the next steps one at a time.
+The local server never asks Open-Meteo: it reads the forecasts `make forecasts` wrote. If a page says "Forecast
+unavailable for the moment.", that command did not run: stop the server, run it, and start the server again.
 
 ## Step 4: read the bulletin of a resort
 

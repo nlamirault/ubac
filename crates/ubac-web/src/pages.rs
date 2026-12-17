@@ -21,7 +21,7 @@ mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
 use crate::domain::{DomainSummary, stored_summary};
-use crate::forecast::{Altitudes, Reponse, StationBulletin, page_bulletins, page_station_bulletin};
+use crate::forecast::{Reponse, StationBulletin, page_bulletins, page_station_bulletin};
 use crate::i18n::Lang;
 use crate::security::AsksPosition;
 use crate::summary::{Summary, page_summary, summary_path};
@@ -122,7 +122,7 @@ pub(crate) async fn language_root(Path(lang): Path<String>) -> Response {
 }
 
 /// HTML of the home page in `lang`. `origin` starts its canonical URL, /{lang}/; empty, the URL
-/// is the path alone. Without `bulletins` (Open-Meteo did not answer), the page keeps its frame,
+/// is the path alone. Without `bulletins` (no forecast is stored), the page keeps its frame,
 /// shows dashes for the figures and says that the forecast is unavailable.
 pub(crate) fn page_accueil(
     lang: Lang,
@@ -146,8 +146,7 @@ pub(crate) async fn accueil(
         Err(status) => return status.into_response(),
     };
     let stations: Vec<&'static Station> = STATIONS.iter().collect();
-    let key = route_key(&uri, "/api/stations");
-    let bulletins = page_bulletins(&upstream.forecast_endpoint, key.as_deref(), &stations)
+    let bulletins = page_bulletins(&upstream.forecasts, &stations)
         .await
         .inspect_err(|e| journal(&format!("home page: {e:#}")))
         .ok();
@@ -217,7 +216,7 @@ fn origin(uri: &Uri, headers: &HeaderMap) -> Option<String> {
 /// `choice`, the list of the stations.
 /// `origin` starts the canonical URL, /{lang}/country/{code} in lowercase; empty, the URL is the
 /// path alone. Every day and measure of a country names that one canonical URL. Without
-/// `bulletins` (Open-Meteo did not answer), the page keeps its frame and says that the forecast
+/// `bulletins` (no forecast is stored), the page keeps its frame and says that the forecast
 /// is unavailable. [`PageError::NotFound`] for a country without a station and for a day the
 /// bulletins do not hold.
 pub(crate) fn page_pays(
@@ -236,7 +235,7 @@ pub(crate) fn page_pays(
 /// network call; the figures of the day and of the week come from `bulletin`, the text from
 /// `summary`.
 /// `origin` starts the canonical URL, /{lang}/resort/{slug}; empty, the URL is the path alone.
-/// Without `bulletin` (Open-Meteo did not answer) the page says that the forecast is
+/// Without `bulletin` (no forecast is stored) the page says that the forecast is
 /// unavailable, and without `summary` (Wikipedia has no article, or did not answer) that the
 /// description is: each block stands without the other.
 #[cfg(test)]
@@ -310,17 +309,12 @@ async fn country_response(
         let address = choice.path(lang, &lowercase);
         return cached(CACHE_DAY, Redirect::permanent(&address)).into_response();
     }
-    // The page is written from the bulletins of every station, the ones of the home page and
-    // of the map: the three share what the Worker stored for /api/stations, so a country page
-    // never asks Open-Meteo for stations another page already asked for. Open-Meteo counts each
-    // location, and refuses more than 600 of them a minute.
-    let every_station: Vec<&'static Station> = STATIONS.iter().collect();
-    let key = route_key(uri, "/api/stations");
-    let bulletins = page_bulletins(&upstream.forecast_endpoint, key.as_deref(), &every_station)
+    // The page is written from the bulletins the last forecast pass stored, the ones of the
+    // home page and of the map: one object holds every station, and the page keeps its own.
+    let bulletins = page_bulletins(&upstream.forecasts, &stations)
         .await
         .inspect_err(|e| journal(&format!("country page {lowercase}: {e:#}")))
-        .ok()
-        .map(|bulletins| bulletins.in_country(&lowercase));
+        .ok();
     let origin = origin(uri, headers).unwrap_or_default();
     page_response(
         page_pays(lang, view.code, &origin, choice, bulletins.as_ref()),
@@ -386,7 +380,7 @@ pub(crate) async fn pays_jour(
 
 /// The map of every station in `lang`, for the measure and the day of `choice`. `origin` starts
 /// the canonical URL, /{lang}/map, the same for every view; empty, the URL is the path alone.
-/// Without `bulletins` (Open-Meteo did not answer) the page says so and still lists every
+/// Without `bulletins` (no forecast is stored) the page says so and still lists every
 /// station, with dashes. [`PageError::NotFound`] for a day the bulletins do not hold.
 pub(crate) fn page_map(
     lang: Lang,
@@ -408,8 +402,8 @@ struct MapView<'a> {
 }
 
 /// Answer of the map of every station for the view its path names. The page is written from
-/// the bulletins of /api/stations, as the home page is: one request to Open-Meteo for every
-/// hundred stations, and none while the Worker holds that answer.
+/// the bulletins of /api/stations, as the home page is: one read of what the last forecast
+/// pass stored, and no request to Open-Meteo.
 async fn map_response(
     upstream: &Upstream,
     view: MapView<'_>,
@@ -427,8 +421,7 @@ async fn map_response(
         return cached(CACHE_DAY, Redirect::permanent(&address)).into_response();
     }
     let stations: Vec<&'static Station> = STATIONS.iter().collect();
-    let key = route_key(uri, "/api/stations");
-    let bulletins = page_bulletins(&upstream.forecast_endpoint, key.as_deref(), &stations)
+    let bulletins = page_bulletins(&upstream.forecasts, &stations)
         .await
         .inspect_err(|e| journal(&format!("map page: {e:#}")))
         .ok();
@@ -495,9 +488,9 @@ pub(crate) async fn full_map_day(
 }
 
 /// The page of a station: /{lang}/resort/{slug}.
-/// The forecast and the summary are asked at the same time, each with its own short wait, and
-/// the page is written with what answered. The forecast is the same in every language; the
-/// summary is the one of the language of the page.
+/// The stored forecast is read and the summary is asked at the same time, and the page is
+/// written with what answered. The forecast is the same in every language; the summary is the
+/// one of the language of the page.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn fiche(
     State(upstream): State<Upstream>,
@@ -508,23 +501,16 @@ pub(crate) async fn fiche(
     let (Ok(lang), Some(station)) = (language(&lang), station_par_slug(&slug)) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    // The key figures and the altitudes of the forecast come from the domain file. When the
-    // place it is kept in does not answer, the page is written without them and is not kept.
+    // The key figures come from the domain file. When the place it is kept in does not answer,
+    // the page is written without them and is not kept.
     let domain = stored_summary(&upstream.domains, &station.slug)
         .await
         .inspect_err(|e| journal(&format!("station page {slug}, domain: {e}")));
     let domain_answered = domain.is_ok();
     let domain = domain.ok().flatten();
-    let forecast_key = route_key(&uri, &format!("/api/forecast/{slug}"));
     let summary_key = route_key(&uri, &summary_path(&slug, lang));
     let (bulletins, summary) = join(
-        page_station_bulletin(
-            &upstream.forecast_endpoint,
-            forecast_key.as_deref(),
-            station,
-            Altitudes::with(station, domain.as_ref()),
-            upstream.clock,
-        ),
+        page_station_bulletin(&upstream.forecasts, station),
         page_summary(
             &upstream.wikipedia_endpoint,
             summary_key.as_deref(),

@@ -1,13 +1,14 @@
 # Crates
 
-The repository is a Cargo workspace of three crates, under `crates/`. They share one version, set in the root
+The repository is a Cargo workspace of four crates, under `crates/`. They share one version, set in the root
 `Cargo.toml`.
 
-| Crate              | Kind                                         | Targets           | Depends on             |
-| ------------------ | -------------------------------------------- | ----------------- | ---------------------- |
-| `ubac-core`        | library                                      | native and wasm32 | none of the two others |
-| `ubac-openskidata` | library and binary                           | native only       | `ubac-core`            |
-| `ubac-web`         | library (`cdylib`, `rlib`) and binary `ubac` | native and wasm32 | `ubac-core`            |
+| Crate              | Kind                                         | Targets                                    | Depends on                   |
+| ------------------ | -------------------------------------------- | ------------------------------------------ | ---------------------------- |
+| `ubac-core`        | library                                      | native and wasm32                          | none of the others           |
+| `ubac-forecast`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                  |
+| `ubac-openskidata` | library and binary                           | native only                                | `ubac-core`                  |
+| `ubac-web`         | library (`cdylib`, `rlib`) and binary `ubac` | native and wasm32                          | `ubac-core`, `ubac-forecast` |
 
 ## `ubac-core`
 
@@ -22,6 +23,23 @@ holds are embedded at compile time.
 | `status`   | `Timestamp`, and the report and the trait of a provider of the state of lifts and pistes              |
 
 `USER_AGENT` is the `User-Agent` of every request of the project.
+
+## `ubac-forecast`
+
+The forecast pass: the Open-Meteo requests and answers, the stored format, and the pass that fetches the forecasts
+of every station. Its library opens no socket and no file: the caller gives it the services it needs.
+
+| Item                 | Role                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `open_meteo`         | the two queries, `forecast_url`, `parse_forecasts`, `Forecast`                                 |
+| `Altitudes`, `Level` | the altitudes a station is asked at: its reference, or the bottom and the top of its pistes    |
+| `Bulletins`          | the stored bulletins of every station, `bulletins.json`                                        |
+| `StationWeather`     | the stored forecast of a station, `stations/{slug}.json`: the answer of `/api/forecast/{slug}` |
+| `pass::Services`     | what a pass needs from its caller: `fetch`, `store`, `pause`, `now`                            |
+| `pass::run`          | one pass over the stations given; returns a `PassReport` with what failed                      |
+
+The binary `ubac-forecast` runs a pass and writes `.cache/forecasts/`: `make forecasts`. The Worker runs the same
+pass from its `scheduled` entry point.
 
 ## `ubac-openskidata`
 
@@ -46,15 +64,15 @@ The binary `ubac-openskidata` takes one optional command:
 
 ## `ubac-web`
 
-The site. Its public items are `routeur`, `router_with_domains`, `Keys` and `DomainFiles`.
+The site. Its public items are `routeur`, `router_with_files`, `Keys`, `DomainFiles` and `ForecastFiles`.
 
 | Module     | Holds                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | `lib.rs`   | the router: every route of the site                                                                     |
 | `main.rs`  | the local server, binary `ubac`                                                                         |
-| `worker`   | the `fetch` entry point of the Cloudflare Worker; compiled for wasm32 only                              |
+| `worker`   | the `fetch` and `scheduled` entry points of the Cloudflare Worker; compiled for wasm32 only             |
 | `pages`    | the HTML pages: `home`, `country`, `station`, `full_map`, `search`, `about`, and the `frame` they share |
-| `forecast` | the Open-Meteo requests, the bulletins and their routes                                                 |
+| `forecast` | `ForecastFiles`, the stored forecasts as the pages show them, and their routes                          |
 | `domain`   | the embedded domain files, `DomainFiles` and `/api/domain/{slug}`                                       |
 | `summary`  | the Wikipedia summary and its routes                                                                    |
 | `map`      | the relay of the Carto style and the relay of the OpenSnowMap piste tiles                               |
@@ -64,7 +82,7 @@ The site. Its public items are `routeur`, `router_with_domains`, `Keys` and `Dom
 | `i18n`     | `Messages` and the catalogues `fr`, `en`, `es`                                                          |
 | `format`   | numbers, dates, plurals and rounding of each language                                                   |
 | `legacy`   | the addresses of before the languages, which redirect                                                   |
-| `upstream` | the state of the router: addresses of the other services, keys, clock, HTTP client                      |
+| `upstream` | the state of the router: addresses of the other services, keys, stored files, HTTP client               |
 
 ### `DomainFiles`
 
@@ -75,6 +93,16 @@ Where the domain file of a station without an embedded file is read from.
 | `Embedded`  | both   | nowhere: only the embedded files exist                      |
 | `Directory` | native | a directory, `{slug}.json`: `.cache/domains` for `make run` |
 | `Bucket`    | wasm32 | the R2 bucket bound as `ubac_domains`, object `{slug}.json` |
+
+### `ForecastFiles`
+
+Where the forecasts a pass stored are read from, by key: `bulletins.json` and `stations/{slug}.json`.
+
+| Variant     | Target | Source                                                    |
+| ----------- | ------ | --------------------------------------------------------- |
+| `Nowhere`   | both   | nowhere: the site has no forecast                         |
+| `Directory` | native | a directory: `.cache/forecasts` for `make run`            |
+| `Bucket`    | wasm32 | the R2 bucket bound as `ubac_forecasts`                   |
 
 ### Outside `crates/`
 

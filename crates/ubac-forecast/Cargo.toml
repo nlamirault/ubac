@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "ubac-forecast"
+description = "The forecasts of Ubac: the Open-Meteo requests of a scheduled pass and the format its answers are stored in."
+autobenches = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+# Also the contact of the `User-Agent` sent to Open-Meteo (`ubac_core::USER_AGENT`).
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+path = "src/lib.rs"
+
+# `make forecasts`: the pass of the Worker, run on a developer machine. Native only.
+[[bin]]
+bench = false
+name = "ubac-forecast"
+path = "src/main.rs"
+
+# The library does no I/O: whoever runs a pass gives it the network, the place the answers are
+# stored in, the wait between two requests and the clock (the trait `Services`). It builds for
+# the native target and for wasm32-unknown-unknown without any `cfg`: the Worker runs the pass
+# from its Cron Trigger, and `ubac-web` reads what a pass stored.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The error types of the library.
+thiserror = "2"
+# The stations, the timestamp of a fetch and the `User-Agent` of the project. No I/O.
+ubac-core = { path = "../ubac-core" }
+
+# What the binary alone needs: its errors, the HTTP client and the runtime, with the timer that
+# spaces the requests. The asynchronous tests of the library run on the same runtime.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+anyhow = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+# The directory the tests of the binary write their files in.
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -3,6 +3,7 @@
 
 //! Serveur local d'Ubac. En production, le même routeur tourne dans un Worker Cloudflare.
 use anyhow::Result;
+use ubac_web::{DomainFiles, ForecastFiles};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -12,14 +13,28 @@ async fn main() -> Result<()> {
     };
     let ecoute = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
     println!("Ouvrez http://127.0.0.1:3000");
+    let cache = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache");
     // The domain files of the whole catalogue, when `make domains-catalogue` wrote them: the
     // local server reads them where the Worker reads its R2 bucket.
-    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/domains");
+    let directory = cache.join("domains");
     let domains = if directory.is_dir() {
-        ubac_web::DomainFiles::Directory(directory)
+        DomainFiles::Directory(directory)
     } else {
-        ubac_web::DomainFiles::Embedded
+        DomainFiles::Embedded
     };
-    axum::serve(ecoute, ubac_web::router_with_domains(&keys, domains)).await?;
+    // The forecasts, when `make forecasts` fetched them: the local server never asks Open-Meteo,
+    // as the Worker reads what its Cron Trigger stored in R2.
+    let directory = cache.join("forecasts");
+    let forecasts = if directory.is_dir() {
+        ForecastFiles::Directory(directory)
+    } else {
+        println!("No forecast: run `make forecasts` to fetch them into .cache/forecasts");
+        ForecastFiles::Nowhere
+    };
+    axum::serve(
+        ecoute,
+        ubac_web::router_with_files(&keys, domains, forecasts),
+    )
+    .await?;
     Ok(())
 }

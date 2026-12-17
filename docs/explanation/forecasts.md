@@ -1,15 +1,52 @@
 # Forecasts
 
-The forecasts come from [Open-Meteo](https://open-meteo.com/). This page explains the two requests the site sends,
-why a resort page asks for two altitudes, and how the map of every resort stays cheap.
+The forecasts come from [Open-Meteo](https://open-meteo.com/). This page explains why the site fetches them on a
+schedule, the two requests a pass sends, why a resort is asked at two altitudes, and how the map of every resort
+stays cheap.
+
+## Fetched on a schedule, never on a page view
+
+No page view and no `/api/` route asks Open-Meteo. A forecast pass fetches the forecasts of every station and
+stores them, and the site reads what was stored. The cost at Open-Meteo is then the stations times the passes a
+day, whatever the traffic. Before, every page view could ask, and the quota of the free tier depended on the
+visitors.
+
+- **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 8
+  requests for the 234 stations of 2026-12-17.
+- **What it stores**: `bulletins.json`, the bulletins of every station, and `stations/{slug}.json`, the answer of
+  `/api/forecast/{slug}`. Each holds the time its forecasts were received.
+- **In production** the Worker runs the pass from a Cron Trigger and stores into the R2 bucket `ubac-forecasts`.
+  Three passes a day: 03:00, 11:00 and 17:00 UTC, which is 04:00, 12:00 and 18:00 in Paris in winter, and one hour
+  later in summer. A cron expression knows no daylight saving, and winter is the ski season.
+- **Locally** `make forecasts` runs the same pass and writes `.cache/forecasts`, which the local server reads.
+
+A failed pass keeps the pass before. The bulletins are written whole or not at all, and a request that fails
+leaves the stations it held as they were stored. A page then shows the older forecast, and a resort page the time
+it was fetched. Before the first pass, or when what is stored has another `version` than the site reads, a page
+keeps its frame and says that the forecast is unavailable, and the routes answer `503`.
+
+The first day stored is the day of the pass. Between midnight and the first pass of the day, the pages still start
+at the day before: every day is written with its date.
+
+## The quota
+
+Open-Meteo counts the free tier in calls: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute",
+where each location is a call and "more than 10 weather variables or … more than 2 weeks for a single location are
+considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location of the
+bulletins is one call and a location of a resort, with its 13 variables, 1.3: a pass is about 840 calls, and three
+passes about 2 530 a day. The pass spaces its requests so that no minute holds 600 calls, and lasts about two
+minutes.
+
+Workers share their outgoing addresses, and the terms answer that: "Consider using Cloudflare Workers, as we apply
+limits per Cloudflare user". The free tier is for non-commercial use. The stations of a continent would need more
+calls a pass than the free tier gives in an hour: the computation must be done again when a country is added.
 
 ## Two requests for two needs
 
-The home page, the country pages, the map of every resort and `/api/stations` share one request: every station at
-its reference altitude, over seven days. One answer serves them all, so a visitor who walks through the views of a
-country costs Open-Meteo nothing more.
+The home page, the country pages, the map of every resort and `/api/stations` share the bulletins: every station at
+its reference altitude, over seven days. One stored object serves them all.
 
-A resort page asks Open-Meteo once, with its own query: the series of the bulletins, plus the current conditions,
+A resort is asked with its own query: the series of the bulletins, plus the current conditions,
 the gusts of each day and the altitude of the 0 °C level, over 14 days. The days past the first seven are shown
 apart, as less certain. The days whose gusts go above 60 km/h are marked as strong wind (`STRONG_GUST_KMH`): the
 lifts at the top may stop. That threshold is a first value, to adjust with use.
@@ -17,7 +54,7 @@ lifts at the top may stop. That threshold is a first value, to adjust with use.
 ## Two altitudes for one resort
 
 The weather at the bottom of a resort is not the weather at its top. When the domain file of a station gives the
-bottom and the top of its pistes more than 200 m apart (`MIN_ALTITUDE_SPAN_M`), the one request of its page holds
+bottom and the top of its pistes more than 200 m apart (`MIN_ALTITUDE_SPAN_M`), the pass asks it at
 two locations: the same point twice, at the two elevations
 (`latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455` for Gourette). The page shows the forecast of
 the top with the one of the bottom beside it; the new snow of the week and the strong wind mark are those of the
@@ -31,7 +68,7 @@ that. On 2026-12-17 the eleven embedded domain files span 624 m (La Pierre Saint
 
 The Open-Meteo documentation does not say which variables `elevation` adjusts: it is "used for statistical
 downscaling", and it "effects which grid-cell is selected" (open-meteo.com/en/docs, read on 2026-12-17). The answer
-recorded that day for Gourette (`crates/ubac-web/tests/fixtures/open-meteo-station-bottom-top.json`) holds two grid
+recorded that day for Gourette (`crates/ubac-forecast/tests/fixtures/open-meteo-station-bottom-top.json`) holds two grid
 cells, and every measure the page shows differs between them: temperatures, weather code, snowfall, snow depth,
 wind, gusts and, on the first eight days, the 0 °C level.
 
@@ -42,8 +79,9 @@ every day of a table is shown once, and a note names it.
 
 The requests send `timezone=auto`, so each forecast holds the offset of the time zone of the station
 (`utc_offset_seconds`, 3 600 for Gourette on 2026-12-17). The resort page writes the time of the fetch with that
-offset, "(resort time)", and the Worker bundle holds no time zone database. A forecast without its fetch time or
-without an offset is shown with its source alone.
+offset, "(resort time)", and the Worker bundle holds no time zone database. The pass stores the time with the
+forecast, so the page shows the time of the fetch and not the time it is served at. A forecast without its fetch
+time or without an offset is shown with its source alone.
 
 ## The map of every resort
 
@@ -53,8 +91,8 @@ without an offset is shown with its source alone.
   figures, its coordinates and the text of its marker. `web/map.js` builds the map from that list and asks the site
   for nothing: without JavaScript or WebGL the page is the list. Without a forecast the list still holds every
   station, with dashes.
-- **Cost.** The page reads the bulletins of `/api/stations`, as the home page does: one request to Open-Meteo for
-  every hundred stations, and none while the Worker holds the answer. It makes no request per station.
+- **Cost.** The page reads the bulletins of `/api/stations`, as the home page does: one read of what the last pass
+  stored. It makes no request per station.
 - **Groups.** Clustering in MapLibre GL JS 5.24.2 applies to a GeoJSON source, not to DOM markers. The stations are
   a GeoJSON source with `cluster: true`, drawn by a layer nobody sees; the script reads the points and the groups
   of the source and gives each one a DOM marker, so that the value stays written as text, in the fonts of the site,

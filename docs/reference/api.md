@@ -119,12 +119,12 @@ The Carto Voyager style, `https://basemaps.cartocdn.com/gl/voyager-gl-style/styl
 
 Every request the server sends carries `User-Agent: ubac/<version> (https://github.com/nlamirault/ubac)`.
 
-| Service     | Address                                                        | Asked by                        |
-| ----------- | -------------------------------------------------------------- | ------------------------------- |
-| Open-Meteo  | `https://api.open-meteo.com/v1/forecast`                       | bulletins and station forecasts |
-| Wikipedia   | `https://{lang}.wikipedia.org/w/api.php`                       | summaries                       |
-| OpenSnowMap | `https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png`         | `/pistes/{z}/{x}/{y}`           |
-| Carto       | `https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json` | `/map/style.json`               |
+| Service     | Address                                                        | Asked by                         |
+| ----------- | -------------------------------------------------------------- | -------------------------------- |
+| Open-Meteo  | `https://api.open-meteo.com/v1/forecast`                       | the forecast pass, never a route |
+| Wikipedia   | `https://{lang}.wikipedia.org/w/api.php`                       | summaries                        |
+| OpenSnowMap | `https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png`         | `/pistes/{z}/{x}/{y}`            |
+| Carto       | `https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json` | `/map/style.json`                |
 
-A request to Open-Meteo holds at most 100 locations (`MAX_LOCATIONS_PER_REQUEST`); the bulletins of more stations
-are asked in several requests and joined.
+A request to Open-Meteo holds at most 100 locations (`MAX_LOCATIONS_PER_REQUEST`); the forecast pass asks more
+stations in several requests. The routes answer what the last pass stored.
