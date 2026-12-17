@@ -11,6 +11,10 @@
 //! dump of 2026-12-16 names in its `metadata.json`; OpenSkiData says its formats are not stable,
 //! and a field that goes missing stops the generation instead of giving an empty domain.
 //!
+//! A domain file also holds the key figures of the header of the station page: the altitude of
+//! the bottom and of the top of the pistes, and the number of lifts. See [`domains_from_dump`]
+//! for what each one counts.
+//!
 //! OpenSkiData allows an automated download "at most once per day" (openskidata.org, "Terms of
 //! use", read on 2026-12-16): the dump is kept in a cache directory and asked again only when the
 //! last request is a day old.
@@ -32,7 +36,7 @@ use std::io::{BufReader, ErrorKind, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use ubac_core::USER_AGENT;
-use ubac_core::domain::{DomainWay, InvalidSkimapId, SkiDomain, SkimapId, WayCategory};
+use ubac_core::domain::{DomainWay, InvalidSkimapId, KeyFigures, SkiDomain, SkimapId, WayCategory};
 use ubac_core::stations::{STATIONS, Station};
 
 /// Address of the GeoJSON files of the dump: `{DUMP_ENDPOINT}/ski_areas.geojson`, and the same
@@ -176,10 +180,20 @@ impl core::error::Error for DumpError {
     }
 }
 
-/// A point of a GeoJSON line: its longitude and its latitude. The dump adds the elevation as a
-/// third number, which is read and dropped.
+/// A point of a GeoJSON line: its longitude and its latitude, then its elevation.
+///
+/// The dump writes the elevation as a third number, in metres (`ElevationProfile.ts` of
+/// `openskidata-format` 16.0.0 names its heights "in meters"). Every point of the runs and of
+/// the lifts of the dump of 2026-12-17 has one: 7 311 910 and 231 361 points. GeoJSON makes it
+/// optional (RFC 7946, section 3.1.1), so a point without one is read too, and only takes no
+/// part in the altitudes of its domain.
 #[derive(Clone, Copy, Debug)]
-struct Position([f64; 2]);
+struct Position {
+    /// `[longitude, latitude]`, as a domain file keeps it: the elevation never reaches the file.
+    point: [f64; 2],
+    /// Elevation in metres.
+    elevation: Option<f64>,
+}
 
 impl<'de> Deserialize<'de> for Position {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -189,7 +203,7 @@ impl<'de> Deserialize<'de> for Position {
             type Value = Position;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a GeoJSON position, [longitude, latitude, …]")
+                f.write_str("a GeoJSON position, [longitude, latitude, elevation]")
             }
 
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Position, A::Error> {
@@ -199,8 +213,12 @@ impl<'de> Deserialize<'de> for Position {
                 let latitude = seq
                     .next_element()?
                     .ok_or_else(|| A::Error::invalid_length(1, &self))?;
+                let elevation = seq.next_element::<Option<f64>>()?.flatten();
                 while seq.next_element::<IgnoredAny>()?.is_some() {}
-                Ok(Position([longitude, latitude]))
+                Ok(Position {
+                    point: [longitude, latitude],
+                    elevation,
+                })
             }
         }
 
@@ -296,6 +314,10 @@ struct LiftProperties {
     reference: Option<String>,
     /// `operating`, `disused`, `abandoned`, `proposed`, `planned` or `construction`.
     status: String,
+    /// `chair_lift`, `gondola`, `platter`, `magic_carpet`… The twelve values of `LiftType` in
+    /// `src/Lift.ts` of `openskidata-format` 16.0.0; every lift of the dump has one.
+    #[serde(rename = "liftType")]
+    lift_type: String,
     #[serde(rename = "skiAreas")]
     ski_areas: Vec<SkiAreaSummary>,
 }
@@ -549,11 +571,77 @@ fn compare_lines(a: &[[f64; 2]], b: &[[f64; 2]]) -> Ordering {
         .unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
-/// The domain made of `ways`, with the Skimap.org identifier of its ski area if it has one: the
-/// kilometres of the ways by category, and the ways in an order that does
+/// A lift of a domain as the dump draws it: one feature, which may be a part of a lift only.
+#[derive(Debug)]
+struct LiftTrace {
+    name: Option<String>,
+    /// The `liftType` of the feature.
+    kind: String,
+    /// Every point of the feature, each `[longitude, latitude]`.
+    points: Vec<[f64; 2]>,
+}
+
+impl LiftTrace {
+    /// Whether `self` and `other` are two parts of one lift: the same name, the same type, and
+    /// a point in common. A point of OpenStreetMap shared by two ways has the same coordinates
+    /// in both, so the comparison is exact.
+    ///
+    /// OpenSkiData gives one feature per OpenStreetMap way and does not join them (`Lift.ts`:
+    /// "a single railway line may be represented as multiple features"). In the dump of
+    /// 2026-12-17 the platter lift "Isards" of Saint-Lary is two ways end to end, and the chair
+    /// lift "Ours" of Ax 3 Domaines two ways from the same bottom station. Two lifts side by
+    /// side that share a name ("Baby") have no point in common and stay two; a chair lift and a
+    /// rope tow of the same name ("Mouscades" at Piau-Engaly) are two lifts; and lifts without
+    /// a name are never joined, since nothing says they are one.
+    fn continues(&self, other: &Self) -> bool {
+        self.name.is_some()
+            && self.name == other.name
+            && self.kind == other.kind
+            && self.points.iter().any(|point| other.points.contains(point))
+    }
+}
+
+/// Number of lifts that `traces` draw: the traces that continue one another count once.
+fn lift_count(traces: &[LiftTrace]) -> usize {
+    // The lift of each trace, named by the position of one of its traces. A lift in three
+    // parts is found whatever the order of its parts: joining two lifts renames one of them.
+    let mut lift_of: Vec<usize> = (0..traces.len()).collect();
+    for (position, trace) in traces.iter().enumerate() {
+        for (earlier, other) in traces[..position].iter().enumerate() {
+            let (kept, joined) = (lift_of[earlier], lift_of[position]);
+            if kept != joined && trace.continues(other) {
+                for lift in &mut lift_of {
+                    if *lift == joined {
+                        *lift = kept;
+                    }
+                }
+            }
+        }
+    }
+    lift_of.sort_unstable();
+    lift_of.dedup();
+    lift_of.len()
+}
+
+/// An altitude of the dump as a domain file keeps it: to the metre.
+fn whole_metres(elevation: f64) -> i32 {
+    // An elevation is a few thousand metres at most, far from the bounds of the cast, which
+    // would clamp it.
+    elevation.round() as i32
+}
+
+/// The domain made of `ways`, with the Skimap.org identifier of its ski area if it has one and
+/// its key `figures`: the kilometres of the ways by category, and the ways in an order that does
 /// not depend on the dump, where features follow their identifier and so move with every build.
 /// A domain that did not change then gives the same file, byte for byte.
-pub(crate) fn domain_of(skimap: Option<SkimapId>, mut ways: Vec<DomainWay>) -> SkiDomain {
+///
+/// The figures are given, not computed here: they come from the elevations and the lift types
+/// of the dump, which a domain file does not keep.
+pub(crate) fn domain_of(
+    skimap: Option<SkimapId>,
+    figures: KeyFigures,
+    mut ways: Vec<DomainWay>,
+) -> SkiDomain {
     ways.sort_by(|a, b| {
         (a.category, &a.name)
             .cmp(&(b.category, &b.name))
@@ -573,7 +661,14 @@ pub(crate) fn domain_of(skimap: Option<SkimapId>, mut ways: Vec<DomainWay>) -> S
         .into_iter()
         .map(|(category, metres)| (category, metres.round() / 1000.0))
         .collect();
-    SkiDomain { km, skimap, ways }
+    SkiDomain {
+        km,
+        skimap,
+        bottom_m: figures.bottom_m,
+        top_m: figures.top_m,
+        lifts: figures.lifts,
+        ways,
+    }
 }
 
 /// The text of the domain file of `domain`: the JSON of the answer of /api/domain/{slug} on one
@@ -582,20 +677,57 @@ pub(crate) fn domain_file(domain: &SkiDomain) -> serde_json::Result<String> {
     Ok(serde_json::to_string(domain)? + "\n")
 }
 
+/// What a feature of the dump is in a domain.
+#[derive(Clone, Copy, Debug)]
+enum WayKind<'a> {
+    /// A run, with the category of its difficulty.
+    Piste(WayCategory),
+    /// A lift, with its `liftType`.
+    Lift(&'a str),
+}
+
+/// What the dump gives for the domain of one station, as its features come.
+#[derive(Debug, Default)]
+struct Collected {
+    ways: Vec<DomainWay>,
+    /// Lowest and highest elevation of the points of the pistes, in metres. `None` until a
+    /// point of a piste has an elevation.
+    piste_elevations: Option<(f64, f64)>,
+    /// One trace per lift feature.
+    lifts: Vec<LiftTrace>,
+}
+
+impl Collected {
+    /// The key figures of the domain: see [`domains_from_dump`].
+    fn key_figures(&self) -> KeyFigures {
+        KeyFigures {
+            bottom_m: self
+                .piste_elevations
+                .map(|(lowest, _)| whole_metres(lowest)),
+            top_m: self
+                .piste_elevations
+                .map(|(_, highest)| whole_metres(highest)),
+            lifts: u32::try_from(lift_count(&self.lifts))
+                .ok()
+                .filter(|count| *count > 0),
+        }
+    }
+}
+
 /// The ways of the ski areas of the stations, by slug, as the features of one file come.
 struct Collector<'a> {
     stations_of: &'a HashMap<String, Vec<&'a Station>>,
-    ways: BTreeMap<&'a str, Vec<DomainWay>>,
+    domains: BTreeMap<&'a str, Collected>,
 }
 
 impl Collector<'_> {
     /// Adds the lines of a run or of a lift to the stations of its ski areas. A line needs two
-    /// points to be drawn.
+    /// points to be drawn, and a feature without such a line is left out of the figures too.
     fn add(
         &mut self,
         ski_areas: &[SkiAreaSummary],
         name: Option<&str>,
-        category: WayCategory,
+        kind: WayKind<'_>,
         geometry: Geometry,
     ) {
         let stations: Vec<&Station> = ski_areas
@@ -607,18 +739,44 @@ impl Collector<'_> {
         if stations.is_empty() {
             return;
         }
-        for line in geometry.into_lines() {
-            if line.len() < 2 {
+        let lines: Vec<Vec<Position>> = geometry
+            .into_lines()
+            .into_iter()
+            .filter(|line| line.len() >= 2)
+            .collect();
+        if lines.is_empty() {
+            return;
+        }
+        let category = match kind {
+            WayKind::Piste(category) => category,
+            WayKind::Lift(_) => WayCategory::Lift,
+        };
+        for station in &stations {
+            let Some(domain) = self.domains.get_mut(station.slug.as_str()) else {
                 continue;
+            };
+            for line in &lines {
+                domain.ways.push(DomainWay {
+                    name: name.map(str::to_owned),
+                    category,
+                    line: line.iter().map(|position| position.point).collect(),
+                });
             }
-            for station in &stations {
-                if let Some(ways) = self.ways.get_mut(station.slug.as_str()) {
-                    ways.push(DomainWay {
-                        name: name.map(str::to_owned),
-                        category,
-                        line: line.iter().map(|position| position.0).collect(),
-                    });
+            let positions = lines.iter().flatten();
+            match kind {
+                WayKind::Piste(_) => {
+                    for elevation in positions.filter_map(|position| position.elevation) {
+                        let (lowest, highest) =
+                            domain.piste_elevations.unwrap_or((elevation, elevation));
+                        domain.piste_elevations =
+                            Some((lowest.min(elevation), highest.max(elevation)));
+                    }
                 }
+                WayKind::Lift(lift_type) => domain.lifts.push(LiftTrace {
+                    name: name.map(str::to_owned),
+                    kind: lift_type.to_owned(),
+                    points: positions.map(|position| position.point).collect(),
+                }),
             }
         }
     }
@@ -634,6 +792,19 @@ impl Collector<'_> {
 /// A station needs a piste and a lift. The identifier of a ski area changes from one build of
 /// the dump to the next, so files of two builds, downloaded while OpenSkiData published, show as
 /// a ski area without its runs or without its lifts: that stops the generation.
+///
+/// The key figures of a domain are computed from the same ways:
+///
+/// - **The bottom and the top** are the lowest and the highest elevation of the points of its
+///   pistes, to the metre. The lifts take no part: a lift that brings skiers up from the valley
+///   or visitors to a summit would say that one skis there. In the dump of 2026-12-17 the cable
+///   car "Pic Lumière" leaves the village of Saint-Lary at 819 m when the lowest piste ends at
+///   1 595 m, and the cable car of the Pic du Midi reaches 2 856 m above the pistes of Grand
+///   Tourmalet, which stop at 2 464 m. A domain whose pistes have no elevation has neither
+///   figure.
+/// - **The lifts** are the lifts in operation, whatever their type: a magic carpet and a rope tow
+///   count as a chair lift does, which is how a resort counts its own lifts. A lift drawn as
+///   several ways counts once: see [`LiftTrace::continues`].
 pub(crate) fn domains_from_dump(
     ski_areas: impl Read,
     runs: impl Read,
@@ -646,9 +817,9 @@ pub(crate) fn domains_from_dump(
     } = match_ski_areas(ski_areas, stations)?;
     let mut collector = Collector {
         stations_of: &stations_of,
-        ways: stations
+        domains: stations
             .iter()
-            .map(|station| (station.slug.as_str(), Vec::new()))
+            .map(|station| (station.slug.as_str(), Collected::default()))
             .collect(),
     };
     for_each_feature(RUNS, runs, |run: Feature<RunProperties>| {
@@ -660,7 +831,7 @@ pub(crate) fn domains_from_dump(
             collector.add(
                 &properties.ski_areas,
                 name.as_deref(),
-                category,
+                WayKind::Piste(category),
                 run.geometry,
             );
         }
@@ -672,16 +843,18 @@ pub(crate) fn domains_from_dump(
             collector.add(
                 &properties.ski_areas,
                 name.as_deref(),
-                WayCategory::Lift,
+                WayKind::Lift(&properties.lift_type),
                 lift.geometry,
             );
         }
     })?;
-    let mut ways = collector.ways;
+    let mut collected = collector.domains;
     stations
         .iter()
         .map(|station| {
-            let ways = ways.remove(station.slug.as_str()).unwrap_or_default();
+            let domain = collected.remove(station.slug.as_str()).unwrap_or_default();
+            let figures = domain.key_figures();
+            let ways = domain.ways;
             let lifts = ways
                 .iter()
                 .filter(|way| way.category == WayCategory::Lift)
@@ -699,7 +872,7 @@ pub(crate) fn domains_from_dump(
                 });
             }
             let skimap = skimap_of.remove(station.slug.as_str());
-            Ok((station.slug.clone(), domain_of(skimap, ways)))
+            Ok((station.slug.clone(), domain_of(skimap, figures, ways)))
         })
         .collect()
 }
@@ -715,6 +888,8 @@ pub struct WrittenDomain {
     pub piste_km: f64,
     /// Identifier of the ski area at Skimap.org, when the domain has one.
     pub skimap: Option<String>,
+    /// Altitudes of the bottom and of the top of the pistes, and number of lifts.
+    pub figures: KeyFigures,
     /// Size of the file, in bytes.
     pub bytes: usize,
 }
@@ -785,6 +960,7 @@ impl Generator {
                     ways: domain.ways.len(),
                     piste_km,
                     skimap: domain.skimap.as_ref().map(|id| id.as_str().to_owned()),
+                    figures: domain.key_figures(),
                     bytes: text.len(),
                 })
             })
@@ -908,8 +1084,8 @@ impl Generator {
 #[cfg(test)]
 mod tests {
     use super::{
-        DATASETS, DumpError, Generator, LICENCE_SIDECAR, REQUEST_MARKER, domain_file, domain_of,
-        domains_from_dump,
+        Collected, DATASETS, DumpError, Generator, LICENCE_SIDECAR, LiftTrace, Position,
+        REQUEST_MARKER, domain_file, domain_of, domains_from_dump, lift_count,
     };
     use axum::Router;
     use axum::extract::{Path, State};
@@ -921,12 +1097,17 @@ mod tests {
     use std::io::Write as _;
     use std::sync::{Arc, Mutex};
     use std::time::SystemTime;
-    use ubac_core::domain::{SkiDomain, SkimapId, WayCategory};
+    use ubac_core::domain::{KeyFigures, SkiDomain, SkimapId, WayCategory};
     use ubac_core::stations::{STATIONS, Station, lire_stations};
 
     /// Real features of the OpenSkiData dump of 2026-12-16 (format 16.0.0), whole, in the layout
     /// of the dump. The ski areas of Gourette, Grand Tourmalet and Artouste; eight of their runs,
     /// one of them an area and one for ski touring too; six of their lifts, two of them closed.
+    ///
+    /// For the key figures (issue #62), from the dump of 2026-12-17, with the identifier their
+    /// ski area has in that build: the ski area of Saint-Lary, its shortest named piste, its
+    /// platter lift "Isards", drawn as two ways end to end, and its cable car "Pic Lumière",
+    /// which leaves the village far below the pistes.
     const SKI_AREAS: &str = include_str!("../tests/fixtures/openskidata-ski-areas.geojson");
     const RUNS: &str = include_str!("../tests/fixtures/openskidata-runs.geojson");
     const LIFTS: &str = include_str!("../tests/fixtures/openskidata-lifts.geojson");
@@ -953,6 +1134,7 @@ mod tests {
 
     const GOURETTE: (&str, Option<&str>) = ("gourette", Some("openstreetmap:relation/4631854"));
     const GRAND_TOURMALET: (&str, Option<&str>) = ("grand-tourmalet", Some("skimap.org:851"));
+    const SAINT_LARY: (&str, Option<&str>) = ("saint-lary", Some("openstreetmap:relation/2926613"));
 
     fn sample_domains(stations: &[Station]) -> Result<Vec<(String, SkiDomain)>, DumpError> {
         domains_from_dump(
@@ -1054,7 +1236,10 @@ mod tests {
 
         assert_eq!(domain.skimap, None);
         assert!(!text.contains("skimap"), "{text}");
-        assert!(text.contains(r#"},"ways":[{"#), "{text}");
+        assert!(
+            text.contains(r#"},"bottom_m":1456,"top_m":2074,"lifts":2,"ways":[{"#),
+            "{text}"
+        );
         assert_eq!(domain.ways.len(), 7, "the ways do not depend on Skimap.org");
     }
 
@@ -1109,10 +1294,218 @@ mod tests {
                 "remontee": 0.58,
             })
         );
-        // The dump writes [longitude, latitude, elevation]: the elevation is dropped.
+        // The dump writes [longitude, latitude, elevation]: a line keeps two values per point.
         let [longitude, latitude] = domain.ways[0].line[0];
         assert!((-0.4..-0.3).contains(&longitude), "longitude: {longitude}");
         assert!((42.9..43.0).contains(&latitude), "latitude: {latitude}");
+    }
+
+    // Issue #62. Elevations read in the recorded geometry, outside this code. The pistes of
+    // Gourette in the sample go from 1 455.8 m to 2 074.4 m and its gondola "Ley" starts at
+    // 1 176.7 m; the piste of Grand Tourmalet tops at 2 301.5 m, which rounds up.
+    #[test]
+    fn key_figures_are_the_altitudes_of_the_pistes_and_the_number_of_working_lifts() {
+        let stations = stations(&[GOURETTE, GRAND_TOURMALET, SAINT_LARY]);
+
+        let domains = sample_domains(&stations).expect("should build the domains");
+
+        let figures: Vec<(&str, KeyFigures)> = domains
+            .iter()
+            .map(|(slug, domain)| (slug.as_str(), domain.key_figures()))
+            .collect();
+        assert_eq!(
+            figures,
+            [
+                (
+                    "gourette",
+                    KeyFigures {
+                        bottom_m: Some(1456),
+                        top_m: Some(2074),
+                        lifts: Some(2),
+                    }
+                ),
+                // Its disused funicular and its abandoned chair lift are not counted.
+                (
+                    "grand-tourmalet",
+                    KeyFigures {
+                        bottom_m: Some(1774),
+                        top_m: Some(2302),
+                        lifts: Some(1),
+                    }
+                ),
+                // The two ways of "Isards" are one lift, and the cable car from the village,
+                // at 818.6 m, does not lower the bottom of the pistes.
+                (
+                    "saint-lary",
+                    KeyFigures {
+                        bottom_m: Some(2341),
+                        top_m: Some(2342),
+                        lifts: Some(2),
+                    }
+                ),
+            ]
+        );
+    }
+
+    // The two ways of "Isards" stay two lines of the map: only the count joins them.
+    #[test]
+    fn lift_drawn_as_several_ways_keeps_its_lines() {
+        let domains = sample_domains(&stations(&[SAINT_LARY])).expect("should build the domains");
+
+        assert_eq!(
+            described(&domains[0].1),
+            [
+                (Some("isard"), WayCategory::Other, 2),
+                (Some("Isards"), WayCategory::Lift, 3),
+                (Some("Isards"), WayCategory::Lift, 12),
+                (Some("Pic Lumière"), WayCategory::Lift, 3),
+            ]
+        );
+    }
+
+    fn trace(name: Option<&str>, kind: &str, points: &[[f64; 2]]) -> LiftTrace {
+        LiftTrace {
+            name: name.map(str::to_owned),
+            kind: kind.to_owned(),
+            points: points.to_vec(),
+        }
+    }
+
+    #[test]
+    fn lift_is_counted_once_however_many_ways_draw_it() {
+        let [a, b, c, d] = [[0.0, 42.0], [0.1, 42.1], [0.2, 42.2], [0.3, 42.3]];
+        let far = [[1.0, 43.0], [1.1, 43.1]];
+        for (traces, expected, why) in [
+            (vec![], 0, "no lift"),
+            (
+                vec![trace(Some("Isards"), "platter", &[a, b])],
+                1,
+                "one way",
+            ),
+            (
+                vec![
+                    trace(Some("Isards"), "platter", &[a, b]),
+                    trace(Some("Isards"), "platter", &[b, c]),
+                ],
+                1,
+                "two ways end to end",
+            ),
+            (
+                // The middle part comes last: the first two only meet through it.
+                vec![
+                    trace(Some("Ayré"), "funicular", &[a, b]),
+                    trace(Some("Ayré"), "funicular", &[c, d]),
+                    trace(Some("Ayré"), "funicular", &[b, c]),
+                ],
+                1,
+                "three ways in any order",
+            ),
+            (
+                vec![
+                    trace(Some("Ours"), "chair_lift", &[a, b]),
+                    trace(Some("Ours"), "chair_lift", &[a, c, d]),
+                ],
+                1,
+                "two ways from the same station",
+            ),
+            (
+                vec![
+                    trace(Some("Baby"), "drag_lift", &[a, b]),
+                    trace(Some("Baby"), "drag_lift", &far),
+                ],
+                2,
+                "two lifts of the same name side by side",
+            ),
+            (
+                vec![
+                    trace(Some("Mouscades"), "chair_lift", &[a, b]),
+                    trace(Some("Mouscades"), "rope_tow", &[b, c]),
+                ],
+                2,
+                "two types under one name",
+            ),
+            (
+                vec![
+                    trace(Some("Pic du Midi 1"), "cable_car", &[a, b]),
+                    trace(Some("Pic du Midi 2"), "cable_car", &[b, c]),
+                ],
+                2,
+                "two names",
+            ),
+            (
+                vec![
+                    trace(None, "magic_carpet", &[a, b]),
+                    trace(None, "magic_carpet", &[b, c]),
+                ],
+                2,
+                "no name to join them",
+            ),
+        ] {
+            assert_eq!(lift_count(&traces), expected, "{why}");
+        }
+    }
+
+    // GeoJSON makes the elevation optional: a dump without it still gives the lines.
+    #[test]
+    fn point_is_read_with_or_without_its_elevation() {
+        for (text, elevation) in [
+            ("[0.5, 42.5, 1752.1]", Some(1752.1)),
+            ("[0.5, 42.5, 1752]", Some(1752.0)),
+            ("[0.5, 42.5, 1752.1, 7]", Some(1752.1)),
+            ("[0.5, 42.5, null]", None),
+            ("[0.5, 42.5]", None),
+        ] {
+            let position: Position = serde_json::from_str(text).expect("should read the point");
+
+            assert_eq!(position.point, [0.5, 42.5], "{text}");
+            assert_eq!(position.elevation, elevation, "{text}");
+        }
+        for text in ["[0.5]", "[]", "[0.5, 42.5, \"high\"]"] {
+            assert!(serde_json::from_str::<Position>(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn points_without_an_elevation_take_no_part_in_the_altitudes() {
+        let flat = RUNS
+            .split("],[")
+            .map(|point| match point.matches(',').count() {
+                // "longitude,latitude,elevation" between two points of a line.
+                2 => point.rsplit_once(',').map_or(point, |(pair, _)| pair),
+                _ => point,
+            })
+            .collect::<Vec<_>>()
+            .join("],[");
+
+        let domains = domains_from_dump(
+            SKI_AREAS.as_bytes(),
+            flat.as_bytes(),
+            LIFTS.as_bytes(),
+            &stations(&[GOURETTE]),
+        )
+        .expect("should build the domain");
+        let domain = &domains["gourette"];
+
+        // Every point between the ends of a line lost its elevation, 19 of the 21 points of
+        // "L'Edelweiss": the lines are whole, and the ends that kept theirs hold the extremes.
+        assert_eq!(domain.ways.len(), 7);
+        assert_eq!(
+            domain.key_figures(),
+            KeyFigures {
+                bottom_m: Some(1456),
+                top_m: Some(2074),
+                lifts: Some(2),
+            },
+            "the points that still have an elevation give the altitudes"
+        );
+        assert_eq!(
+            Collected::default().key_figures(),
+            KeyFigures::default(),
+            "nothing known, nothing written"
+        );
+        let unknown = domain_of(None, KeyFigures::default(), Vec::new());
+        let text = domain_file(&unknown).expect("should serialize");
+        assert_eq!(text, "{\"km\":{},\"ways\":[]}\n");
     }
 
     #[test]
@@ -1124,7 +1517,7 @@ mod tests {
         assert!(text.starts_with(r#"{"km":{"autre":"#), "{text}");
         assert!(
             text.contains(
-                r#"},"skimap":"851","ways":[{"name":"La Verte","category":"autre","line":[["#
+                r#"},"skimap":"851","bottom_m":1774,"top_m":2302,"lifts":1,"ways":[{"name":"La Verte","category":"autre","line":[["#
             ),
             "{text}"
         );
@@ -1140,7 +1533,8 @@ mod tests {
                 .expect("should read the domain back");
         reversed.ways.reverse();
 
-        let again = domain_of(reversed.skimap, reversed.ways);
+        let figures = reversed.key_figures();
+        let again = domain_of(reversed.skimap, figures, reversed.ways);
 
         assert_eq!(again, domains[0].1);
     }
@@ -1157,8 +1551,10 @@ mod tests {
                 .unwrap_or_else(|error| panic!("should read {}: {error}", path.display()));
             let domain: SkiDomain = serde_json::from_str(&committed).expect("should parse");
 
-            let written =
-                domain_file(&domain_of(domain.skimap, domain.ways)).expect("should serialize");
+            let figures = domain.key_figures();
+
+            let written = domain_file(&domain_of(domain.skimap, figures, domain.ways))
+                .expect("should serialize");
 
             assert_eq!(written, committed, "run `make domains`: {}", station.slug);
         }

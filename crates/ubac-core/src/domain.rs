@@ -98,6 +98,19 @@ impl From<SkimapId> for String {
     }
 }
 
+/// The key figures of a ski domain, which the header of the station page shows next to the
+/// kilometres of pistes. Each one is `None` when the generator could not compute it: the page
+/// then leaves it out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyFigures {
+    /// Altitude of the lowest point of the pistes, in metres.
+    pub bottom_m: Option<i32>,
+    /// Altitude of the highest point of the pistes, in metres.
+    pub top_m: Option<i32>,
+    /// Number of lifts in operation.
+    pub lifts: Option<u32>,
+}
+
 /// Answer of /api/domain/{slug}: what the station page shows of a ski domain, and nothing else.
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -108,13 +121,35 @@ pub struct SkiDomain {
     /// page links to it. Left out of the file when OpenSkiData names none, or several.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skimap: Option<SkimapId>,
+    /// Altitude of the lowest point of the pistes, in metres: see [`KeyFigures`]. Left out of
+    /// the file, like the two figures after it, when it is unknown; a file written before these
+    /// figures existed has none of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom_m: Option<i32>,
+    /// Altitude of the highest point of the pistes, in metres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_m: Option<i32>,
+    /// Number of lifts in operation, a lift drawn as several ways counted once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifts: Option<u32>,
     /// The pistes and the lifts of the domain.
     pub ways: Vec<DomainWay>,
 }
 
+impl SkiDomain {
+    /// The key figures the file holds.
+    pub fn key_figures(&self) -> KeyFigures {
+        KeyFigures {
+            bottom_m: self.bottom_m,
+            top_m: self.top_m,
+            lifts: self.lifts,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{InvalidSkimapId, SkiDomain, SkimapId};
+    use super::{InvalidSkimapId, KeyFigures, SkiDomain, SkimapId};
 
     #[test]
     fn skimap_identifier_is_digits_only() {
@@ -153,6 +188,41 @@ mod tests {
         assert!(
             error.to_string().contains("is not a Skimap.org identifier"),
             "{error}"
+        );
+    }
+
+    // Issue #62. A file written before the key figures existed still parses, and a figure that
+    // is unknown is absent from the file: never a `null`, which a reader could take for a zero.
+    #[test]
+    fn key_figures_are_optional_and_left_out_of_the_file_when_unknown() {
+        let old = r#"{"km":{},"ways":[]}"#;
+
+        let domain: SkiDomain = serde_json::from_str(old).expect("should parse an old file");
+
+        assert_eq!(domain.key_figures(), KeyFigures::default());
+        assert_eq!(
+            serde_json::to_string(&domain).expect("should serialize"),
+            old
+        );
+    }
+
+    #[test]
+    fn key_figures_are_written_between_the_identifier_and_the_ways() {
+        let text = r#"{"km":{},"skimap":"863","bottom_m":1353,"top_m":2455,"lifts":12,"ways":[]}"#;
+
+        let domain: SkiDomain = serde_json::from_str(text).expect("should parse");
+
+        assert_eq!(
+            domain.key_figures(),
+            KeyFigures {
+                bottom_m: Some(1353),
+                top_m: Some(2455),
+                lifts: Some(12),
+            }
+        );
+        assert_eq!(
+            serde_json::to_string(&domain).expect("should serialize"),
+            text
         );
     }
 }
