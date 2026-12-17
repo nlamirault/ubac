@@ -543,8 +543,9 @@ top ("2 455 m"), the kilometres of pistes ("30 km") and the number of lifts ("12
 - **A missing figure is left out**, with its legend and its icon, and the others close the gap: never "0", never a
   dash. Pistes that do not round to a kilometre are left out too. A station without any figure has no strip.
 
-One line under the strip, a `.note`, gives the altitude of the forecast ("Prévisions vers 1 800 m"): the strip shows
-two altitudes, and the forecast of the card is for a third one.
+One line under the strip, a `.note`, gives the altitudes of the forecast: "Prévisions en haut (2 455 m) et en bas
+(1 353 m) des pistes", the two altitudes of the strip. A station forecast at one altitude says "Prévisions vers
+1 800 m" instead: the strip may show two altitudes, and the forecast of the card is then for a third one.
 
 ### Giant figure (`.geant`)
 
@@ -642,15 +643,14 @@ another site.
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
 - **Sizes**: 18px in a tile legend, in the legend of a key figure and above a column header, 26px for the sky of a day in the table, 14px in the
-  "Vent fort" mark, 0.62em before the figure of the week snow headline (the only icon in `#B3261E`).
+  "Vent fort" mark and in front of a figure of one end of the pistes (16px in the key of the ends and in a tile), 0.62em before the figure of the week snow headline (the only icon in `#B3261E`).
 - **Always with its words.** Every icon is `aria-hidden` and sits next to the label or the value it illustrates
   ("Nuages", "Rafales"). An icon is never the only signal, and a control is never an icon alone: a link or a
   button that has a symbol shows it in front of its words ("Carte des stations", "Près de moi", "Fermer").
-- **Where**: the key figures of the ski domain, the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the
-  snow headline, the strong-wind mark, and the language switch of the footer of every page. The link to the map of
-  every station carries `carte` wherever it stands (navigation, home page, country page). On that map, the measure
-  toggle, the markers, the legend and the cards of the list carry the icon of their measure. The home page and the
-  country pages have no other icon yet.
+- **Where**: the key figures of the ski domain, the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the figures of the bottom and of the top of the pistes
+  (`bas`, `sommet`) and their key, the snow headline, the strong-wind mark, and the language switch of the footer of every page. The link to the map of every station carries `carte` wherever it stands
+  (navigation, home page, country page). On that map, the measure toggle, the markers, the legend and the cards of the list carry the icon of their measure. The home page and the country pages have no
+  other icon yet.
 
 ### Current conditions (`.tuiles.calme`)
 
@@ -660,6 +660,39 @@ du jour" (snow on the ground, fresh snow of the day, maximum wind) and "En ce mo
 and no red figure, so the card keeps one thing to read first. A measure Open-Meteo did not give has no tile, and a
 forecast without current conditions has no second group. The card ends with the note that says this is a model
 forecast, not a reading.
+
+### Bottom and top of the pistes (`.ends`, `.pair`, `.upper`, `.lower`)
+
+A station whose domain file gives the bottom and the top of its pistes, more than 200 m apart
+(`MIN_ALTITUDE_SPAN_M` in `crates/ubac-web/src/forecast.rs`), is forecast at both. The page then shows two figures
+per measure, and the top is always the one to read first. A station forecast at one altitude, its reference altitude,
+has none of what follows and looks as it did.
+
+- **Key** (`.ends`): the two ends with their altitudes, the top first: the `sommet` icon, "Haut des pistes" and
+  "2 455 m" in bold, then the `bas` icon, "Bas des pistes" and "1 353 m". 13px, in a line that wraps. It stands in
+  the dark card under "Bulletin du jour" (`#D0D4D9`, altitudes in white) and ends the `<caption>` of each forecast
+  table (`#111315`, under the dates; one end per line on a phone).
+- **Tile** (`.pair`): the figure of the top in the size of the tile, after the `sommet` icon (16px, `#D0D4D9`), and
+  beside it the figure of the bottom, 14px 700 `#D0D4D9`, after the `bas` icon (14px). The pair wraps: on a narrow
+  tile the bottom goes under the top. The tile keeps its legend and its icon, and the fresh snow stays the red one.
+- **Table cell**: the top on the first line (`.upper`), after the `sommet` icon (14px `#555B63`), and the bottom
+  under it (`.lower`, 13px 400 `#555B63`), after the `bas` icon. Both ends share the column of their measure: the
+  table keeps its eight columns and does not get wider. In the sky column each end has the icon of its own sky,
+  26px for the top and 18px for the bottom. On a dark row the bottom and the end icons are `#D0D4D9`. On a phone the
+  two figures stay on the line of their measure, the top then the bottom, and wrap when the line is full.
+- **Words, not icons alone**: each figure of one end is followed by its altitude in words for a screen reader
+  ("à 2 455 m", off screen with `.cache`); the icons are `aria-hidden`, as everywhere.
+- **Only what differs is shown twice.** A column shows both ends when its measure reads differently at the bottom on
+  at least one day of the table. A measure that reads the same at both ends on every day keeps one figure per day,
+  without an end icon, and a `.note` under the table names it: "Même prévision en haut et en bas des pistes :
+  Isotherme 0 °C." A tile whose two figures read the same shows one, for both ends. A measure one end lacks shows
+  the figure of the other, with its icon.
+- **What is said of the week is said of the top**: the week snow headline, the dark row of a day with snow and the
+  "Vent fort" mark read the forecast of the top; the note under the week says so.
+
+In the answer recorded on 2026-12-17 every measure differs between the two ends, the wind and the 0 °C level
+included: Open-Meteo picks the grid cell of a location with its elevation, so the two ends of one point are two
+cells. All eight columns therefore show both ends, and the "same forecast" note is for the day they stop differing.
 
 ### Week snow headline (`.cumul`)
 
@@ -687,7 +720,9 @@ Every element carries its ARIA table role, because the phone layout changes thei
 - **A missing measure** leaves its cell empty; on a phone the empty line is not shown. A measure that no day of the
   table holds has no column.
 
-The 0 °C level of a day is the value at noon; the note under the table says so.
+The 0 °C level of a day is the value at noon; the note under the table says so. For a station forecast at both
+ends of its pistes, the caption ends with the key of the two ends and a cell may hold two figures: see "Bottom and
+top of the pistes".
 
 ### Strong wind (`.alerte`)
 

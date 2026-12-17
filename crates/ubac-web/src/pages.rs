@@ -604,7 +604,11 @@ mod tests {
         assert!(page.contains("<h1 class=\"mot\">La Pierre Saint-Martin</h1>"));
         assert!(page.contains("<title>Ubac : La Pierre Saint-Martin, météo et pistes</title>"));
         assert!(page.contains("href=\"/fr/country/fr\">← France : toutes les stations</a>"));
-        assert!(page.contains("Prévisions vers 1\u{202f}850 m"));
+        assert!(
+            page.contains(
+                "Prévisions en haut (2\u{202f}146 m) et en bas (1\u{202f}522 m) des pistes"
+            )
+        );
         assert_finished(&page);
     }
 
@@ -664,8 +668,8 @@ mod tests {
         assert!(baqueira.contains("<title>Ubac : Baqueira Beret, météo et pistes</title>"));
         assert_eq!(
             head_content(&gourette, "name=\"description\""),
-            "Gourette (France) : neige prévue et météo sur 7 jours vers 1\u{202f}800 m \
-             d’altitude, avec la carte des pistes de la station."
+            "Gourette (France) : neige prévue et météo sur 7 jours en haut (2\u{202f}455 m) et \
+             en bas (1\u{202f}353 m) des pistes, avec la carte des pistes de la station."
         );
         assert_ne!(
             head_content(&gourette, "name=\"description\""),
