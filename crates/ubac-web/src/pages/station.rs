@@ -1,20 +1,23 @@
 // SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! The page of a station: its figures of the day, its week and its summary. The map and the
-//! pistes are left to the script of the page, which reads where the station is in the page.
+//! The page of a station: the key figures of its ski domain, its figures of the day, its week
+//! and its summary. The map and the pistes are left to the script of the page, which reads where
+//! the station is in the page.
 use super::frame::{Frame, localized};
 use super::milliers;
+use crate::domain::{DomainSummary, domain_summary};
 use crate::forecast::{FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay};
 use crate::format::{
     SnowHeadline, known_sky, number, short_day, signed, sky_icon, snow_headline, with_unit,
 };
-use crate::i18n::{Lang, Messages, fill, language_in, messages};
+use crate::i18n::{Lang, Messages, fill, language_in, messages, plural};
 use crate::summary::Summary;
 use askama::Template;
 use ubac_core::stations::{Station, country_name};
 
-/// One figure of the dark card, with its legend.
+/// One figure of the band, with its legend: a tile of the dark card, or a key figure of the ski
+/// domain.
 #[derive(Debug, PartialEq)]
 struct Tile {
     /// Name of the icon drawn in front of the legend: a `<symbol>` of `web/icons.html`. The
@@ -37,6 +40,41 @@ fn tiles<const N: usize>(measures: [(&'static str, &'static str, Option<String>)
             })
         })
         .collect()
+}
+
+/// The key figures of a ski domain, for the strip of the header: the altitudes of the bottom and
+/// of the top of its pistes, its kilometres of pistes and the number of its lifts, written in
+/// `lang`. A figure the domain file does not hold is left out, and so are pistes that do not
+/// round to a kilometre: the strip never shows a zero or a dash. Without `domain` it is empty.
+fn key_figures(lang: Lang, domain: Option<&DomainSummary>) -> Vec<Tile> {
+    let Some(domain) = domain else {
+        return Vec::new();
+    };
+    let t = messages(lang);
+    let metres = |altitude: Option<i32>| with_unit(lang, altitude.map(f64::from), "m");
+    let lifts = domain.lifts.filter(|count| *count > 0);
+    tiles([
+        ("bas", t.pistes_bottom, metres(domain.bottom_m)),
+        ("sommet", t.pistes_top, metres(domain.top_m)),
+        (
+            "piste",
+            t.pistes_length,
+            with_unit(lang, domain.piste_km().filter(|km| *km >= 0.5), "km"),
+        ),
+        (
+            "remontee",
+            // The legend follows the count: "1 remontée", "12 remontées".
+            lifts.map_or(t.lift_count_other, |count| {
+                plural(
+                    lang,
+                    usize::try_from(count).unwrap_or(usize::MAX),
+                    t.lift_count_one,
+                    t.lift_count_other,
+                )
+            }),
+            lifts.map(|count| milliers(lang, count)),
+        ),
+    ])
 }
 
 /// Icon of the header of the sky. A cell and the tile of the moment draw the icon of their own
@@ -378,7 +416,11 @@ pub(super) struct StationPage<'a> {
     description: String,
     /// The link back to the country, such as `France : toutes les stations`.
     back: String,
-    /// The altitude of the forecast, as a pill: `Prévisions vers 1 800 m`.
+    /// The key figures of the ski domain, under the name. Empty for a station without a domain
+    /// file: the strip is then left out.
+    key_figures: Vec<Tile>,
+    /// The altitude of the forecast, as a note under the key figures, which are altitudes too:
+    /// `Prévisions vers 1 800 m`.
     forecast_around: String,
     /// The note under the week, which names the altitude of the forecast.
     week_note: String,
@@ -424,6 +466,7 @@ impl<'a> StationPage<'a> {
             title: fill(t.resort_title, &named),
             description: fill(t.resort_description, &named),
             back: fill(t.back_to_country, &named),
+            key_figures: key_figures(lang, domain_summary(&station.slug).as_ref()),
             forecast_around: fill(t.forecast_around, &named),
             week_note: fill(t.week_note, &named),
             lat: station.lat,
@@ -456,7 +499,8 @@ impl<'a> StationPage<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cell, Figures, StationPage, Table, Tile};
+    use super::{Cell, Figures, StationPage, Table, Tile, key_figures};
+    use crate::domain::DomainSummary;
     use crate::forecast::tests_support::{
         day, gourette_bulletin, gourette_detailed_bulletin, station_days, three_stations,
     };
@@ -730,6 +774,160 @@ mod tests {
         let bulletin = station_days(Vec::new());
 
         assert_eq!(Figures::new(Lang::Fr, &bulletin), None);
+    }
+
+    /// The summary of a domain file whose text is `json`.
+    fn summary(json: &str) -> DomainSummary {
+        serde_json::from_str(json).expect("should read the summary")
+    }
+
+    /// Icons, legends and values of some key figures.
+    fn described(figures: &[Tile]) -> Vec<(&str, &str, &str)> {
+        figures
+            .iter()
+            .map(|figure| (figure.icon, figure.label, figure.value.as_str()))
+            .collect()
+    }
+
+    const WHOLE_DOMAIN: &str = r#"{"km":{"novice":2.26,"easy":10,"autre":17.2,"remontee":9.9},
+        "bottom_m":1353,"top_m":2455,"lifts":12,"ways":[]}"#;
+
+    // Issue #62. The lifts are no part of the kilometres of pistes: 2.26 + 10 + 17.2.
+    #[test]
+    fn key_figures_are_the_altitudes_the_pistes_and_the_lifts_in_each_language() {
+        let domain = summary(WHOLE_DOMAIN);
+
+        assert_eq!(
+            described(&key_figures(Lang::Fr, Some(&domain))),
+            [
+                ("bas", "Bas des pistes", "1\u{202f}353 m"),
+                ("sommet", "Haut des pistes", "2\u{202f}455 m"),
+                ("piste", "Pistes", "29 km"),
+                ("remontee", "Remontées", "12"),
+            ]
+        );
+        assert_eq!(
+            described(&key_figures(Lang::En, Some(&domain))),
+            [
+                ("bas", "Lowest piste", "1,353 m"),
+                ("sommet", "Highest piste", "2,455 m"),
+                ("piste", "Pistes", "29 km"),
+                ("remontee", "Lifts", "12"),
+            ]
+        );
+        assert_eq!(
+            described(&key_figures(Lang::Es, Some(&domain))),
+            [
+                ("bas", "Cota mínima", "1353 m"),
+                ("sommet", "Cota máxima", "2455 m"),
+                ("piste", "Pistas", "29 km"),
+                ("remontee", "Remontes", "12"),
+            ]
+        );
+    }
+
+    #[test]
+    fn key_figure_that_is_missing_is_left_out_without_a_dash_or_a_zero() {
+        for (json, expected) in [
+            // A file written before the key figures existed.
+            (
+                r#"{"km":{"easy":4.6,"remontee":2},"ways":[]}"#,
+                vec!["5 km"],
+            ),
+            (
+                r#"{"km":{"easy":4.6},"top_m":2455,"lifts":1,"ways":[]}"#,
+                vec!["2\u{202f}455 m", "5 km", "1"],
+            ),
+            // Pistes that do not round to a kilometre, and a count of no lift.
+            (
+                r#"{"km":{"easy":0.449},"bottom_m":1353,"lifts":0,"ways":[]}"#,
+                vec!["1\u{202f}353 m"],
+            ),
+            (r#"{"km":{"remontee":2},"ways":[]}"#, vec![]),
+            (r#"{"km":{},"ways":[]}"#, vec![]),
+        ] {
+            let figures = key_figures(Lang::Fr, Some(&summary(json)));
+
+            let values: Vec<&str> = figures.iter().map(|figure| figure.value.as_str()).collect();
+            assert_eq!(values, expected, "{json}");
+            for value in values {
+                assert!(
+                    !value.contains('–') && !value.starts_with('0'),
+                    "{json}: {value}"
+                );
+            }
+        }
+        assert!(key_figures(Lang::Fr, None).is_empty(), "no domain file");
+    }
+
+    #[test]
+    fn one_lift_is_named_in_the_singular() {
+        let domain = summary(r#"{"km":{},"lifts":1,"ways":[]}"#);
+
+        for (lang, legend) in [
+            (Lang::Fr, "Remontée"),
+            (Lang::En, "Lift"),
+            (Lang::Es, "Remonte"),
+        ] {
+            assert_eq!(
+                described(&key_figures(lang, Some(&domain))),
+                [("remontee", legend, "1")]
+            );
+        }
+    }
+
+    // The strip is written by the server from the embedded domain file of the station, with or
+    // without a forecast; it takes the place of the pills of the first version.
+    #[test]
+    fn page_shows_the_key_figures_of_its_domain_file_under_the_name() {
+        let station = three_stations()[1];
+        assert_eq!(station.slug, "gourette");
+
+        let page = StationPage::new(Lang::Fr, station, "", None, None);
+        let html = page.render().expect("should write the page");
+
+        assert_eq!(
+            described(&page.key_figures),
+            [
+                ("bas", "Bas des pistes", "1\u{202f}353 m"),
+                ("sommet", "Haut des pistes", "2\u{202f}455 m"),
+                ("piste", "Pistes", "30 km"),
+                ("remontee", "Remontées", "12"),
+            ]
+        );
+        let strip = html
+            .split_once("<dl class=\"reperes\">")
+            .and_then(|(_, rest)| rest.split_once("</dl>"))
+            .map(|(strip, _)| strip)
+            .expect("should hold the strip");
+        assert_eq!(
+            strip,
+            "<div><dt><svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-bas\"/></svg>\
+             Bas des pistes</dt><dd>1\u{202f}353 m</dd></div>\
+             <div><dt><svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-sommet\"/></svg>\
+             Haut des pistes</dt><dd>2\u{202f}455 m</dd></div>\
+             <div><dt><svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-piste\"/></svg>\
+             Pistes</dt><dd>30 km</dd></div>\
+             <div><dt><svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-remontee\"/></svg>\
+             Remontées</dt><dd>12</dd></div>"
+        );
+        assert!(
+            html.find("<h1 class=\"mot\">Gourette</h1>") < html.find("<dl class=\"reperes\">"),
+            "the strip follows the name"
+        );
+        assert!(!html.contains("class=\"pilules\"><li>France"), "{html}");
+        assert!(html.contains("<p class=\"note\">Prévisions vers 1\u{202f}800 m</p>"));
+    }
+
+    #[test]
+    fn page_without_key_figures_has_no_strip() {
+        let mut page = StationPage::new(Lang::Fr, three_stations()[1], "", None, None);
+        page.key_figures.clear();
+
+        let html = page.render().expect("should write the page");
+
+        assert!(!html.contains("reperes"), "an empty strip is written");
+        assert!(html.contains("<h1 class=\"mot\">Gourette</h1>"));
     }
 
     #[test]

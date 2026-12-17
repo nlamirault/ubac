@@ -54,7 +54,7 @@ catalogue! {
     monday_short, tuesday_short, wednesday_short, thursday_short, friday_short, saturday_short,
     sunday_short,
     avalanche_before, avalanche_link, avalanche_after,
-    catalogue_overline, map_overline, map_loading, pyrenees,
+    catalogue_overline, map_overline, map_loading,
     // Home page.
     home_title, home_description, home_badge, home_headline, home_headline_em, home_lead,
     see_resort, home_countries_heading, home_countries_text, see_bulletin, coming_title,
@@ -71,6 +71,7 @@ catalogue! {
     card_overline, count_one, count_other, sorted_by, no_match, map_note, map_unsupported,
     // Resort page.
     resort_title, resort_description, back_to_country, forecast_around, fresh_today, max_wind,
+    pistes_bottom, pistes_top, pistes_length, lift_count_one, lift_count_other,
     now_overline, piste_map_heading, satellite_view, map_view, view_3d, view_flat,
     runs_green, runs_blue, runs_red, runs_black, runs_other, lifts,
     area_heading, area_loading, official_map, on_skimap, area_note_lead, osm_contributors,
