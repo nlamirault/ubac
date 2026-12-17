@@ -572,14 +572,30 @@ fn way_name(name: Option<String>, reference: Option<String>) -> Option<String> {
         .find(|name| !name.is_empty())
 }
 
-/// Distance between two points in metres, on a sphere: the formula of MapLibre's
-/// `LngLat.distanceTo`.
+/// Distance between two points in metres, on a sphere of the radius MapLibre uses, by the
+/// haversine formula.
+///
+/// A domain file must be the same on every platform, so the distance is too, to the last bit:
+///
+/// - The sines, the cosines and the arc sine are the ones of the `libm` crate, written in Rust,
+///   not the ones of `std`, which calls the mathematical library of the system: Linux and macOS
+///   do not round these functions alike. The rest is additions, multiplications and a square
+///   root, which IEEE 754 defines exactly.
+/// - The formula keeps its precision on a short segment, and the segments of a piste are a few
+///   metres long. The spherical law of cosines, which `LngLat.distanceTo` of MapLibre uses, takes
+///   the arc cosine of a number so close to 1 that a difference in its last bit moves the
+///   distance by millimetres: on the dump of 2026-12-16 it was up to 3 cm away on one segment,
+///   and the 40 245.502 m of the easy pistes of Saint-Lary came out as 40 245.47 m on macOS and
+///   above 40 245.5 m on Linux, a metre apart once rounded.
 fn distance_metres(from: [f64; 2], to: [f64; 2]) -> f64 {
     let [from_lon, from_lat] = from.map(f64::to_radians);
     let [to_lon, to_lat] = to.map(f64::to_radians);
-    let cosine =
-        from_lat.sin() * to_lat.sin() + from_lat.cos() * to_lat.cos() * (to_lon - from_lon).cos();
-    EARTH_RADIUS_METRES * cosine.min(1.0).acos()
+    let half_lat = libm::sin((to_lat - from_lat) / 2.0);
+    let half_lon = libm::sin((to_lon - from_lon) / 2.0);
+    let haversine =
+        half_lat * half_lat + libm::cos(from_lat) * libm::cos(to_lat) * half_lon * half_lon;
+    // Rounding can bring the haversine of two opposite points just above 1.
+    2.0 * EARTH_RADIUS_METRES * libm::asin(libm::sqrt(haversine.min(1.0)))
 }
 
 /// Order of two lines: by their coordinates one after the other, then the shorter first.
@@ -1213,9 +1229,9 @@ impl Generator {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUILD_TIME, Collected, DATASETS, DumpError, Generator, LICENCE_SIDECAR, LiftTrace,
-        Position, REQUEST_MARKER, build_time_of, domain_file, domain_of, domains_from_dump,
-        lift_count,
+        BUILD_TIME, Collected, DATASETS, DumpError, EARTH_RADIUS_METRES, Generator,
+        LICENCE_SIDECAR, LiftTrace, Position, REQUEST_MARKER, build_time_of, distance_metres,
+        domain_file, domain_of, domains_from_dump, lift_count,
     };
     use axum::Router;
     use axum::extract::{Path, State};
@@ -1243,6 +1259,36 @@ mod tests {
     const LIFTS: &str = include_str!("../tests/fixtures/openskidata-lifts.geojson");
 
     const NO_FEATURE: &str = r#"{"type": "FeatureCollection", "features": []}"#;
+
+    /// Two points, each `[longitude, latitude]`, and the bits of the distance between them.
+    const DISTANCE_CASES: [([f64; 2], [f64; 2], u64); 7] = [
+        // A segment of a piste of Saint-Lary, 61 m.
+        (
+            [0.2185766, 42.8304613],
+            [0.2180659, 42.8300627],
+            0x404e_68c0_a7f2_b877,
+        ),
+        // The shortest step of the coordinates of the dump, 8 mm.
+        (
+            [0.2185766, 42.8304613],
+            [0.2185767, 42.8304613],
+            0x3f80_b368_f260_2806,
+        ),
+        // The same point.
+        ([0.2185766, 42.8304613], [0.2185766, 42.8304613], 0),
+        // From Gourette to Les Angles, across the Pyrenees.
+        ([-0.333, 42.958], [2.06, 42.57], 0x4108_6b9a_fb2c_b1f0),
+        // West of Greenwich and south of the equator.
+        (
+            [-70.2906, -33.3522],
+            [-70.2811, -33.3449],
+            0x4092_bbeb_fc02_021a,
+        ),
+        // A latitude beyond 45 degrees, where the sine and the cosine reduce their argument.
+        ([6.8694, 45.9237], [6.8873, 45.8326], 0x40c3_f81a_93fd_f0e8),
+        // Two opposite points: half the way around the sphere.
+        ([0.0, 0.0], [180.0, 0.0], 0x4173_1680_a712_9443),
+    ];
 
     /// Stations whose ski areas are the `references` given, in the form of `stations.json`.
     fn stations(references: &[(&str, Option<&str>)]) -> Vec<Station> {
@@ -1411,8 +1457,8 @@ mod tests {
         let domains = sample_domains(&stations(&[GOURETTE])).expect("should build the domains");
         let domain = &domains[0].1;
 
-        // Lengths computed from the recorded geometry with the formula of MapLibre, outside
-        // this code.
+        // Lengths computed from the recorded geometry with the haversine formula, outside this
+        // code.
         assert_eq!(
             serde_json::to_value(&domain.km).expect("should serialize the lengths"),
             serde_json::json!({
@@ -1428,6 +1474,43 @@ mod tests {
         let [longitude, latitude] = domain.ways[0].line[0];
         assert!((-0.4..-0.3).contains(&longitude), "longitude: {longitude}");
         assert!((42.9..43.0).contains(&latitude), "latitude: {latitude}");
+    }
+
+    // The bits come from macOS on arm64. A platform that computes a distance another way fails
+    // here, before it writes a domain file that differs. They change only with the formula or
+    // with the version of `libm`, and then the domain files are to regenerate.
+    #[test]
+    fn distance_has_the_same_bits_on_every_platform() {
+        let computed = DISTANCE_CASES.map(|(from, to, _)| distance_metres(from, to));
+
+        let differing: Vec<String> = DISTANCE_CASES
+            .iter()
+            .zip(computed)
+            .filter(|((_, _, bits), distance)| distance.to_bits() != *bits)
+            .map(|((from, to, bits), distance)| {
+                format!(
+                    "{from:?} to {to:?}: {distance} m is {:#018x}, not {bits:#018x}",
+                    distance.to_bits()
+                )
+            })
+            .collect();
+        assert!(differing.is_empty(), "{differing:#?}");
+    }
+
+    // Along a meridian the distance is the radius times the difference of latitude. The
+    // spherical law of cosines is about a millimetre away on this segment of 1.1 m, and gives 0
+    // on one of 11 cm.
+    #[test]
+    fn distance_keeps_its_precision_on_a_short_segment() {
+        let (south, north) = (42.813_f64, 42.813_01_f64);
+        let expected = EARTH_RADIUS_METRES * (north - south).to_radians();
+
+        let distance = distance_metres([0.29, south], [0.29, north]);
+
+        assert!(
+            (distance - expected).abs() < 1e-9,
+            "{distance} m, expected {expected} m"
+        );
     }
 
     // Issue #62. Elevations read in the recorded geometry, outside this code. The pistes of
