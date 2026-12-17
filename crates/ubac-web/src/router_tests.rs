@@ -258,14 +258,14 @@ async fn static_routes_answer_with_their_content_type() {
         ("/en/map/ground", html),
         ("/es/map/fresh/3", html),
         (
-            "/maplibre-gl-csp-4.7.1.js",
+            "/maplibre-gl-csp-5.24.2.js",
             "text/javascript; charset=utf-8",
         ),
         (
-            "/maplibre-gl-csp-worker-4.7.1.js",
+            "/maplibre-gl-csp-worker-5.24.2.js",
             "text/javascript; charset=utf-8",
         ),
-        ("/maplibre-gl-4.7.1.css", "text/css; charset=utf-8"),
+        ("/maplibre-gl-5.24.2.css", "text/css; charset=utf-8"),
         ("/logo.svg", svg),
         ("/favicon.svg", svg),
     ] {

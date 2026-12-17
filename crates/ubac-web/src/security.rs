@@ -333,9 +333,9 @@ pub(crate) mod security_tests {
             ("GET", "/fr/map/fresh", StatusCode::PERMANENT_REDIRECT),
             ("GET", "/fr/map/wind", not_found),
             ("GET", "/de/map", not_found),
-            ("GET", "/maplibre-gl-csp-4.7.1.js", ok),
-            ("GET", "/maplibre-gl-csp-worker-4.7.1.js", ok),
-            ("GET", "/maplibre-gl-4.7.1.css", ok),
+            ("GET", "/maplibre-gl-csp-5.24.2.js", ok),
+            ("GET", "/maplibre-gl-csp-worker-5.24.2.js", ok),
+            ("GET", "/maplibre-gl-5.24.2.css", ok),
             ("GET", "/logo.svg", ok),
             ("GET", "/favicon.svg", ok),
             ("GET", "/fonts/dm-sans-4.004-latin.woff2", ok),
@@ -703,7 +703,7 @@ pub(crate) mod security_tests {
     // The worker of MapLibre is not named by a page: the shared script gives its address.
     #[tokio::test]
     async fn shared_script_starts_the_map_worker_from_a_file_of_the_site() {
-        let worker = "/maplibre-gl-csp-worker-4.7.1.js";
+        let worker = "/maplibre-gl-csp-worker-5.24.2.js";
 
         assert!(
             SCRIPT_COMMON.contains(&format!("maplibregl.setWorkerUrl('{worker}')")),
@@ -712,11 +712,11 @@ pub(crate) mod security_tests {
         let response = answer("GET", worker).await;
         assert_eq!(response.status(), StatusCode::OK);
         let script = text(response).await;
-        let library = text(answer("GET", "/maplibre-gl-csp-4.7.1.js").await).await;
+        let library = text(answer("GET", "/maplibre-gl-csp-5.24.2.js").await).await;
         for (file, source) in [("worker", &script), ("library", &library)] {
             assert!(
-                source.contains("github.com/maplibre/maplibre-gl-js/blob/v4.7.1/LICENSE.txt"),
-                "the {file} is not MapLibre GL JS 4.7.1"
+                source.contains("github.com/maplibre/maplibre-gl-js/blob/v5.24.2/LICENSE.txt"),
+                "the {file} is not MapLibre GL JS 5.24.2"
             );
         }
     }

@@ -27,7 +27,7 @@ function h(balise, attributs = {}, ...enfants) {
  */
 function carteStation(conteneur, lat, lon) {
   // CSP build of MapLibre: its worker is a file of the site, not a blob: URL.
-  maplibregl.setWorkerUrl('/maplibre-gl-csp-worker-4.7.1.js');
+  maplibregl.setWorkerUrl('/maplibre-gl-csp-worker-5.24.2.js');
   const carte = new maplibregl.Map({
     container: conteneur, center: [lon, lat], zoom: 12.5, maxPitch: 75, cooperativeGestures: true,
     style: location.origin + '/map/style.json',

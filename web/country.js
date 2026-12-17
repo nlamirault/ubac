@@ -28,7 +28,8 @@ if (cartes.length) {
     const limites = new maplibregl.LngLatBounds();
     for (const {nom, lien, position, valeur} of cartes) {
       limites.extend(position);
-      new maplibregl.Marker({element: h('a', {class: 'marque', href: lien, title: nom}, valeur)})
+      // MapLibre 5 gives role="button" to a marker element that has no role: this one is a link.
+      new maplibregl.Marker({element: h('a', {class: 'marque', role: 'link', href: lien, title: nom}, valeur)})
         .setLngLat(position).addTo(carte);
     }
     carte.fitBounds(limites, {padding: 70, maxZoom: 11, animate: false});

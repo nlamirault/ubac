@@ -367,9 +367,9 @@ mod cache_tests {
         }
         for path in [
             "/fonts/dm-sans-4.004-latin.woff2",
-            "/maplibre-gl-csp-4.7.1.js",
-            "/maplibre-gl-csp-worker-4.7.1.js",
-            "/maplibre-gl-4.7.1.css",
+            "/maplibre-gl-csp-5.24.2.js",
+            "/maplibre-gl-csp-worker-5.24.2.js",
+            "/maplibre-gl-5.24.2.css",
         ] {
             assert_eq!(
                 cache_control(path).await,
@@ -529,7 +529,7 @@ mod cache_tests {
             "/style.css",
             "/common.js",
             "/station.js",
-            "/maplibre-gl-csp-4.7.1.js",
+            "/maplibre-gl-csp-5.24.2.js",
             "/logo.svg",
             "/fonts/dm-sans-4.004-latin.woff2",
             "/map/style.json/other",

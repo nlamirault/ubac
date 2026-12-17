@@ -294,7 +294,7 @@ was never served.
 - **Cost.** The page reads the bulletins of `/api/stations`, as the home page does: one request to Open-Meteo for
   every hundred stations (one today), with the 4-second wait of a page, and none while the Worker holds the answer
   of `/api/stations` (30 minutes). It is kept 5 minutes like the other pages, and makes no request per station.
-- **Groups.** Clustering in MapLibre GL JS 4.7.1 applies to a GeoJSON source, not to DOM markers. The stations are
+- **Groups.** Clustering in MapLibre GL JS 5.24.2 applies to a GeoJSON source, not to DOM markers. The stations are
   a GeoJSON source with `cluster: true` (and `clusterProperties` for the highest value of a group), drawn by a layer
   nobody sees; the script reads the points and the groups of the source (`querySourceFeatures`) and gives each one
   a DOM marker, so that the value stays written as text, in the fonts of the site, on a button the keyboard
