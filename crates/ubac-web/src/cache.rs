@@ -26,7 +26,9 @@ pub(crate) const CACHE_FORECAST: &str = "public, max-age=1800";
 /// They share one short lifetime because a page calls functions of the script: a fresh page must
 /// not run long with a stale script. A page also holds the figures of the forecast: five minutes
 /// in a browser, on top of the half hour of [`CACHE_FORECAST`] in the Worker, keep it close to
-/// the latest run. A page that lacks a block because another service failed is sent with
+/// the latest run. A station page prints the time its forecast was fetched, which is stored with
+/// the forecast: the time a visitor reads is true however old the page is, and is at most 35
+/// minutes old. A page that lacks a block because another service failed is sent with
 /// [`CACHE_NONE`] instead: the next request asks again.
 pub(crate) const CACHE_SITE: &str = "public, max-age=300";
 
@@ -157,9 +159,28 @@ pub(crate) async fn stored_text(key: Option<&str>) -> Option<String> {
 }
 
 /// The local server has no cache: nothing is ever stored.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", test)))]
 pub(crate) async fn stored_text(_key: Option<&str>) -> Option<String> {
     None
+}
+
+/// What the tests store in place of the cache of the Worker, by key. A request sent to the
+/// router has no scheme and no host, so no key: only a test that names a key of its own reads
+/// or writes here, and two tests never share a key.
+#[cfg(test)]
+static TEST_STORE: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, String>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// In the tests, the body [`store_json`] kept under `key`, so a test can read a value "later"
+/// as the Worker would, without a Worker.
+#[cfg(test)]
+pub(crate) async fn stored_text(key: Option<&str>) -> Option<String> {
+    TEST_STORE
+        .lock()
+        .expect("should lock the test store")
+        .get(key?)
+        .cloned()
 }
 
 /// Stores `value` under `key` as the JSON answer of an /api/ route, for the lifetime
@@ -191,12 +212,29 @@ pub(crate) async fn store_json<T: Serialize>(
 }
 
 /// The local server has no cache: nothing is ever stored.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", test)))]
 pub(crate) async fn store_json<T: Serialize>(
     _key: Option<&str>,
     _cache_control: &'static str,
     _value: &T,
 ) {
+}
+
+/// In the tests, keeps the JSON of `value` under `key`, as the Worker stores its body.
+#[cfg(test)]
+pub(crate) async fn store_json<T: Serialize>(
+    key: Option<&str>,
+    _cache_control: &'static str,
+    value: &T,
+) {
+    let Some(key) = key else {
+        return;
+    };
+    let body = serde_json::to_string(value).expect("should serialize the stored value");
+    TEST_STORE
+        .lock()
+        .expect("should lock the test store")
+        .insert(key.to_owned(), body);
 }
 
 /// Copy of an answer for the cache of the Worker: the same headers and body, with the status 200.

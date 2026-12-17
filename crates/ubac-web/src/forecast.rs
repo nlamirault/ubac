@@ -4,7 +4,7 @@
 //! The forecasts: the Open-Meteo types, the requests in batches, the bulletins and their routes.
 use crate::cache::{CACHE_FORECAST, Cached, cached, store_json, stored_text};
 use crate::domain::domain_summary;
-use crate::upstream::{CLIENT, Upstream, journal};
+use crate::upstream::{CLIENT, Clock, Upstream, journal};
 use anyhow::{Context, Result};
 use axum::{
     Json,
@@ -14,6 +14,7 @@ use axum::{
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
 use ubac_core::stations::{STATIONS, Station, station_par_slug, stations_in_country};
+use ubac_core::status::Timestamp;
 
 /// Prévision d'une station pour un jour. A measure that Open-Meteo did not give is `None`, written
 /// `null` in the JSON: the pages show a dash in its place.
@@ -54,6 +55,13 @@ pub(crate) struct Reponse<'a> {
 /// It is also what /api/forecast/{slug} sends to the station page, under `meteo`.
 #[derive(Debug, Deserialize, Serialize)]
 struct Forecast {
+    /// Offset of the time zone of the location from UTC at the time of the answer, in seconds,
+    /// east of Greenwich positive. The requests send `timezone=auto`, so it is the zone of the
+    /// place: the answer recorded on 2026-12-17 for Gourette holds `"utc_offset_seconds":3600`
+    /// next to `"timezone":"Europe/Paris"` and `"timezone_abbreviation":"GMT+1"`. The page
+    /// writes the time of the fetch with it, without a time zone database.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    utc_offset_seconds: Option<i32>,
     /// Conditions at the time of the answer. Only the station query asks for them: the answer to
     /// the query of the bulletins has none, and none is written back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -549,8 +557,11 @@ pub(crate) struct LevelForecast {
 /// again, never read as this one. Version 3 holds `levels`, one forecast per altitude asked (the
 /// bottom and the top of the pistes, or the reference altitude alone), in place of the single
 /// `meteo` of version 2, which held 14 days, the current conditions, the gusts and the 0 °C
-/// level at the reference altitude; the answers before version 2 had no version.
-const STATION_WEATHER_VERSION: u32 = 3;
+/// level at the reference altitude; the answers before version 2 had no version. Version 4 holds
+/// `fetched_at`, the time the forecasts were received, and the `utc_offset_seconds` of each
+/// forecast: a stored answer of version 3 says neither, and is asked again rather than shown
+/// without its date for the half hour it has left.
+const STATION_WEATHER_VERSION: u32 = 4;
 
 /// Answer of /api/forecast/{slug}: the station and its forecasts, one per altitude.
 #[derive(Debug, Serialize)]
@@ -562,6 +573,10 @@ pub(crate) struct StationWeather<'a> {
     lon: f64,
     /// The reference altitude of the station, whatever the altitudes of `levels`.
     alt: u32,
+    /// When the forecasts were received from Open-Meteo. The Worker stores the answer with it,
+    /// so a page written from the stored answer shows the time of the fetch, not its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fetched_at: Option<Timestamp>,
     levels: Vec<LevelForecast>,
 }
 
@@ -583,14 +598,21 @@ pub(crate) async fn meteo(
         journal(&format!("météo {} : {e:#}", station.nom));
         StatusCode::BAD_GATEWAY
     })?;
+    // The clock is read once the answer is there: the time is the one of the fetch.
+    let fetched_at = (upstream.clock)();
     Ok(cached(
         CACHE_FORECAST,
-        Json(StationWeather::new(station, levels)),
+        Json(StationWeather::new(station, levels, Some(fetched_at))),
     ))
 }
 
 impl<'a> StationWeather<'a> {
-    fn new(station: &'a Station, levels: Vec<LevelForecast>) -> Self {
+    /// The answer for `station`, whose forecasts `levels` were received at `fetched_at`.
+    fn new(
+        station: &'a Station,
+        levels: Vec<LevelForecast>,
+        fetched_at: Option<Timestamp>,
+    ) -> Self {
         Self {
             version: STATION_WEATHER_VERSION,
             nom: &station.nom,
@@ -598,6 +620,7 @@ impl<'a> StationWeather<'a> {
             lat: station.lat,
             lon: station.lon,
             alt: station.alt,
+            fetched_at,
             levels,
         }
     }
@@ -683,6 +706,16 @@ pub(crate) struct LowerBulletin {
     pub(crate) current: Option<Conditions>,
 }
 
+/// When a forecast was fetched, and what to write that time with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FetchTime {
+    /// When the answer of Open-Meteo was received.
+    pub(crate) at: Timestamp,
+    /// Offset of the time zone of the station from UTC when it was, in seconds: the
+    /// `utc_offset_seconds` of the answer.
+    pub(crate) utc_offset_seconds: i32,
+}
+
 /// The detailed bulletin of one station over its own days. There is at least one day, and one
 /// entry of `days` per date.
 ///
@@ -698,6 +731,10 @@ pub(crate) struct StationBulletin {
     pub(crate) altitude_m: u32,
     /// The forecast at the bottom of the pistes, when the station was asked at two altitudes.
     pub(crate) lower: Option<LowerBulletin>,
+    /// When the forecast was fetched, in the time zone of the station. `None` when the time of
+    /// the fetch or the offset of the zone is not known: the page then names its source without
+    /// a date, and never writes a time in a zone it had to guess.
+    pub(crate) fetched: Option<FetchTime>,
 }
 
 /// The conditions of `forecast` at the time of the answer, if it holds them.
@@ -724,9 +761,11 @@ fn station_day(forecast: &Forecast, date: &str) -> StationDay {
 }
 
 impl StationBulletin {
-    /// The bulletin read from `levels`, the forecasts of one station: its top and its bottom, or
-    /// its reference altitude alone. An error when there is no forecast or no day.
-    fn new(levels: &[LevelForecast]) -> Result<Self> {
+    /// The bulletin read from `levels`, the forecasts of one station received at `fetched_at`:
+    /// its top and its bottom, or its reference altitude alone. The two ends are one point, so
+    /// one time zone: the offset is read from the forecast the bulletin is read from. An error
+    /// when there is no forecast or no day.
+    fn new(levels: &[LevelForecast], fetched_at: Option<Timestamp>) -> Result<Self> {
         let main = levels
             .iter()
             .find(|forecast| forecast.level != Level::Bottom)
@@ -735,13 +774,24 @@ impl StationBulletin {
             .iter()
             .find(|forecast| forecast.level == Level::Bottom)
             .map(|forecast| (&forecast.meteo, forecast.altitude));
-        Self::from_forecasts(&main.meteo, main.altitude, lower)
+        let fetched =
+            fetched_at
+                .zip(main.meteo.utc_offset_seconds)
+                .map(|(at, utc_offset_seconds)| FetchTime {
+                    at,
+                    utc_offset_seconds,
+                });
+        Ok(Self {
+            fetched,
+            ..Self::from_forecasts(&main.meteo, main.altitude, lower)?
+        })
     }
 
     /// The bulletin read from `forecast`, asked for `altitude_m`, over [`STATION_FORECAST_DAYS`]
     /// days at most, with the forecast of the bottom of the pistes and its altitude as `lower`
     /// when there is one. The days are those of `forecast`: the forecast of the bottom is read
-    /// date by date. An error when `forecast` holds no day.
+    /// date by date. The bulletin is not dated: [`StationBulletin::new`] says when it was
+    /// fetched. An error when `forecast` holds no day.
     fn from_forecasts(
         forecast: &Forecast,
         altitude_m: u32,
@@ -773,6 +823,7 @@ impl StationBulletin {
             days,
             altitude_m,
             lower,
+            fetched: None,
         })
     }
 
@@ -869,11 +920,14 @@ pub(crate) async fn page_bulletins(
     Ok(bulletins)
 }
 
-/// What a page reads back from a stored answer of /api/forecast/{slug}: its version and its
-/// forecasts.
+/// What a page reads back from a stored answer of /api/forecast/{slug}: its version, its
+/// forecasts and the time they were received.
 #[derive(Debug, Deserialize)]
 struct StoredWeather {
     version: u32,
+    /// `None` for an answer stored without it: the page then shows no date.
+    #[serde(default)]
+    fetched_at: Option<Timestamp>,
     levels: Vec<LevelForecast>,
 }
 
@@ -881,8 +935,8 @@ struct StoredWeather {
 /// at `altitudes`. `None` when the text is not such an answer, is one of another
 /// [`STATION_WEATHER_VERSION`] (as the single forecasts stored before a deployment), or is not
 /// about these altitudes in this order (as after a deployment that changes a domain file): the
-/// forecast is then asked again.
-fn stored_forecast(text: &str, altitudes: Altitudes) -> Option<Vec<LevelForecast>> {
+/// forecast is then asked again. What is read holds the time of its fetch as it was stored.
+fn stored_forecast(text: &str, altitudes: Altitudes) -> Option<StoredWeather> {
     let stored: StoredWeather = serde_json::from_str(text).ok()?;
     let asked = altitudes.levels();
     let sound = stored.version == STATION_WEATHER_VERSION
@@ -892,33 +946,38 @@ fn stored_forecast(text: &str, altitudes: Altitudes) -> Option<Vec<LevelForecast
             .iter()
             .zip(&asked)
             .all(|(forecast, asked)| (forecast.level, forecast.altitude) == *asked);
-    sound.then_some(stored.levels)
+    sound.then_some(stored)
 }
 
 /// Detailed bulletin of one station over its own days, for its page. `key` is the address of
 /// /api/forecast/{slug}, read and written as [`page_bulletins`] does: a page view costs at most one
 /// request to Open-Meteo, whether the station is asked at one altitude or at two.
+///
+/// The bulletin is dated by the fetch of its forecast. `now` is read only when Open-Meteo has
+/// just answered, and that time is stored with the forecast: a page written later from the
+/// stored answer shows the time of the fetch, whatever the time it is served at.
 pub(crate) async fn page_station_bulletin(
     endpoint: &str,
     key: Option<&str>,
     station: &'static Station,
+    now: Clock,
 ) -> Result<StationBulletin> {
     let altitudes = Altitudes::of(station);
     let stored = match stored_text(key).await {
         Some(text) => stored_forecast(&text, altitudes),
         None => None,
     };
-    let levels = match stored {
-        Some(levels) => levels,
+    let (levels, fetched_at) = match stored {
+        Some(stored) => (stored.levels, stored.fetched_at),
         None => {
             let levels =
                 station_forecast(endpoint, station, altitudes, Some(PAGE_FORECAST_TIMEOUT)).await?;
-            let weather = StationWeather::new(station, levels);
+            let weather = StationWeather::new(station, levels, Some(now()));
             store_json(key, CACHE_FORECAST, &weather).await;
-            weather.levels
+            (weather.levels, weather.fetched_at)
         }
     };
-    StationBulletin::new(&levels)
+    StationBulletin::new(&levels, fetched_at)
 }
 
 #[cfg(test)]
@@ -1075,6 +1134,7 @@ pub(crate) mod tests_support {
             current: None,
             altitude_m: GOURETTE_REFERENCE_M,
             lower: None,
+            fetched: None,
         }
     }
 
@@ -1119,8 +1179,8 @@ pub(crate) mod tests_support {
 mod forecast_tests {
     use super::tests_support::{GOURETTE_ENDS, GOURETTE_REFERENCE_M};
     use super::{
-        Altitudes, FORECAST_DAYS, FORECAST_ENDPOINT, FORECAST_PARAMETERS, Forecast, ForecastError,
-        Hourly, Jour, Level, LevelForecast, Location, MAX_LOCATIONS_PER_REQUEST,
+        Altitudes, FORECAST_DAYS, FORECAST_ENDPOINT, FORECAST_PARAMETERS, FetchTime, Forecast,
+        ForecastError, Hourly, Jour, Level, LevelForecast, Location, MAX_LOCATIONS_PER_REQUEST,
         MIN_ALTITUDE_SPAN_M, Query, STATION_FORECAST_DAYS, STATION_PARAMETERS,
         STATION_WEATHER_VERSION, STRONG_GUST_KMH, StationBulletin, StationWeather, WeekSnow,
         bulletins, forecast_url, forecasts_in_batches, freezing_level_at_noon, parse_forecasts,
@@ -1130,6 +1190,7 @@ mod forecast_tests {
     use serde_json::{Value, json};
     use std::cell::RefCell;
     use ubac_core::stations::{STATIONS, Station, lire_stations, station_par_slug};
+    use ubac_core::status::Timestamp;
 
     /// Synthetic answers whose local days have 24, 23 and 25 hours. See its `description`.
     const DST: &str = include_str!("../tests/fixtures/open-meteo-dst.json");
@@ -1248,14 +1309,19 @@ mod forecast_tests {
         let forecast = only_forecast(ONE_STATION_AROME);
         let station = three_stations()[1];
         let days = forecast.daily.time.clone();
-        let stored = serde_json::to_string(&StationWeather::new(station, at_reference(forecast)))
-            .expect("should serialize the answer");
+        let stored =
+            serde_json::to_string(&StationWeather::new(station, at_reference(forecast), None))
+                .expect("should serialize the answer");
 
         let read = stored_forecast(&stored, REFERENCE).expect("should read it back");
 
-        assert_eq!(read.len(), 1);
-        assert_eq!(read[0].meteo.daily.time, days);
-        assert_eq!(read[0].meteo.daily.temperature_2m_max[0], Some(5.7));
+        assert_eq!(read.levels.len(), 1);
+        assert_eq!(read.levels[0].meteo.daily.time, days);
+        assert_eq!(read.levels[0].meteo.daily.temperature_2m_max[0], Some(5.7));
+        assert_eq!(
+            read.fetched_at, None,
+            "stored without the time of its fetch"
+        );
     }
 
     fn hourly(value: Value) -> Hourly {
@@ -1535,7 +1601,7 @@ mod forecast_tests {
 
     /// The bulletin of a station read from `answer`.
     fn station_bulletin(answer: &Value) -> StationBulletin {
-        StationBulletin::new(&at_reference(only_forecast(&answer.to_string())))
+        StationBulletin::new(&at_reference(only_forecast(&answer.to_string())), None)
             .expect("should build the bulletin")
     }
 
@@ -1689,8 +1755,11 @@ mod forecast_tests {
             serde_json::from_value(json!({"hourly": {"time": []}, "daily": {"time": []}}))
                 .expect("should read the forecast");
 
-        assert!(StationBulletin::new(&at_reference(forecast)).is_err());
-        assert!(StationBulletin::new(&[]).is_err(), "no forecast at all");
+        assert!(StationBulletin::new(&at_reference(forecast), None).is_err());
+        assert!(
+            StationBulletin::new(&[], None).is_err(),
+            "no forecast at all"
+        );
     }
 
     #[test]
@@ -1758,8 +1827,8 @@ mod forecast_tests {
     #[test]
     fn stored_station_weather_carries_its_version_and_every_measure() {
         let levels = at_reference(only_forecast(STATION_DETAIL));
-        let expected = StationBulletin::new(&levels).expect("should build the bulletin");
-        let stored = serde_json::to_value(StationWeather::new(three_stations()[1], levels))
+        let expected = StationBulletin::new(&levels, None).expect("should build the bulletin");
+        let stored = serde_json::to_value(StationWeather::new(three_stations()[1], levels, None))
             .expect("should serialize the answer");
 
         let read = stored_forecast(&stored.to_string(), REFERENCE).expect("should read it back");
@@ -1773,7 +1842,8 @@ mod forecast_tests {
             2770.0
         );
         assert_eq!(stored.get("meteo"), None, "the key of version 2");
-        let read = StationBulletin::new(&read).expect("should build the bulletin");
+        let read =
+            StationBulletin::new(&read.levels, read.fetched_at).expect("should build the bulletin");
         assert_eq!(read.dates, expected.dates);
         assert_eq!(read.current, expected.current);
         assert_eq!(read.days[0].gusts_kmh, expected.days[0].gusts_kmh);
@@ -1786,6 +1856,7 @@ mod forecast_tests {
         let current = serde_json::to_value(StationWeather::new(
             three_stations()[1],
             at_reference(forecast),
+            None,
         ))
         .expect("should serialize the answer");
         // What the site stored before any version: the same answer without one.
@@ -1804,8 +1875,15 @@ mod forecast_tests {
         // The shape of version 2 under the number of this one: the number alone is not trusted.
         let mut relabelled = version_2.clone();
         relabelled["version"] = json!(STATION_WEATHER_VERSION);
+        // What version 3 stored: the same levels, without the time of their fetch.
+        let mut version_3 = current.clone();
+        version_3["version"] = json!(3);
 
-        assert_eq!(STATION_WEATHER_VERSION, 3);
+        assert_eq!(STATION_WEATHER_VERSION, 4);
+        assert!(
+            stored_forecast(&version_3.to_string(), REFERENCE).is_none(),
+            "a forecast stored before the deployment would be shown without its date"
+        );
         assert!(stored_forecast(&current.to_string(), REFERENCE).is_some());
         assert!(
             stored_forecast(&before.to_string(), REFERENCE).is_none(),
@@ -1817,7 +1895,7 @@ mod forecast_tests {
             "a single forecast stored before the deployment would be read as the new value"
         );
         assert!(stored_forecast(&relabelled.to_string(), REFERENCE).is_none());
-        for text in ["", "{}", "[]", "<html>", r#"{"version": 3}"#] {
+        for text in ["", "{}", "[]", "<html>", r#"{"version": 4}"#] {
             assert!(stored_forecast(text, REFERENCE).is_none(), "{text:?}");
         }
     }
@@ -1921,7 +1999,7 @@ mod forecast_tests {
 
     #[test]
     fn recorded_answer_for_two_locations_gives_the_top_with_the_bottom_beside_it() {
-        let bulletin = StationBulletin::new(&bottom_top_levels()).expect("should build it");
+        let bulletin = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
 
         assert_eq!(
             bulletin.altitude_m, 2455,
@@ -2009,7 +2087,7 @@ mod forecast_tests {
         }
         // The 0 °C level is the one measure that stops differing: from the eighth day on, the
         // two locations hold the same value at noon.
-        let bulletin = StationBulletin::new(&bottom_top_levels()).expect("should build it");
+        let bulletin = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
         let lower = bulletin.lower.as_ref().expect("should hold the bottom");
         let same: Vec<bool> = bulletin
             .days
@@ -2023,7 +2101,7 @@ mod forecast_tests {
 
     #[test]
     fn week_snow_and_strong_wind_of_two_altitudes_are_those_of_the_top() {
-        let bulletin = StationBulletin::new(&bottom_top_levels()).expect("should build it");
+        let bulletin = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
 
         let snow = bulletin.week_snow().expect("should hold snowfall figures");
 
@@ -2101,17 +2179,18 @@ mod forecast_tests {
 
     #[test]
     fn stored_weather_of_two_altitudes_is_read_back_for_these_altitudes_only() {
-        let expected = StationBulletin::new(&bottom_top_levels()).expect("should build it");
+        let expected = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
         let stored = serde_json::to_value(StationWeather::new(
             three_stations()[1],
             bottom_top_levels(),
+            None,
         ))
         .expect("should serialize the answer");
         let text = stored.to_string();
 
         let read = stored_forecast(&text, GOURETTE_ENDS).expect("should read it back");
 
-        assert_eq!(stored["version"], 3);
+        assert_eq!(stored["version"], 4);
         assert_eq!(stored["alt"], 1800, "the reference altitude stays");
         assert_eq!(stored["levels"][0]["level"], "bottom");
         assert_eq!(stored["levels"][0]["altitude"], 1353);
@@ -2121,7 +2200,8 @@ mod forecast_tests {
             stored["levels"][1]["meteo"]["current"]["temperature_2m"],
             -3.5
         );
-        let read = StationBulletin::new(&read).expect("should build the bulletin");
+        let read =
+            StationBulletin::new(&read.levels, read.fetched_at).expect("should build the bulletin");
         assert_eq!(read.altitude_m, 2455);
         assert_eq!(read.dates, expected.dates);
         assert_eq!(read.current, expected.current);
@@ -2152,11 +2232,69 @@ mod forecast_tests {
         let single = serde_json::to_string(&StationWeather::new(
             three_stations()[1],
             at_reference(only_forecast(STATION_DETAIL)),
+            None,
         ))
         .expect("should serialize the answer");
         assert!(
             stored_forecast(&single, GOURETTE_ENDS).is_none(),
             "one forecast is not the two of the ends of the pistes"
+        );
+    }
+
+    // Issue #64. The answer recorded on 2026-12-17 for the two ends of Gourette holds
+    // `"utc_offset_seconds":3600`. The time is 2026-12-17T09:05:00Z, 10:05 at the station.
+    #[test]
+    fn stored_weather_keeps_the_time_of_its_fetch_and_the_offset_of_the_station() {
+        let fetched_at = Timestamp(1_797_498_300_000);
+        let stored = serde_json::to_value(StationWeather::new(
+            three_stations()[1],
+            bottom_top_levels(),
+            Some(fetched_at),
+        ))
+        .expect("should serialize the answer");
+
+        let read = stored_forecast(&stored.to_string(), GOURETTE_ENDS).expect("should read it");
+        let bulletin =
+            StationBulletin::new(&read.levels, read.fetched_at).expect("should build the bulletin");
+
+        assert_eq!(stored["fetched_at"], json!(1_797_498_300_000_u64));
+        assert_eq!(stored["levels"][1]["meteo"]["utc_offset_seconds"], 3600);
+        assert_eq!(read.fetched_at, Some(fetched_at));
+        assert_eq!(
+            bulletin.fetched,
+            Some(FetchTime {
+                at: fetched_at,
+                utc_offset_seconds: 3600
+            })
+        );
+    }
+
+    // A bulletin is dated only when both the time and the zone are known: the time of the fetch
+    // without the offset of the station would have to be written in a guessed zone.
+    #[test]
+    fn bulletin_without_the_time_of_its_fetch_or_without_its_offset_is_not_dated() {
+        let fetched_at = Some(Timestamp(1_797_498_300_000));
+        let mut without_offset = bottom_top_levels();
+        for level in &mut without_offset {
+            level.meteo.utc_offset_seconds = None;
+        }
+
+        let undated = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
+        let unplaced = StationBulletin::new(&without_offset, fetched_at).expect("should build it");
+        let stored = serde_json::to_value(StationWeather::new(
+            three_stations()[1],
+            without_offset,
+            None,
+        ))
+        .expect("should serialize the answer");
+
+        assert_eq!(undated.fetched, None);
+        assert_eq!(unplaced.fetched, None);
+        assert_eq!(stored.get("fetched_at"), None, "never a null");
+        assert_eq!(
+            stored["levels"][0]["meteo"].get("utc_offset_seconds"),
+            None,
+            "never a null"
         );
     }
 

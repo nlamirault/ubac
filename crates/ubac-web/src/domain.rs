@@ -21,7 +21,7 @@ use axum::{
 };
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use ubac_core::domain::WayCategory;
+use ubac_core::domain::{DumpTime, WayCategory};
 
 /// The domain files of the stations named, embedded at compile time, each with its slug.
 macro_rules! embedded_domains {
@@ -57,8 +57,8 @@ pub(crate) fn domain_json(slug: &str) -> Option<&'static str> {
         .map(|(_, json)| *json)
 }
 
-/// What the header of a station page shows of a domain file: the kilometres and the key figures,
-/// without the ways. The lines of the ways are most of a file and are skipped as they are read,
+/// What a station page shows of a domain file: the kilometres and the key figures of its
+/// header, and the date of the dump under its domain, without the ways. The lines of the ways are most of a file and are skipped as they are read,
 /// so nothing of them is kept in memory.
 #[derive(Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct DomainSummary {
@@ -73,6 +73,10 @@ pub(crate) struct DomainSummary {
     /// Number of lifts in operation.
     #[serde(default)]
     pub(crate) lifts: Option<u32>,
+    /// When OpenSkiData finished building the dump the file was written from. `None` for a file
+    /// that holds no date: the page then names the source of the domain without one.
+    #[serde(default)]
+    pub(crate) dump_built_at: Option<DumpTime>,
 }
 
 impl DomainSummary {
@@ -197,6 +201,7 @@ mod tests {
                 "{slug}"
             );
             assert_eq!(summary.km, domain.km, "{slug}");
+            assert_eq!(summary.dump_built_at, domain.dump_built_at, "{slug}");
             let (bottom, top) = (
                 figures.bottom_m.expect("should have a bottom"),
                 figures.top_m.expect("should have a top"),
@@ -226,10 +231,32 @@ mod tests {
         let lifts_only = summary_of(r#"{"km":{"remontee":3},"ways":[]}"#).expect("should read");
 
         assert_eq!((old.bottom_m, old.top_m, old.lifts), (None, None, None));
+        assert_eq!(old.dump_built_at, None);
         assert_eq!(old.piste_km(), Some(1.75));
         assert_eq!(lifts_only.piste_km(), None);
         assert_eq!(DomainSummary::default().piste_km(), None);
         assert!(summary_of("not JSON").is_err());
+    }
+
+    // Issue #64, on the files of the dump whose `metadata.json` gave
+    // `"finishedAt": "2026-12-16T23:43:57.227Z"` on 2026-12-17. Every file of one generation
+    // comes from one dump, so they all hold the same date; and a date that is no UTC time
+    // refuses the whole summary, so the page shows no figure rather than a wrong date.
+    #[test]
+    fn every_domain_file_is_dated_by_the_same_dump() {
+        let dates: Vec<Option<String>> = DOMAINS
+            .iter()
+            .map(|(slug, _)| {
+                domain_summary(slug)
+                    .expect("should read the summary")
+                    .dump_built_at
+                    .map(|built_at| built_at.utc_day().to_owned())
+            })
+            .collect();
+
+        assert!(dates[0].is_some(), "the domain files hold no date");
+        assert!(dates.iter().all(|date| *date == dates[0]), "{dates:?}");
+        assert!(summary_of(r#"{"km":{},"dump_built_at":"yesterday","ways":[]}"#).is_err());
     }
 
     #[test]
