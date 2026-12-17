@@ -26,7 +26,7 @@ repos:
     priority: 2
   - id: check-added-large-files
     name: "📁 filesystem /📝 files - check large files"
-    # MapLibre is served by the site: its main script is one file of 731 kB.
+    # MapLibre is served by the site: its main script is one file of 975 kB.
     exclude: "^assets/maplibre/"
     priority: 20
   - id: check-case-conflict

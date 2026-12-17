@@ -120,7 +120,7 @@ pub(crate) async fn station_script() -> Text {
 pub(crate) async fn maplibre_script() -> Text {
     script(
         CACHE_YEAR,
-        include_str!("../../../assets/maplibre/maplibre-gl-csp-4.7.1.js"),
+        include_str!("../../../assets/maplibre/maplibre-gl-csp-5.24.2.js"),
     )
 }
 
@@ -128,7 +128,7 @@ pub(crate) async fn maplibre_script() -> Text {
 pub(crate) async fn maplibre_worker() -> Text {
     script(
         CACHE_YEAR,
-        include_str!("../../../assets/maplibre/maplibre-gl-csp-worker-4.7.1.js"),
+        include_str!("../../../assets/maplibre/maplibre-gl-csp-worker-5.24.2.js"),
     )
 }
 
@@ -139,7 +139,7 @@ pub(crate) async fn maplibre_style() -> Text {
             (header::CONTENT_TYPE, "text/css; charset=utf-8"),
             (header::CACHE_CONTROL, CACHE_YEAR),
         ],
-        include_str!("../../../assets/maplibre/maplibre-gl-4.7.1.css"),
+        include_str!("../../../assets/maplibre/maplibre-gl-5.24.2.css"),
     )
 }
 
