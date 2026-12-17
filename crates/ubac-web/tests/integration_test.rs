@@ -37,7 +37,7 @@ async fn station_page_is_reached_by_slug() {
     let base = serve().await;
 
     let response = client_without_redirect()
-        .get(format!("{base}/station/gourette"))
+        .get(format!("{base}/fr/resort/gourette"))
         .send()
         .await
         .expect("should reach the local server");
@@ -80,7 +80,7 @@ fn head_content<'a>(page: &'a str, marker: &str) -> &'a str {
 async fn station_page_has_its_own_title() {
     let base = serve().await;
 
-    let page = page(&format!("{base}/station/gourette")).await;
+    let page = page(&format!("{base}/fr/resort/gourette")).await;
 
     assert!(
         page.contains("<title>Ubac : Gourette, météo et pistes</title>"),
@@ -92,8 +92,8 @@ async fn station_page_has_its_own_title() {
 async fn two_station_pages_have_different_titles_and_descriptions() {
     let base = serve().await;
 
-    let gourette = page(&format!("{base}/station/gourette")).await;
-    let cauterets = page(&format!("{base}/station/cauterets")).await;
+    let gourette = page(&format!("{base}/fr/resort/gourette")).await;
+    let cauterets = page(&format!("{base}/fr/resort/cauterets")).await;
 
     assert!(gourette.contains("<title>Ubac : Gourette, météo et pistes</title>"));
     assert!(cauterets.contains("<title>Ubac : Cauterets, météo et pistes</title>"));
@@ -112,13 +112,13 @@ async fn two_station_pages_have_different_titles_and_descriptions() {
 async fn station_and_country_pages_carry_an_absolute_canonical_url() {
     let base = serve().await;
 
-    let station = page(&format!("{base}/station/gourette")).await;
-    let country = page(&format!("{base}/pays/FR")).await;
+    let station = page(&format!("{base}/fr/resort/gourette")).await;
+    let country = page(&format!("{base}/fr/country/FR")).await;
 
-    let url = format!("{base}/station/gourette");
+    let url = format!("{base}/fr/resort/gourette");
     assert!(station.contains(&format!("<link rel=\"canonical\" href=\"{url}\">")));
     assert_eq!(head_content(&station, "property=\"og:url\""), url);
-    let url = format!("{base}/pays/fr");
+    let url = format!("{base}/fr/country/fr");
     assert!(country.contains(&format!("<link rel=\"canonical\" href=\"{url}\">")));
     assert_eq!(head_content(&country, "property=\"og:url\""), url);
 }
@@ -130,7 +130,7 @@ async fn about_page_is_served_whole_with_its_canonical_url() {
     let base = serve().await;
 
     let response = client_without_redirect()
-        .get(format!("{base}/a-propos"))
+        .get(format!("{base}/fr/about"))
         .send()
         .await
         .expect("should reach the local server");
@@ -144,7 +144,7 @@ async fn about_page_is_served_whole_with_its_canonical_url() {
         "public, max-age=300"
     );
     let page = response.text().await.expect("should read the page");
-    let url = format!("{base}/a-propos");
+    let url = format!("{base}/fr/about");
     assert!(page.contains("<title>Ubac : à propos, les sources de données</title>"));
     assert!(page.contains(&format!("<link rel=\"canonical\" href=\"{url}\">")));
     assert_eq!(head_content(&page, "property=\"og:url\""), url);
@@ -165,7 +165,7 @@ async fn unsound_host_header_is_not_written_into_the_page() {
     let base = serve().await;
 
     let response = client_without_redirect()
-        .get(format!("{base}/station/gourette"))
+        .get(format!("{base}/fr/resort/gourette"))
         .header(reqwest::header::HOST, "evil.example/\"><script>")
         .send()
         .await
@@ -175,7 +175,7 @@ async fn unsound_host_header_is_not_written_into_the_page() {
     assert!(!page.contains("evil.example"), "the Host header is echoed");
     assert_eq!(
         head_content(&page, "property=\"og:url\""),
-        "/station/gourette"
+        "/fr/resort/gourette"
     );
 }
 
@@ -185,11 +185,11 @@ async fn unknown_slug_gives_404() {
     let client = client_without_redirect();
 
     for path in [
-        "/station/inconnue",
-        "/station/Gourette",
-        "/station/11",
-        "/api/meteo/inconnue",
-        "/api/meteo/1",
+        "/fr/resort/inconnue",
+        "/fr/resort/Gourette",
+        "/fr/resort/11",
+        "/api/forecast/inconnue",
+        "/api/forecast/1",
     ] {
         let response = client
             .get(format!("{base}{path}"))
@@ -220,7 +220,7 @@ async fn old_numeric_station_url_redirects_to_the_slug() {
         .headers()
         .get(reqwest::header::LOCATION)
         .expect("should carry a Location header");
-    assert_eq!(location, "/station/gourette");
+    assert_eq!(location, "/fr/resort/gourette");
 }
 
 // The router answers before any call to Open-Meteo: a country without a station is not found.
@@ -241,7 +241,7 @@ async fn country_bulletin_of_an_unknown_country_is_not_found() {
 async fn country_page_holds_its_bulletin_and_its_script_asks_for_none() {
     let base = serve().await;
 
-    let country = page(&format!("{base}/pays/es")).await;
+    let country = page(&format!("{base}/fr/country/es")).await;
     let script = page(&format!("{base}/country.js")).await;
 
     assert!(
@@ -249,7 +249,7 @@ async fn country_page_holds_its_bulletin_and_its_script_asks_for_none() {
         "the country page does not load its script"
     );
     assert!(
-        country.contains("<a href=\"/pays/es\" aria-current=\"page\">Espagne</a>"),
+        country.contains("<a href=\"/fr/country/es\" aria-current=\"page\">Espagne</a>"),
         "the server does not write the country selector"
     );
     for call in ["fetch(", "/api/"] {
@@ -263,20 +263,29 @@ async fn country_page_holds_its_bulletin_and_its_script_asks_for_none() {
 async fn scripts_write_no_figure_of_the_forecast() {
     let base = serve().await;
 
-    let home = page(&format!("{base}/")).await;
+    let home = page(&format!("{base}/fr/")).await;
     assert!(!home.contains("<script"), "the home page loads a script");
     assert_eq!(status("/home.js").await, reqwest::StatusCode::NOT_FOUND);
-    for path in ["/commun.js", "/country.js"] {
+    for path in ["/common.js", "/country.js"] {
         let source = page(&format!("{base}{path}")).await;
         for call in ["toLocale", "Math.round", "nb(", "ciel("] {
             assert!(!source.contains(call), "{path} still holds {call}");
         }
     }
-    // The pistes are the one list a script still writes, from the answer of /api/pistes.
+    // The pistes are the one list a script still writes, from the answer of /api/domain.
     let station = page(&format!("{base}/station.js")).await;
     assert_eq!(station.matches("toLocaleString").count(), 1, "kilometres");
     for call in ["toLocaleDateString", "Math.round", "nb(", "ciel("] {
         assert!(!station.contains(call), "/station.js still holds {call}");
+    }
+    // That one number is written in the language of the page, never in a fixed one.
+    assert!(
+        station.contains("toLocaleString(LANG,"),
+        "kilometres in the language of the page"
+    );
+    for script in ["/common.js", "/country.js", "/station.js"] {
+        let source = page(&format!("{base}{script}")).await;
+        assert!(!source.contains("fr-FR"), "{script} still names a language");
     }
 }
 
@@ -285,7 +294,12 @@ async fn scripts_write_no_figure_of_the_forecast() {
 async fn pages_answer_without_their_forecast_when_no_service_does() {
     let base = serve().await;
 
-    for path in ["/", "/pays/fr", "/pays/fr/sol/2", "/station/gourette"] {
+    for path in [
+        "/fr/",
+        "/fr/country/fr",
+        "/fr/country/fr/ground/2",
+        "/fr/resort/gourette",
+    ] {
         let html = page(&format!("{base}{path}")).await;
 
         assert!(
@@ -302,17 +316,23 @@ async fn country_views_are_real_addresses_with_one_canonical_url() {
     let base = serve().await;
     let client = client_without_redirect();
 
-    for path in ["/pays/fr/sol", "/pays/fr/fraiche/3", "/pays/FR/sol/6"] {
+    for path in [
+        "/fr/country/fr/ground",
+        "/fr/country/fr/fresh/3",
+        "/fr/country/FR/ground/6",
+    ] {
         let html = page(&format!("{base}{path}")).await;
 
         assert!(
-            html.contains(&format!("<link rel=\"canonical\" href=\"{base}/pays/fr\">")),
+            html.contains(&format!(
+                "<link rel=\"canonical\" href=\"{base}/fr/country/fr\">"
+            )),
             "{path} names another canonical URL"
         );
     }
     for (path, address) in [
-        ("/pays/fr/fraiche", "/pays/fr"),
-        ("/pays/fr/sol/0", "/pays/fr/sol"),
+        ("/fr/country/fr/fresh", "/fr/country/fr"),
+        ("/fr/country/fr/ground/0", "/fr/country/fr/ground"),
     ] {
         let response = client
             .get(format!("{base}{path}"))
@@ -329,7 +349,11 @@ async fn country_views_are_real_addresses_with_one_canonical_url() {
             address
         );
     }
-    for path in ["/pays/fr/vent", "/pays/fr/sol/7", "/pays/zz/sol"] {
+    for path in [
+        "/fr/country/fr/wind",
+        "/fr/country/fr/ground/7",
+        "/fr/country/zz/ground",
+    ] {
         assert_eq!(status(path).await, reqwest::StatusCode::NOT_FOUND, "{path}");
     }
 }
@@ -350,13 +374,13 @@ async fn scripts_hold_no_key_and_no_placeholder() {
         .expect("should build the HTTP client");
 
     let response = client
-        .get(format!("{base}/commun.js"))
+        .get(format!("{base}/common.js"))
         .send()
         .await
         .expect("should reach the local server");
 
     assert_eq!(response.status(), reqwest::StatusCode::OK);
-    let script = response.text().await.expect("should read commun.js");
+    let script = response.text().await.expect("should read common.js");
     assert!(!script.contains(key), "the key is served to the browser");
     assert!(
         !script.contains("__CARTO_KEY__"),
@@ -369,7 +393,7 @@ async fn scripts_hold_no_key_and_no_placeholder() {
     );
     // The MapTiler key reaches the browser in the relayed style only: no script holds it. The
     // pages are left out: with the public services of this router they would ask Open-Meteo.
-    for path in ["/commun.js", "/station.js"] {
+    for path in ["/common.js", "/station.js"] {
         let body = page(&format!("{base}{path}")).await;
         for secret in [key, maptiler_key] {
             assert!(!body.contains(secret), "{path} holds a key");
@@ -487,10 +511,10 @@ async fn aucune_page_n_appelle_google_fonts() {
     let client = client_without_redirect();
 
     for chemin in [
-        "/",
-        "/a-propos",
-        "/pays/fr",
-        "/station/gourette",
+        "/fr/",
+        "/fr/about",
+        "/fr/country/fr",
+        "/fr/resort/gourette",
         "/style.css",
     ] {
         let reponse = client
@@ -550,17 +574,17 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
     let year = "public, max-age=31536000, immutable";
 
     for (path, status, expected) in [
-        ("/", ok, "no-store"),
-        ("/pays/fr", ok, "no-store"),
-        ("/pays/fr/sol/2", ok, "no-store"),
-        ("/station/gourette", ok, "no-store"),
+        ("/fr/", ok, "no-store"),
+        ("/fr/country/fr", ok, "no-store"),
+        ("/fr/country/fr/ground/2", ok, "no-store"),
+        ("/fr/resort/gourette", ok, "no-store"),
         (
-            "/pays/fr/fraiche",
+            "/fr/country/fr/fresh",
             reqwest::StatusCode::PERMANENT_REDIRECT,
             day,
         ),
         ("/style.css", ok, site),
-        ("/commun.js", ok, site),
+        ("/common.js", ok, site),
         ("/home.js", not_found, "no-store"),
         ("/country.js", ok, site),
         ("/station.js", ok, site),
@@ -571,11 +595,11 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
         ("/favicon.svg", ok, day),
         ("/station/1", reqwest::StatusCode::PERMANENT_REDIRECT, day),
         ("/unknown", not_found, "no-store"),
-        ("/station/unknown", not_found, "no-store"),
+        ("/fr/resort/unknown", not_found, "no-store"),
         ("/api/stations/zz", not_found, "no-store"),
-        ("/api/meteo/unknown", not_found, "no-store"),
-        ("/api/pistes/unknown", not_found, "no-store"),
-        ("/api/resume/unknown", not_found, "no-store"),
+        ("/api/forecast/unknown", not_found, "no-store"),
+        ("/api/domain/unknown", not_found, "no-store"),
+        ("/api/summary/unknown", not_found, "no-store"),
         ("/pistes/19/0/0", not_found, "no-store"),
         (
             "/pistes/a/0/0",
@@ -640,15 +664,18 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
     let not_found = reqwest::StatusCode::NOT_FOUND;
 
     for (path, status) in [
-        ("/", ok),
-        ("/pays/fr", ok),
-        ("/pays/fr/sol", ok),
-        ("/pays/fr/fraiche/3", ok),
-        ("/station/gourette", ok),
-        ("/pays/fr/sol/0", reqwest::StatusCode::PERMANENT_REDIRECT),
-        ("/pays/fr/sol/7", not_found),
+        ("/fr/", ok),
+        ("/fr/country/fr", ok),
+        ("/fr/country/fr/ground", ok),
+        ("/fr/country/fr/fresh/3", ok),
+        ("/fr/resort/gourette", ok),
+        (
+            "/fr/country/fr/ground/0",
+            reqwest::StatusCode::PERMANENT_REDIRECT,
+        ),
+        ("/fr/country/fr/ground/7", not_found),
         ("/style.css", ok),
-        ("/commun.js", ok),
+        ("/common.js", ok),
         ("/home.js", not_found),
         ("/country.js", ok),
         ("/station.js", ok),
@@ -660,11 +687,11 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
         ("/fonts/dm-sans-4.004-latin.woff2", ok),
         ("/station/1", reqwest::StatusCode::PERMANENT_REDIRECT),
         ("/unknown", not_found),
-        ("/station/unknown", not_found),
+        ("/fr/resort/unknown", not_found),
         ("/api/stations/zz", not_found),
-        ("/api/meteo/unknown", not_found),
-        ("/api/pistes/unknown", not_found),
-        ("/api/resume/unknown", not_found),
+        ("/api/forecast/unknown", not_found),
+        ("/api/domain/unknown", not_found),
+        ("/api/summary/unknown", not_found),
         ("/pistes/19/0/0", not_found),
         ("/pistes/a/0/0", reqwest::StatusCode::BAD_REQUEST),
     ] {
@@ -694,11 +721,11 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
     let base = serve().await;
 
     for path in [
-        "/",
-        "/a-propos",
-        "/pays/fr",
-        "/pays/fr/sol/2",
-        "/station/gourette",
+        "/fr/",
+        "/fr/about",
+        "/fr/country/fr",
+        "/fr/country/fr/ground/2",
+        "/fr/resort/gourette",
     ] {
         let html = page(&format!("{base}{path}")).await;
 
@@ -725,7 +752,7 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
             );
         }
     }
-    for path in ["/pays/fr", "/station/gourette"] {
+    for path in ["/fr/country/fr", "/fr/resort/gourette"] {
         let html = page(&format!("{base}{path}")).await;
         assert!(
             html.contains("<script src=\"/maplibre-gl-csp-4.7.1.js\"></script>")
@@ -758,11 +785,11 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
     let script = response.text().await.expect("should read the script");
 
     assert!(
-        script.contains("fetch('/api/pistes/' + slug)"),
+        script.contains("fetch('/api/domain/' + slug)"),
         "station.js does not ask the site for the pistes"
     );
     assert!(
-        !script.contains("/api/resume/"),
+        !script.contains("/api/summary/"),
         "station.js still asks for the summary the server writes"
     );
     for host in ["overpass", "wikipedia.org"] {
@@ -796,7 +823,7 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
 async fn station_page_credits_its_sources_and_holds_what_its_script_needs() {
     let base = serve().await;
 
-    let html = page(&format!("{base}/station/gourette")).await;
+    let html = page(&format!("{base}/fr/resort/gourette")).await;
 
     for text in [
         "Chargement du domaine…",
@@ -828,7 +855,7 @@ async fn pistes_of_a_station_are_served_without_another_service() {
     let base = serve().await;
 
     let response = client_without_redirect()
-        .get(format!("{base}/api/pistes/gourette"))
+        .get(format!("{base}/api/domain/gourette"))
         .send()
         .await
         .expect("should reach the local server");

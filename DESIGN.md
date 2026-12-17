@@ -205,11 +205,6 @@ components:
   day-card-snow:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-  open-data-panel:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.on-accent}"
-    rounded: "{rounded.xl}"
-    padding: "48px 40px"
   map:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text-muted}"
@@ -280,8 +275,11 @@ The page reads like a printed weather bulletin, not like a dashboard:
 - **One accent.** Red `#FF4D4F` marks the one thing to read first. Everything else is black, white or gray.
 - **Flat and typographic.** Hierarchy comes from size, weight and a 3px black rule, never from shadows or borders
   around boxes.
-- **Plain French copy.** Headings are short sentences that end with a full stop ("La carte des pistes.", "La
-  semaine."). The interface language is French, and class names are French too (`.bandeau`, `.liste`, `.pilules`).
+- **Plain copy, in three languages.** Headings are short sentences that end with a full stop ("La carte des
+  pistes.", "The piste map.", "El mapa de pistas."). Every page exists in French, English and Spanish, under `/fr/`,
+  `/en/` and `/es/`, with the same layout: a text is a key of the catalogue (`crates/ubac-web/src/i18n/`), never
+  a word typed in a template or a script. The examples of this document are the French texts. Class names are
+  French in every language (`.bandeau`, `.liste`, `.pilules`).
 
 The emotional target is calm confidence: a reader decides in five seconds whether to go, and trusts the page because
 it says where each figure comes from ("Prévision d'un modèle Open-Meteo, pas un relevé.").
@@ -295,7 +293,7 @@ markup when a variable exists.
 | -------------------- | ---------------- | --------- | ------------------------------------------------------------------- |
 | `primary`            | `--nuit`         | `#111315` | Band background, primary buttons, country cards, 3px rules, links   |
 | `primary-hover`      | `--nuit2`        | `#25292E` | Hover of dark surfaces, unselected controls on the band             |
-| `accent`             | `--accent`       | `#FF4D4F` | Display numbers and names on dark, open-data panel, marker hover    |
+| `accent`             | `--accent`       | `#FF4D4F` | Display numbers and names on dark, call button, marker hover        |
 | `accent-text`        | `--accent-texte` | `#B3261E` | Red text on white (overlines). The accent itself fails on white     |
 | `background`         | `--fond`         | `#FFFFFF` | Page background, selected controls on the band                      |
 | `surface`            | `--voile`        | `#F0F1F3` | Tinted surface on white: pills, day cards, map placeholder, search  |
@@ -372,7 +370,8 @@ Rules:
 - **Line height tightens with size.** Under 1 for display text, 1 to 1.1 for headings, 1.5 for body.
 - **Minimum size is 14px.** Body is 17px, not 16px.
 - **Numbers keep their unit.** Write "42 cm", "+12 cm", "35 km/h", with a non-wrapping line (`white-space:nowrap`)
-  and French number formatting (`toLocaleString('fr-FR')`). In the giant figure, the unit is a `<small>` at 0.28em in
+  and the number formatting of the language of the page ("1 850", "1,850", "1850": the rules of `Intl` for `fr-FR`,
+  `en-GB` and `es-ES`, written by `crates/ubac-web/src/format.rs`). In the giant figure, the unit is a `<small>` at 0.28em in
   white.
 - Long words may break (`overflow-wrap:anywhere` on `.mot`) and multi-line leads are balanced (`text-wrap:balance`).
 
@@ -395,8 +394,7 @@ Rules:
   table when its columns do not fit (`.tableau`): `overflow-x:auto`.
 
 There is one breakpoint, `max-width:700px`. Under it, a station row keeps the name and the snow height on the first
-line and moves the details to a second line, the open-data panel padding goes from `48px 40px` to `32px 24px`, and
-the forecast table becomes one card per day.
+line and moves the details to a second line, and the forecast table becomes one card per day.
 Everything else adapts through `clamp()` and wrapping.
 
 ## Elevation & Depth
@@ -427,7 +425,7 @@ Corners are large and there are only four values:
 | ------ | ------ | ---------------------------------------------------------- |
 | `md`   | `16px` | Day tabs in the band, forecast table and its day cards     |
 | `lg`   | `20px` | Kept in the scale; no component uses it today              |
-| `xl`   | `28px` | Large blocks: map, country cards, open-data panel          |
+| `xl`   | `28px` | Large blocks: map, country cards                           |
 | `full` | `99px` | Everything pill-shaped: buttons, filters, search, markers  |
 
 The radius grows with the size of the block. Anything that is clicked and fits on one line is a pill. Lists and rows
@@ -552,7 +550,7 @@ Same ruled-list language as the station list: piste dot, label (500), length in 
 ### Icons (`.icone`)
 
 A station page draws one icon per measure and per sky, to make the forecast readable at a glance. The drawings are
-the `<symbol>` elements of `web/icones.html`, written once at the top of the page and drawn with
+the `<symbol>` elements of `web/icons.html`, written once at the top of the page and drawn with
 `<svg class="icone" aria-hidden="true"><use href="#i-<name>"/></svg>`: no icon font, no library, no file from
 another site.
 
@@ -563,6 +561,7 @@ another site.
 | `flocon`, `sol`                                             | Fresh snow, snow on the ground                 |
 | `vent`, `rafales`                                           | Wind, gusts and the "Vent fort" mark           |
 | `isotherme`                                                 | Altitude of the 0 °C level                     |
+| `langue`                                                    | The language switch of the footer (a globe)    |
 
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
@@ -571,7 +570,8 @@ another site.
 - **Always with its words.** Every icon is `aria-hidden` and sits next to the label or the value it illustrates
   ("Nuages", "Rafales"). An icon is never the only signal and never a control.
 - **Where**: the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the
-  snow headline, the strong-wind mark. The home page and the country pages have none yet.
+  snow headline, the strong-wind mark, and the language switch of the footer of every page. The home page and the
+  country pages have no other icon yet.
 
 ### Current conditions (`.tuiles.calme`)
 
@@ -631,17 +631,26 @@ it is a `#F0F1F3` block with a centered sentence in `#555B63`. Station markers (
 800 15px text, 2px white border, shadow. Hover: `#FF4D4F` background with `#111315` text. A marker shows the selected
 measure for the selected day.
 
-### Open-data panel (`.ouvert`)
-
-The only large red surface: `#FF4D4F`, 28px radius, `padding:48px 40px`. Text is `#111315`. A heading
-(`clamp(32px,4vw,52px)`, 800) and a paragraph on the left, a `<dl>` of figures (800 48px) on the right. One per page
-at most.
-
 ### Notes and footer
 
 `.note` is 14px `#555B63` (`#D0D4D9` on the band) and carries sources, limits and safety advice. The footer is 14px
-`#555B63`, two blocks pushed apart: the tagline and the data credits, which end with a link to the About page
-(`/a-propos`).
+`#555B63`, three blocks pushed apart: the tagline, the data credits, which end with a link to the About page
+(`/{lang}/about`), and the language switch.
+
+### Language switch (`.langues`)
+
+The last block of the footer of every page (`web/footer.html`): the globe icon (`langue`, 18px), then one link per
+language, each written in its own language ("Français", "English", "Español") and never translated. A link leads to
+the same page in that language, the same measure and day included. The links are those of `nav`: 14px, 44px tall,
+`#D0D4D9`, white on hover. The current language is white, bold and underlined, and carries `aria-current="true"`:
+it is not marked by a color alone. Each link has `lang` and `hreflang`, and the `<nav>` has an `aria-label` in the
+language of the page ("Langue", "Language", "Idioma"). There is no flag: a flag is a country, not a language.
+
+The band holds the same switch in short, before the call button of `nav` (`web/switch.html`): a `#25292E` pill
+(99px radius, `ffffff1f` border) with the globe, then the codes "FR", "EN", "ES" in white 13px bold, the name of
+each language in its `title`. The current one inverts the ground, white with `#111315` text, as the toggles of the
+band do.
+It is there to change language in one click from the top of any page; the footer keeps the full names.
 
 ### Links
 
@@ -667,7 +676,7 @@ Don't:
 - Don't add a second accent color, a gradient, or a success, warning or error color.
 - Don't use `#FF4D4F` for text on white, or white text on `#FF4D4F`.
 - Don't add shadows, borders around cards, or blur. The map marker is the only shadow.
-- Don't add photos, illustrations, emoji or an icon library: an icon is a `<symbol>` of `web/icones.html`, in the
+- Don't add photos, illustrations, emoji or an icon library: an icon is a `<symbol>` of `web/icons.html`, in the
   one line style, next to its words.
 - Don't use a radius other than 16, 20, 28 or 99px, and don't round list rows.
 - Don't set body text under 14px or headings in DM Sans.
@@ -675,4 +684,6 @@ Don't:
 - Don't add a dark mode: the band and the page already are the two grounds.
 - Don't mark a state with a color alone: strong wind is written "Vent fort".
 - Don't write a dash or a zero for a measure that is missing on a station page: leave it out.
+- Don't type a text in a template or a script: add a key to the three catalogues, so no page shows two languages.
+- Don't translate a resort name, and don't use a flag for a language.
 - Don't build a ranking or a "best resort" badge: the list is sorted by a stated measure, nothing more.

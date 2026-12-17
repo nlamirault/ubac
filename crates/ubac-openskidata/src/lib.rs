@@ -576,7 +576,7 @@ pub(crate) fn domain_of(skimap: Option<SkimapId>, mut ways: Vec<DomainWay>) -> S
     SkiDomain { km, skimap, ways }
 }
 
-/// The text of the domain file of `domain`: the JSON of the answer of /api/pistes/{slug} on one
+/// The text of the domain file of `domain`: the JSON of the answer of /api/domain/{slug} on one
 /// line, since most of it is coordinates.
 pub(crate) fn domain_file(domain: &SkiDomain) -> serde_json::Result<String> {
     Ok(serde_json::to_string(domain)? + "\n")

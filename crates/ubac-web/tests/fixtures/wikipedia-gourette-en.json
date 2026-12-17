@@ -1,0 +1,28 @@
+{
+  "batchcomplete": true,
+  "continue": {
+    "gsroffset": 1,
+    "continue": "gsroffset||"
+  },
+  "query": {
+    "pages": [
+      {
+        "pageid": 12211101,
+        "ns": 0,
+        "title": "Gourette",
+        "index": 1,
+        "extract": "Gourette (French: [ɡuʁɛt]; Béarnese: Goreta) is a winter sports resort in the French Pyrenees. It is located in the commune of Eaux-Bonnes in the department of Pyrénées-Atlantiques and the region of Nouvelle-Aquitaine on the D 918 road which passes through the Col d'Aubisque mountain pass.  The closest air access is Pau Pyrénées Airport. The resort is at an altitude of 1,400 m (4,600 ft) with a ski area of 140 ha (350 acres) and 42 km (26 mi) of marked slopes. The ski area extends between 1,350 and 2,450 m (4,430 and 8,040 ft) above sea level. Gourette is part of the N'PY group of ski resorts.",
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-12-08T18:29:00Z",
+        "lastrevid": 1361633593,
+        "length": 19649,
+        "fullurl": "https://en.wikipedia.org/wiki/Gourette",
+        "editurl": "https://en.wikipedia.org/w/index.php?title=Gourette&action=edit",
+        "canonicalurl": "https://en.wikipedia.org/wiki/Gourette"
+      }
+    ]
+  }
+}

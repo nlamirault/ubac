@@ -3,15 +3,16 @@
 
 //! The page of a country: its bulletin for one measure on one day, the stations sorted by that
 //! measure, and the links to the other measures and days.
+use super::frame::{Frame, localized};
 use super::home::{Tag, country_codes};
 use super::milliers;
 use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse};
 use crate::format::{
-    highest, highest_first, leads, long_day, number, plural, short_day, signed, sky, temperatures,
-    weekday,
+    highest, highest_first, leads, long_day, number, short_day, signed, sky, temperatures, weekday,
 };
+use crate::i18n::{Lang, Messages, fill, messages, plural};
 use askama::Template;
-use ubac_core::stations::{Station, nom_pays};
+use ubac_core::stations::{Station, country_name};
 
 /// The two measures of a bulletin: the chosen one drives the figure, the list and the map.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,18 +27,27 @@ pub(crate) enum Measure {
 impl Measure {
     const ALL: [Self; 2] = [Self::Fresh, Self::Ground];
 
-    /// Name of the measure in the path of a country page.
+    /// Name of the measure in the path of a country page, the same in every language.
     fn segment(self) -> &'static str {
+        match self {
+            Self::Fresh => "fresh",
+            Self::Ground => "ground",
+        }
+    }
+
+    /// Name of the measure in the paths of before the languages, /pays/{code}/{measure}: they
+    /// are only read to redirect to the paths of today.
+    fn legacy_segment(self) -> &'static str {
         match self {
             Self::Fresh => "fraiche",
             Self::Ground => "sol",
         }
     }
 
-    fn name(self) -> &'static str {
+    fn name(self, t: &Messages) -> &'static str {
         match self {
-            Self::Fresh => "Neige fraîche",
-            Self::Ground => "Neige au sol",
+            Self::Fresh => t.fresh_snow,
+            Self::Ground => t.snow_on_ground,
         }
     }
 
@@ -57,8 +67,8 @@ impl Measure {
     }
 
     /// The measure of `day` with its sign and its unit, such as `+12 cm`.
-    fn value(self, day: &Jour) -> String {
-        format!("{} cm", signed(self.sign(), self.of(day)))
+    fn value(self, lang: Lang, day: &Jour) -> String {
+        format!("{} cm", signed(lang, self.sign(), self.of(day)))
     }
 }
 
@@ -80,12 +90,12 @@ impl Choice {
         }
     }
 
-    /// Address of the page of the country `code` for this choice: /pays/fr, /pays/fr/sol or
-    /// /pays/fr/fraiche/2. The choice is in the path, never in a query string: a cache that
-    /// drops the query string cannot mix two views.
-    pub(crate) fn path(self, code: &str) -> String {
+    /// Path of the view after the language, for the country `code`: /country/fr,
+    /// /country/fr/ground or /country/fr/fresh/2. The choice is in the path, never in a query
+    /// string: a cache that drops the query string cannot mix two views.
+    pub(crate) fn suffix(self, code: &str) -> String {
         let (measure, day) = self.segments();
-        let mut path = format!("/pays/{code}");
+        let mut path = format!("/country/{code}");
         if let Some(measure) = measure {
             path.push('/');
             path.push_str(measure);
@@ -97,28 +107,55 @@ impl Choice {
         path
     }
 
+    /// Address of the page of the country `code` for this choice in `lang`, such as
+    /// /en/country/fr/ground.
+    pub(crate) fn path(self, lang: Lang, code: &str) -> String {
+        localized(lang, &self.suffix(code))
+    }
+
     /// Reads the choice from the segments that follow the country in a path. `None` for an
     /// unknown measure and for a day that is not a plain number under [`FORECAST_DAYS`]. The
-    /// choice comes with `true` when the segments are the ones [`Choice::path`] writes, and
-    /// `false` for another writing of the same view, such as `fraiche` alone or a day `0`.
+    /// choice comes with `true` when the segments are the ones [`Choice::suffix`] writes, and
+    /// `false` for another writing of the same view, such as `fresh` alone or a day `0`.
     pub(crate) fn parse(measure: Option<&str>, day: Option<&str>) -> Option<(Self, bool)> {
         let chosen = match measure {
             Some(segment) => Measure::ALL.into_iter().find(|m| m.segment() == segment)?,
             None => Measure::default(),
         };
-        let number = match day {
-            Some(text) => {
-                let number: usize = text.parse().ok()?;
-                (number < FORECAST_DAYS && number.to_string() == text).then_some(number)?
-            }
-            None => 0,
-        };
+        let number = Self::day_number(day)?;
         let choice = Self {
             measure: chosen,
             day: number,
         };
         let direct = choice.segments() == (measure, day.map(|_| number));
         Some((choice, direct))
+    }
+
+    /// Reads the choice from the segments of a path of before the languages, where the measures
+    /// had French names: /pays/fr/sol/2. `None` as [`Choice::parse`].
+    pub(crate) fn parse_legacy(measure: Option<&str>, day: Option<&str>) -> Option<Self> {
+        let chosen = match measure {
+            Some(segment) => Measure::ALL
+                .into_iter()
+                .find(|m| m.legacy_segment() == segment)?,
+            None => Measure::default(),
+        };
+        Some(Self {
+            measure: chosen,
+            day: Self::day_number(day)?,
+        })
+    }
+
+    /// The day a path names, today when it names none. `None` for a text that is not a plain
+    /// number under [`FORECAST_DAYS`].
+    fn day_number(day: Option<&str>) -> Option<usize> {
+        match day {
+            Some(text) => {
+                let number: usize = text.parse().ok()?;
+                (number < FORECAST_DAYS && number.to_string() == text).then_some(number)
+            }
+            None => Some(0),
+        }
     }
 }
 
@@ -182,13 +219,20 @@ struct Figures<'a> {
     map_note: String,
 }
 
-/// The texts of a country page, placed by `web/pays.html`.
+/// The texts of a country page, placed by `web/country.html`.
 #[derive(Debug, Template)]
-#[template(path = "pays.html")]
+#[template(path = "country.html")]
 pub(super) struct CountryPage<'a> {
-    country: &'a str,
-    /// Canonical URL, the same for every measure and day of the country.
-    url: String,
+    /// The texts of the language of the page.
+    t: &'static Messages,
+    /// The frame names the canonical URL, the same for every measure and day of the country.
+    frame: Frame,
+    title: String,
+    description: String,
+    /// The headline up to its emphasis, such as `France : le bulletin neige,`.
+    headline: String,
+    /// The texts the script of the page writes, as a JSON object.
+    script_messages: String,
     countries: Vec<Link<'a>>,
     measure: &'static str,
     /// `None` when there is no forecast: the page says so and keeps its dashes.
@@ -215,29 +259,45 @@ fn leader<'a, 'b>(
 }
 
 /// The sentence under the figure: where the measure leads, and the weather there.
-fn detail(measure: Measure, station: &Station, day: &Jour) -> String {
-    let place = format!("{}, vers {} m", station.nom, milliers(station.alt));
-    let weather = format!(
-        "{}, vent {} km/h",
-        temperatures(day.temp_min, day.temp_max),
-        number(day.vent_kmh)
+fn detail(lang: Lang, measure: Measure, station: &Station, day: &Jour) -> String {
+    let t = messages(lang);
+    let place = fill(
+        t.country_place,
+        &[
+            ("name", &station.nom),
+            ("altitude", &milliers(lang, station.alt)),
+        ],
+    );
+    let weather = fill(
+        t.country_weather,
+        &[
+            (
+                "temperatures",
+                &temperatures(lang, day.temp_min, day.temp_max),
+            ),
+            ("wind", &number(lang, day.vent_kmh)),
+        ],
     );
     match (measure, measure.of(day)) {
         // The leading station has no figure: no station has one for this measure on this day.
-        (_, None) => format!("{} : prévision indisponible ce jour-là.", measure.name()),
-        (Measure::Fresh, Some(fresh)) if fresh < 0.5 => {
-            "Aucune chute de neige attendue sur les stations suivies.".to_owned()
-        }
-        (Measure::Fresh, Some(_)) => format!(
-            "Neige fraîche attendue à {place}. {weather}, {} cm au sol.",
-            number(day.neige_cm)
+        (_, None) => fill(t.detail_unavailable, &[("measure", measure.name(t))]),
+        (Measure::Fresh, Some(fresh)) if fresh < 0.5 => t.detail_no_fresh.to_owned(),
+        (Measure::Fresh, Some(_)) => fill(
+            t.detail_fresh,
+            &[
+                ("place", &place),
+                ("weather", &weather),
+                ("ground", &number(lang, day.neige_cm)),
+            ],
         ),
-        (Measure::Ground, Some(ground)) if ground < 0.5 => {
-            "Pas de neige au sol sur les stations suivies.".to_owned()
-        }
-        (Measure::Ground, Some(_)) => format!(
-            "Le plus de neige au sol à {place}. {weather}, {} cm attendus.",
-            signed("+", day.fraiche_cm)
+        (Measure::Ground, Some(ground)) if ground < 0.5 => t.detail_no_ground.to_owned(),
+        (Measure::Ground, Some(_)) => fill(
+            t.detail_ground,
+            &[
+                ("place", &place),
+                ("weather", &weather),
+                ("fresh", &signed(lang, "+", day.fraiche_cm)),
+            ],
         ),
     }
 }
@@ -245,37 +305,40 @@ fn detail(measure: Measure, station: &Station, day: &Jour) -> String {
 impl<'a> Card<'a> {
     /// The card of `station` on `day`: the chosen measure in large, the other measure, the wind
     /// and the temperatures under it.
-    fn new(station: &'a Station, day: &Jour, measure: Measure) -> Self {
+    fn new(lang: Lang, station: &'a Station, day: &Jour, measure: Measure) -> Self {
+        let t = messages(lang);
         let (unit, other_name, other) = match measure {
             Measure::Fresh => (
-                "cm attendus",
-                "Au sol",
-                format!("{} cm", number(day.neige_cm)),
+                t.unit_expected,
+                t.ground_short,
+                format!("{} cm", number(lang, day.neige_cm)),
             ),
             Measure::Ground => (
-                "cm au sol",
-                "Fraîche",
-                format!("{} cm", signed("+", day.fraiche_cm)),
+                t.unit_on_ground,
+                t.fresh_short,
+                format!("{} cm", signed(lang, "+", day.fraiche_cm)),
             ),
         };
         Self {
-            href: format!("/station/{}", station.slug),
+            href: localized(lang, &format!("/resort/{}", station.slug)),
             lat: station.lat,
             lon: station.lon,
             name: &station.nom,
-            figure: signed(measure.sign(), measure.of(day)),
+            figure: signed(lang, measure.sign(), measure.of(day)),
             unit,
-            marker: measure.value(day),
-            sky: sky(day.code),
-            overline: format!(
-                "{} · vers {} m",
-                nom_pays(&station.pays),
-                milliers(station.alt)
+            marker: measure.value(lang, day),
+            sky: sky(lang, day.code),
+            overline: fill(
+                t.card_overline,
+                &[
+                    ("country", country_name(lang, &station.pays)),
+                    ("altitude", &milliers(lang, station.alt)),
+                ],
             ),
             other_name,
             other,
-            temperatures: temperatures(day.temp_min, day.temp_max),
-            wind: format!("{} km/h", number(day.vent_kmh)),
+            temperatures: temperatures(lang, day.temp_min, day.temp_max),
+            wind: format!("{} km/h", number(lang, day.vent_kmh)),
         }
     }
 }
@@ -283,7 +346,8 @@ impl<'a> Card<'a> {
 impl<'a> Figures<'a> {
     /// The figures of `choice` for the country `code` (in lowercase). `None` when `bulletins`
     /// does not hold the day of the choice.
-    fn new(code: &str, bulletins: &Reponse<'a>, choice: Choice) -> Option<Self> {
+    fn new(lang: Lang, code: &str, bulletins: &Reponse<'a>, choice: Choice) -> Option<Self> {
+        let t = messages(lang);
         let Choice { measure, day } = choice;
         let date = bulletins.dates.get(day)?;
         let stations = &bulletins.stations;
@@ -304,7 +368,7 @@ impl<'a> Figures<'a> {
             .iter()
             .map(|station| Tag {
                 name: &station.station.nom,
-                value: measure.value(&station.jours[day]),
+                value: measure.value(lang, &station.jours[day]),
             })
             .collect();
         // On a tie (often: no snowfall expected), snow on the ground decides.
@@ -313,22 +377,29 @@ impl<'a> Figures<'a> {
             highest_first(on(a), on(b)).then_with(|| highest_first(ground(a), ground(b)))
         });
         let count = listed.len();
-        let sorted_by = format!("{}, {}", measure.name().to_lowercase(), weekday(date));
+        let sorted_by = fill(
+            t.sorted_by,
+            &[
+                ("measure", &measure.name(t).to_lowercase()),
+                ("day", weekday(lang, date)),
+            ],
+        );
 
         Some(Self {
-            highest_ground: format!("{} cm", number(highest(stations.iter().map(ground)))),
+            highest_ground: format!("{} cm", number(lang, highest(stations.iter().map(ground)))),
             station_count: count,
             highest_fresh: format!(
                 "{} cm",
                 signed(
+                    lang,
                     "+",
                     highest(stations.iter().map(|s| s.jours[day].fraiche_cm))
                 )
             ),
-            day: format!("{} · {}", long_day(date), sky(leading.code)),
-            figure: signed(measure.sign(), measure.of(leading)),
-            temperatures: temperatures(leading.temp_min, leading.temp_max),
-            detail: detail(measure, first.station, leading),
+            day: format!("{} · {}", long_day(lang, date), sky(lang, leading.code)),
+            figure: signed(lang, measure.sign(), measure.of(leading)),
+            temperatures: temperatures(lang, leading.temp_min, leading.temp_max),
+            detail: detail(lang, measure, first.station, leading),
             measures: Measure::ALL
                 .into_iter()
                 .map(|other| Link {
@@ -336,8 +407,8 @@ impl<'a> Figures<'a> {
                         measure: other,
                         day,
                     }
-                    .path(code),
-                    label: other.name(),
+                    .path(lang, code),
+                    label: other.name(t),
                     current: other == measure,
                 })
                 .collect(),
@@ -346,33 +417,33 @@ impl<'a> Figures<'a> {
                 .iter()
                 .enumerate()
                 .filter_map(|(other, date)| {
-                    let value = measure.value(&leader(stations, other, measure)?.jours[other]);
+                    let value =
+                        measure.value(lang, &leader(stations, other, measure)?.jours[other]);
                     Some(DayLink {
                         href: Choice {
                             measure,
                             day: other,
                         }
-                        .path(code),
-                        day: short_day(date),
+                        .path(lang, code),
+                        day: short_day(lang, date),
                         value,
                         current: other == day,
                     })
                 })
                 .collect(),
             ribbon,
-            count: format!(
-                "{count} station{s}, triée{s} par {sorted_by}",
-                s = plural(count)
+            count: fill(
+                plural(lang, count, t.count_one, t.count_other),
+                &[("count", &count.to_string()), ("sorted", &sorted_by)],
             ),
             sorted_by,
             cards: listed
                 .into_iter()
-                .map(|station| Card::new(station.station, &station.jours[day], measure))
+                .map(|station| Card::new(lang, station.station, &station.jours[day], measure))
                 .collect(),
-            map_note: format!(
-                "{} de chaque station, {}. Un clic ouvre sa fiche.",
-                measure.name(),
-                weekday(date)
+            map_note: fill(
+                t.map_note,
+                &[("measure", measure.name(t)), ("day", weekday(lang, date))],
             ),
         })
     }
@@ -382,6 +453,7 @@ impl<'a> CountryPage<'a> {
     /// The page of the country `code`, whatever its case, among `stations`. `None` for a country
     /// without a station, and for a day that `bulletins` does not hold.
     pub(super) fn new(
+        lang: Lang,
         stations: &'a [Station],
         code: &str,
         origin: &str,
@@ -394,21 +466,40 @@ impl<'a> CountryPage<'a> {
             .pays;
         let lowercase = country.to_ascii_lowercase();
         let figures = match bulletins {
-            Some(bulletins) => Some(Figures::new(&lowercase, bulletins, choice)?),
+            Some(bulletins) => Some(Figures::new(lang, &lowercase, bulletins, choice)?),
             None => None,
         };
+        let t = messages(lang);
+        let name = country_name(lang, country);
+        let named = [("country", name)];
         Some(Self {
-            country: nom_pays(country),
-            url: format!("{origin}/pays/{lowercase}"),
+            t,
+            frame: Frame::new(
+                lang,
+                origin,
+                &Choice::default().suffix(&lowercase),
+                &choice.suffix(&lowercase),
+            ),
+            title: fill(t.country_title, &named),
+            description: fill(t.country_description, &named),
+            headline: fill(t.country_headline, &named),
+            script_messages: serde_json::json!({
+                "count_one": t.count_one,
+                "count_other": t.count_other,
+                "no_match": t.no_match,
+                "map_unsupported": t.map_unsupported,
+                "terrain_credit": t.terrain_credit,
+            })
+            .to_string(),
             countries: country_codes(stations)
                 .into_iter()
                 .map(|other| Link {
-                    href: format!("/pays/{}", other.to_ascii_lowercase()),
-                    label: nom_pays(other),
+                    href: localized(lang, &format!("/country/{}", other.to_ascii_lowercase())),
+                    label: country_name(lang, other),
                     current: other == country,
                 })
                 .collect(),
-            measure: choice.measure.name(),
+            measure: choice.measure.name(t),
             figures,
         })
     }
@@ -419,6 +510,7 @@ mod tests {
     use super::{Choice, CountryPage, Figures, Measure, detail};
     use crate::forecast::tests_support::{bulletins_of, day, three_bulletins, three_stations};
     use crate::forecast::{FORECAST_DAYS, Jour, Reponse};
+    use crate::i18n::Lang;
     use ubac_core::stations::STATIONS;
 
     const FRESH: Measure = Measure::Fresh;
@@ -429,7 +521,7 @@ mod tests {
     }
 
     fn figures<'a>(bulletins: &Reponse<'a>, measure: Measure, day: usize) -> Figures<'a> {
-        Figures::new("fr", bulletins, choice(measure, day)).expect("should hold the day")
+        Figures::new(Lang::Fr, "fr", bulletins, choice(measure, day)).expect("should hold the day")
     }
 
     /// One day for the three stations, in the order of `three_stations`.
@@ -440,12 +532,12 @@ mod tests {
     #[test]
     fn each_view_has_one_address() {
         for (measure, day, path) in [
-            (FRESH, 0, "/pays/fr"),
-            (GROUND, 0, "/pays/fr/sol"),
-            (FRESH, 2, "/pays/fr/fraiche/2"),
-            (GROUND, 6, "/pays/fr/sol/6"),
+            (FRESH, 0, "/fr/country/fr"),
+            (GROUND, 0, "/fr/country/fr/ground"),
+            (FRESH, 2, "/fr/country/fr/fresh/2"),
+            (GROUND, 6, "/fr/country/fr/ground/6"),
         ] {
-            assert_eq!(choice(measure, day).path("fr"), path);
+            assert_eq!(choice(measure, day).path(Lang::Fr, "fr"), path);
         }
     }
 
@@ -453,8 +545,8 @@ mod tests {
     fn path_segments_are_read_back_as_the_choice_that_wrote_them() {
         for measure in [FRESH, GROUND] {
             for day in 0..FORECAST_DAYS {
-                let path = choice(measure, day).path("fr");
-                let mut segments = path.split('/').skip(3);
+                let path = choice(measure, day).path(Lang::Fr, "fr");
+                let mut segments = path.split('/').skip(4);
 
                 let read = Choice::parse(segments.next(), segments.next());
 
@@ -466,9 +558,9 @@ mod tests {
     #[test]
     fn another_writing_of_a_view_is_read_but_is_not_its_address() {
         for (measure, day, expected) in [
-            (Some("fraiche"), None, choice(FRESH, 0)),
-            (Some("fraiche"), Some("0"), choice(FRESH, 0)),
-            (Some("sol"), Some("0"), choice(GROUND, 0)),
+            (Some("fresh"), None, choice(FRESH, 0)),
+            (Some("fresh"), Some("0"), choice(FRESH, 0)),
+            (Some("ground"), Some("0"), choice(GROUND, 0)),
         ] {
             assert_eq!(
                 Choice::parse(measure, day),
@@ -481,16 +573,16 @@ mod tests {
     #[test]
     fn unknown_measure_or_day_is_no_view() {
         for (measure, day) in [
-            (Some("vent"), None),
-            (Some("Sol"), None),
+            (Some("wind"), None),
+            (Some("Ground"), None),
             (Some(""), None),
-            (Some("sol"), Some("7")),
-            (Some("sol"), Some("01")),
-            (Some("sol"), Some("+1")),
-            (Some("sol"), Some("-1")),
-            (Some("sol"), Some("")),
-            (Some("sol"), Some("demain")),
-            (Some("sol"), Some("18446744073709551616")),
+            (Some("ground"), Some("7")),
+            (Some("ground"), Some("01")),
+            (Some("ground"), Some("+1")),
+            (Some("ground"), Some("-1")),
+            (Some("ground"), Some("")),
+            (Some("ground"), Some("demain")),
+            (Some("ground"), Some("18446744073709551616")),
             (Some("<script>"), Some("1")),
         ] {
             assert_eq!(Choice::parse(measure, day), None, "{measure:?} {day:?}");
@@ -593,7 +685,7 @@ mod tests {
 
         let card = &fresh.cards[0];
         assert_eq!(card.name, "Gourette");
-        assert_eq!(card.href, "/station/gourette");
+        assert_eq!(card.href, "/fr/resort/gourette");
         assert_eq!((card.lat, card.lon), (42.958, -0.333));
         assert_eq!(card.figure, "+12");
         assert_eq!(card.unit, "cm attendus");
@@ -625,12 +717,12 @@ mod tests {
         let snow = day(Some(84.6), Some(12.4), Some(73));
 
         assert_eq!(
-            detail(FRESH, gourette, &snow),
+            detail(Lang::Fr, FRESH, gourette, &snow),
             "Neige fraîche attendue à Gourette, vers 1\u{202f}800 m. \
              -4 / 3 °C, vent 25 km/h, 85 cm au sol."
         );
         assert_eq!(
-            detail(GROUND, gourette, &snow),
+            detail(Lang::Fr, GROUND, gourette, &snow),
             "Le plus de neige au sol à Gourette, vers 1\u{202f}800 m. \
              -4 / 3 °C, vent 25 km/h, +12 cm attendus."
         );
@@ -645,23 +737,23 @@ mod tests {
         let ground_only = day(Some(30.0), None, Some(1));
 
         assert_eq!(
-            detail(FRESH, gourette, &bare),
+            detail(Lang::Fr, FRESH, gourette, &bare),
             "Aucune chute de neige attendue sur les stations suivies."
         );
         assert_eq!(
-            detail(GROUND, gourette, &bare),
+            detail(Lang::Fr, GROUND, gourette, &bare),
             "Pas de neige au sol sur les stations suivies."
         );
         assert_eq!(
-            detail(FRESH, gourette, &unknown),
+            detail(Lang::Fr, FRESH, gourette, &unknown),
             "Neige fraîche : prévision indisponible ce jour-là."
         );
         assert_eq!(
-            detail(GROUND, gourette, &unknown),
+            detail(Lang::Fr, GROUND, gourette, &unknown),
             "Neige au sol : prévision indisponible ce jour-là."
         );
         assert_eq!(
-            detail(GROUND, gourette, &ground_only),
+            detail(Lang::Fr, GROUND, gourette, &ground_only),
             "Le plus de neige au sol à Gourette, vers 1\u{202f}800 m. \
              -4 / 3 °C, vent 25 km/h, – cm attendus.",
             "a missing snowfall keeps its dash without the sign"
@@ -692,8 +784,8 @@ mod tests {
         assert_eq!(
             measures,
             [
-                ("Neige fraîche", "/pays/fr/fraiche/2", false),
-                ("Neige au sol", "/pays/fr/sol/2", true),
+                ("Neige fraîche", "/fr/country/fr/fresh/2", false),
+                ("Neige au sol", "/fr/country/fr/ground/2", true),
             ],
             "the other measure keeps the day"
         );
@@ -705,13 +797,13 @@ mod tests {
         assert_eq!(
             days,
             [
-                ("mar. 15", "/pays/fr/sol", false),
-                ("mer. 16", "/pays/fr/sol/1", false),
-                ("jeu. 17", "/pays/fr/sol/2", true),
-                ("ven. 18", "/pays/fr/sol/3", false),
-                ("sam. 19", "/pays/fr/sol/4", false),
-                ("dim. 20", "/pays/fr/sol/5", false),
-                ("lun. 21", "/pays/fr/sol/6", false),
+                ("mar. 15", "/fr/country/fr/ground", false),
+                ("mer. 16", "/fr/country/fr/ground/1", false),
+                ("jeu. 17", "/fr/country/fr/ground/2", true),
+                ("ven. 18", "/fr/country/fr/ground/3", false),
+                ("sam. 19", "/fr/country/fr/ground/4", false),
+                ("dim. 20", "/fr/country/fr/ground/5", false),
+                ("lun. 21", "/fr/country/fr/ground/6", false),
             ]
         );
         assert_eq!(view.day.split(' ').next(), Some("Jeudi"));
@@ -757,18 +849,27 @@ mod tests {
             day(None, None, None),
         ]);
 
-        assert!(Figures::new("fr", &short, choice(FRESH, 1)).is_none());
+        assert!(Figures::new(Lang::Fr, "fr", &short, choice(FRESH, 1)).is_none());
         assert!(
-            CountryPage::new(&STATIONS, "fr", "", choice(GROUND, 6), Some(&short)).is_none(),
+            CountryPage::new(
+                Lang::Fr,
+                &STATIONS,
+                "fr",
+                "",
+                choice(GROUND, 6),
+                Some(&short)
+            )
+            .is_none(),
             "the page of a day without a forecast is not found"
         );
-        assert!(CountryPage::new(&STATIONS, "fr", "", choice(GROUND, 6), None).is_some());
+        assert!(CountryPage::new(Lang::Fr, &STATIONS, "fr", "", choice(GROUND, 6), None).is_some());
     }
 
     #[test]
     fn page_names_its_country_whatever_the_case_of_its_code() {
         for code in ["es", "ES", "Es"] {
             let page = CountryPage::new(
+                Lang::Fr,
                 &STATIONS,
                 code,
                 "https://ubac.example",
@@ -777,20 +878,20 @@ mod tests {
             )
             .expect("should find the country");
 
-            assert_eq!(page.country, "Espagne");
-            assert_eq!(page.url, "https://ubac.example/pays/es");
+            assert_eq!(page.title, "Ubac : bulletin neige, Espagne");
+            assert_eq!(page.frame.url, "https://ubac.example/fr/country/es");
             let current: Vec<&str> = page
                 .countries
                 .iter()
                 .filter(|link| link.current)
                 .map(|link| link.href.as_str())
                 .collect();
-            assert_eq!(current, ["/pays/es"]);
+            assert_eq!(current, ["/fr/country/es"]);
             assert!(
                 page.countries.len() >= 2,
                 "the selector lists every country"
             );
         }
-        assert!(CountryPage::new(&STATIONS, "zz", "", Choice::default(), None).is_none());
+        assert!(CountryPage::new(Lang::Fr, &STATIONS, "zz", "", Choice::default(), None).is_none());
     }
 }

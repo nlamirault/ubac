@@ -5,7 +5,7 @@
 //!
 //! The generator (the crate `ubac-openskidata`, `make domains`) writes one file per station from the
 //! daily dump of OpenSkiData, outside the server. A file is the whole answer of
-//! /api/pistes/{slug}: the server sends its text as it is and asks no other service.
+//! /api/domain/{slug}: the server sends its text as it is and asks no other service.
 //!
 //! The types of a file (`SkiDomain` and its ways) are in `ubac_core::domain`. The files stay
 //! embedded here: this crate is the only one that serves them, and the other crates that use
@@ -53,7 +53,7 @@ pub(crate) fn domain_json(slug: &str) -> Option<&'static str> {
 /// The JSON text of a domain file, sent as it is.
 type DomainJson = ([(header::HeaderName, &'static str); 1], &'static str);
 
-/// Pistes and lifts of a station, for its page: /api/pistes/{slug}. An unknown slug answers 404.
+/// Pistes and lifts of a station, for its page: /api/domain/{slug}. An unknown slug answers 404.
 ///
 /// The answer is the embedded file: no other service is asked and nothing is computed. It
 /// changes with a deployment only, so a browser may keep it a day and the Worker does not store

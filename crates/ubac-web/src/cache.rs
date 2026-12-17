@@ -76,7 +76,7 @@ const CACHE_STATUS: &str = "x-ubac-cache";
 /// forecasts and the summary of a station, the piste tiles and the map style, the routes that
 /// call another service. A station is named by its slug, in the path: nothing the answer depends
 /// on is in a query string. The pages and the embedded files are not stored, and so neither are
-/// the pistes of a station (/api/pistes/), which the Worker reads from an embedded file. A
+/// the pistes of a station (/api/domain/), which the Worker reads from an embedded file. A
 /// page is written from the stored answers of these routes ([`stored_text`]), which costs little
 /// more than reading a stored page would, and it holds the origin of its request; the day and
 /// the measure of a country page are in its path, never in a query string.
@@ -92,16 +92,34 @@ const CACHE_STATUS: &str = "x-ubac-cache";
 /// visitor once the stored style is a day old, and then once the copy of their browser is: the old
 /// key has to stay valid for two days after a rotation.
 /// `None` for the other routes and for a URI without scheme and host.
+///
+/// A page is in one language, and its path starts with it: the browsers and the proxies that
+/// keep a page do so under its whole address, so two languages never share an entry. The one
+/// stored answer that is written in a language, the summary of a station, has it in its path
+/// too (/api/summary/{slug}/{lang}).
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn cache_key(uri: &Uri) -> Option<String> {
     let path = uri.path();
-    let upstream_api = path.starts_with("/api/") && !path.starts_with("/api/pistes/");
+    let upstream_api = path.starts_with("/api/")
+        && !EMBEDDED_OR_MOVED
+            .iter()
+            .any(|route| path.starts_with(route));
     let stored = upstream_api || path.starts_with("/pistes/") || path == "/map/style.json";
     if !stored {
         return None;
     }
     route_key(uri, path)
 }
+
+/// The /api/ routes the Worker does not store: the pistes of a station, read from an embedded
+/// file, and the routes of before the English paths, which only redirect.
+#[cfg(any(target_arch = "wasm32", test))]
+const EMBEDDED_OR_MOVED: [&str; 4] = [
+    "/api/domain/",
+    "/api/meteo/",
+    "/api/pistes/",
+    "/api/resume/",
+];
 
 /// Key of the route `path` in the cache of the Worker, on the site `uri` was asked from: the
 /// public address of the route, as [`cache_key`] writes it. A page handler names with it the
@@ -260,7 +278,9 @@ mod cache_tests {
     use super::{
         CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK, cache_key, cached, route_key,
     };
+    use crate::i18n::Lang;
     use crate::router_with;
+    use crate::summary::summary_path;
     use crate::upstream::Upstream;
     use axum::body::Body;
     use axum::http::{Request, StatusCode, Uri, header};
@@ -289,7 +309,7 @@ mod cache_tests {
     // stand-in for Open-Meteo.
     #[tokio::test]
     async fn style_and_scripts_share_a_short_lifetime() {
-        for path in ["/style.css", "/commun.js", "/country.js", "/station.js"] {
+        for path in ["/style.css", "/common.js", "/country.js", "/station.js"] {
             assert_eq!(
                 cache_control(path).await,
                 (StatusCode::OK, Some(CACHE_SITE.to_owned())),
@@ -326,7 +346,17 @@ mod cache_tests {
 
     #[tokio::test]
     async fn permanent_redirect_is_kept_a_day() {
-        for path in ["/station/1", "/pays/fr/fraiche", "/pays/FR/sol/0"] {
+        for path in [
+            "/fr",
+            "/fr/country/fr/fresh",
+            "/es/country/FR/ground/0",
+            "/station/1",
+            "/station/gourette",
+            "/pays/fr/sol",
+            "/a-propos",
+            "/api/meteo/gourette",
+            "/commun.js",
+        ] {
             assert_eq!(
                 cache_control(path).await,
                 (StatusCode::PERMANENT_REDIRECT, Some(CACHE_DAY.to_owned())),
@@ -338,7 +368,13 @@ mod cache_tests {
     // No service answers here: the pages are written without their forecast.
     #[tokio::test]
     async fn a_page_that_lacks_its_forecast_is_never_stored() {
-        for path in ["/", "/pays/fr", "/pays/fr/sol/2", "/station/gourette"] {
+        for path in [
+            "/fr/",
+            "/en/",
+            "/fr/country/fr",
+            "/fr/country/fr/ground/2",
+            "/fr/resort/gourette",
+        ] {
             assert_eq!(
                 cache_control(path).await,
                 (StatusCode::OK, Some(CACHE_NONE.to_owned())),
@@ -352,18 +388,18 @@ mod cache_tests {
         let no_store = Some(CACHE_NONE.to_owned());
         for (path, status) in [
             ("/unknown", StatusCode::NOT_FOUND),
-            ("/pays/zz", StatusCode::NOT_FOUND),
-            ("/pays/zz/sol", StatusCode::NOT_FOUND),
-            ("/pays/fr/vent", StatusCode::NOT_FOUND),
-            ("/pays/fr/sol/7", StatusCode::NOT_FOUND),
-            ("/pays/fr/sol/2/more", StatusCode::NOT_FOUND),
+            ("/fr/country/zz", StatusCode::NOT_FOUND),
+            ("/fr/country/zz/ground", StatusCode::NOT_FOUND),
+            ("/fr/country/fr/wind", StatusCode::NOT_FOUND),
+            ("/fr/country/fr/ground/7", StatusCode::NOT_FOUND),
+            ("/fr/country/fr/ground/2/more", StatusCode::NOT_FOUND),
             ("/home.js", StatusCode::NOT_FOUND),
-            ("/station/unknown", StatusCode::NOT_FOUND),
+            ("/fr/resort/unknown", StatusCode::NOT_FOUND),
             ("/fonts/unknown.woff2", StatusCode::NOT_FOUND),
             ("/api/stations/zz", StatusCode::NOT_FOUND),
-            ("/api/meteo/unknown", StatusCode::NOT_FOUND),
-            ("/api/pistes/unknown", StatusCode::NOT_FOUND),
-            ("/api/resume/unknown", StatusCode::NOT_FOUND),
+            ("/api/forecast/unknown", StatusCode::NOT_FOUND),
+            ("/api/domain/unknown", StatusCode::NOT_FOUND),
+            ("/api/summary/unknown", StatusCode::NOT_FOUND),
             ("/pistes/19/0/0", StatusCode::NOT_FOUND),
             ("/pistes/a/0/0", StatusCode::BAD_REQUEST),
         ] {
@@ -433,8 +469,8 @@ mod cache_tests {
         for path in [
             "/api/stations",
             "/api/stations/fr",
-            "/api/meteo/gourette",
-            "/api/resume/gourette",
+            "/api/forecast/gourette",
+            "/api/summary/gourette",
             "/pistes/10/510/374",
             "/map/style.json",
         ] {
@@ -447,19 +483,85 @@ mod cache_tests {
     fn worker_does_not_store_pages_and_embedded_files() {
         for path in [
             "/",
-            "/pays/fr",
-            "/pays/fr/sol",
-            "/pays/fr/sol/2",
-            "/station/gourette",
-            "/api/pistes/gourette",
+            "/fr/country/fr",
+            "/fr/country/fr/ground",
+            "/fr/country/fr/ground/2",
+            "/fr/resort/gourette",
+            "/api/domain/gourette",
             "/style.css",
-            "/commun.js",
+            "/common.js",
             "/station.js",
             "/maplibre-gl-csp-4.7.1.js",
             "/logo.svg",
             "/fonts/dm-sans-4.004-latin.woff2",
             "/map/style.json/other",
             "/apiary",
+        ] {
+            assert_eq!(key(&format!("https://ubac.example{path}")), None, "{path}");
+        }
+    }
+
+    // The one stored answer that is written in a language has it in its path: the summary of
+    // a page in English never comes out of the entry of the French one.
+    #[test]
+    fn stored_summary_has_one_entry_per_language() {
+        let keys: Vec<Option<String>> = Lang::ALL
+            .into_iter()
+            .map(|lang| {
+                key(&format!(
+                    "https://ubac.example{}",
+                    summary_path("gourette", lang)
+                ))
+            })
+            .collect();
+
+        for (index, entry) in keys.iter().enumerate() {
+            assert!(entry.is_some(), "a summary is stored");
+            assert!(
+                !keys[..index].contains(entry),
+                "two languages share {entry:?}"
+            );
+        }
+        // A page reads the entry of its own language, the one the route of that language fills.
+        let page = "https://ubac.example/en/resort/gourette"
+            .parse::<Uri>()
+            .expect("should parse the URI");
+        assert_eq!(
+            route_key(&page, &summary_path("gourette", Lang::En)),
+            key("https://ubac.example/api/summary/gourette/en")
+        );
+    }
+
+    // A page is never stored by the Worker, in any language: nothing can serve the page of one
+    // language to the visitor of another. The forecast a page reads has no language in it.
+    #[test]
+    fn worker_stores_no_page_of_any_language() {
+        for lang in Lang::ALL {
+            for suffix in [
+                "",
+                "/",
+                "/about",
+                "/country/fr",
+                "/country/fr/ground/2",
+                "/resort/gourette",
+            ] {
+                let path = format!("/{lang}{suffix}");
+                assert_eq!(key(&format!("https://ubac.example{path}")), None, "{path}");
+            }
+        }
+    }
+
+    // The routes of before the English paths only redirect: their answers are not stored.
+    #[test]
+    fn worker_does_not_store_the_old_routes() {
+        for path in [
+            "/api/meteo/gourette",
+            "/api/pistes/gourette",
+            "/api/resume/gourette",
+            "/a-propos",
+            "/pays/fr",
+            "/station/gourette",
+            "/commun.js",
         ] {
             assert_eq!(key(&format!("https://ubac.example{path}")), None, "{path}");
         }
@@ -476,14 +578,14 @@ mod cache_tests {
             Some("https://ubac.example/map/style.json".to_owned())
         );
         assert_eq!(
-            key("https://ubac.example/api/resume/gourette?lat=1&lon=2"),
-            Some("https://ubac.example/api/resume/gourette".to_owned())
+            key("https://ubac.example/api/summary/gourette?lat=1&lon=2"),
+            Some("https://ubac.example/api/summary/gourette".to_owned())
         );
     }
 
     #[test]
     fn two_stations_never_share_a_cache_entry() {
-        for route in ["/api/meteo/", "/api/resume/"] {
+        for route in ["/api/forecast/", "/api/summary/"] {
             assert_ne!(
                 key(&format!("https://ubac.example{route}gourette")),
                 key(&format!("https://ubac.example{route}cauterets")),
@@ -512,16 +614,16 @@ mod cache_tests {
     // A page reads its data under the key the Worker gives to the answer of the /api/ route.
     #[test]
     fn page_names_the_stored_answer_of_a_route_by_the_key_of_that_route() {
-        let page: Uri = "https://ubac.example/pays/fr/sol/2?x=1"
+        let page: Uri = "https://ubac.example/fr/country/fr/ground/2?x=1"
             .parse()
             .expect("should parse the URI");
-        let local: Uri = "/pays/fr".parse().expect("should parse the URI");
+        let local: Uri = "/fr/country/fr".parse().expect("should parse the URI");
 
         for route in [
             "/api/stations",
             "/api/stations/fr",
-            "/api/meteo/gourette",
-            "/api/resume/gourette",
+            "/api/forecast/gourette",
+            "/api/summary/gourette",
         ] {
             assert_eq!(
                 route_key(&page, route),

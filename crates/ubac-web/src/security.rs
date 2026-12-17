@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 /// that /map/style.json relays, on 2026-12-15. A style that names another host needs it here.
 const CARTO_TILES: &str = "https://tiles.basemaps.cartocdn.com";
 
-/// Host of the Mapterhorn terrain tiles of the 3D view, the `relief` source of `commun.js`. Its
+/// Host of the Mapterhorn terrain tiles of the 3D view, the `relief` source of `common.js`. Its
 /// TileJSON (tiles.mapterhorn.com/tilejson.json, read on 2026-12-16) puts the tiles at the root
 /// of the host, `/{z}/{x}/{y}.webp`: there is no path to keep the policy to. The host serves
 /// tiles and nothing else, and no request to it carries a key.
@@ -29,7 +29,7 @@ const MAP_SOURCES: [&str; 3] = [CARTO_TILES, TERRAIN_TILES, SATELLITE_TILES];
 /// The MapTiler logo, which the free plan of MapTiler requires on a map that shows its tiles.
 /// The address is the one of its documentation
 /// (docs.maptiler.com/guides/map-design/attribution/add-attribution, read on 2026-12-16), the
-/// same as in the `<template>` of `station.html`. It is an image and nothing fetches it.
+/// same as in the `<template>` of `resort.html`. It is an image and nothing fetches it.
 const MAPTILER_LOGO: &str = "https://api.maptiler.com/resources/logo.svg";
 
 /// The Content-Security-Policy of the site, one directive per line below.
@@ -129,8 +129,9 @@ pub(crate) mod security_tests {
         CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, MAPTILER_LOGO, TERRAIN_TILES,
         content_security_policy,
     };
-    use crate::assets::SCRIPT_COMMUN;
+    use crate::assets::SCRIPT_COMMON;
     use crate::forecast::tests_support::{gourette_bulletin, three_bulletins};
+    use crate::i18n::{Lang, messages};
     use crate::map::SATELLITE_TILES;
     use crate::pages::{Choice, page_about, page_accueil, page_pays, page_station};
     use crate::router_with;
@@ -219,32 +220,42 @@ pub(crate) mod security_tests {
             title: "Gourette".to_owned(),
             extract: "Gourette est une station de sports d'hiver.".to_owned(),
             url: "https://fr.wikipedia.org/wiki/Gourette".to_owned(),
+            lang: Lang::Fr,
         };
-        let (ground, _) = Choice::parse(Some("sol"), Some("3")).expect("should be a view");
+        let (ground, _) = Choice::parse(Some("ground"), Some("3")).expect("should be a view");
         [
-            ("index.html", page_accueil(Some(&all))),
-            ("index.html without forecast", page_accueil(None)),
+            ("index.html", page_accueil(Lang::Fr, "", Some(&all))),
             (
-                "pays.html",
-                page_pays("fr", origin, Choice::default(), Some(&french)),
+                "index.html without forecast",
+                page_accueil(Lang::Fr, "", None),
             ),
             (
-                "pays.html, another view",
-                page_pays("fr", origin, ground, Some(&french)),
+                "country.html",
+                page_pays(Lang::Fr, "fr", origin, Choice::default(), Some(&french)),
             ),
             (
-                "pays.html without forecast",
-                page_pays("fr", origin, Choice::default(), None),
+                "country.html, another view",
+                page_pays(Lang::Fr, "fr", origin, ground, Some(&french)),
             ),
             (
-                "station.html",
-                page_station("gourette", origin, Some(&gourette), Some(&summary)),
+                "country.html without forecast",
+                page_pays(Lang::Fr, "fr", origin, Choice::default(), None),
             ),
             (
-                "station.html without forecast",
-                page_station("gourette", origin, None, None),
+                "resort.html",
+                page_station(
+                    Lang::Fr,
+                    "gourette",
+                    origin,
+                    Some(&gourette),
+                    Some(&summary),
+                ),
             ),
-            ("a-propos.html", page_about(origin)),
+            (
+                "resort.html without forecast",
+                page_station(Lang::Fr, "gourette", origin, None, None),
+            ),
+            ("about.html", page_about(Lang::Fr, origin)),
         ]
         .into_iter()
         .map(|(name, page)| (name, page.expect("should write the page")))
@@ -261,18 +272,27 @@ pub(crate) mod security_tests {
         let not_found = StatusCode::NOT_FOUND;
 
         for (method, path, status) in [
-            ("GET", "/", ok),
-            ("GET", "/a-propos", ok),
-            ("GET", "/a-propos/autre", not_found),
-            ("GET", "/pays/fr", ok),
-            ("GET", "/station/gourette", ok),
+            ("GET", "/", StatusCode::TEMPORARY_REDIRECT),
+            ("GET", "/fr/", ok),
+            ("GET", "/en/", ok),
+            ("GET", "/es/about", ok),
+            ("GET", "/de/", not_found),
+            ("GET", "/a-propos", StatusCode::PERMANENT_REDIRECT),
+            ("GET", "/fr/about", ok),
+            ("GET", "/fr/about/autre", not_found),
+            ("GET", "/fr/country/fr", ok),
+            ("GET", "/fr/resort/gourette", ok),
             ("GET", "/style.css", ok),
-            ("GET", "/commun.js", ok),
-            ("GET", "/pays/fr/sol", ok),
-            ("GET", "/pays/fr/fraiche/3", ok),
-            ("GET", "/pays/fr/fraiche", StatusCode::PERMANENT_REDIRECT),
-            ("GET", "/pays/fr/vent", not_found),
-            ("GET", "/pays/fr/sol/7", not_found),
+            ("GET", "/common.js", ok),
+            ("GET", "/fr/country/fr/ground", ok),
+            ("GET", "/fr/country/fr/fresh/3", ok),
+            (
+                "GET",
+                "/fr/country/fr/fresh",
+                StatusCode::PERMANENT_REDIRECT,
+            ),
+            ("GET", "/fr/country/fr/wind", not_found),
+            ("GET", "/fr/country/fr/ground/7", not_found),
             ("GET", "/home.js", not_found),
             ("GET", "/country.js", ok),
             ("GET", "/station.js", ok),
@@ -284,19 +304,19 @@ pub(crate) mod security_tests {
             ("GET", "/fonts/dm-sans-4.004-latin.woff2", ok),
             ("GET", "/station/1", StatusCode::PERMANENT_REDIRECT),
             ("GET", "/unknown", not_found),
-            ("GET", "/pays/zz", not_found),
-            ("GET", "/station/unknown", not_found),
+            ("GET", "/fr/country/zz", not_found),
+            ("GET", "/fr/resort/unknown", not_found),
             ("GET", "/fonts/unknown.woff2", not_found),
             ("GET", "/api/stations/zz", not_found),
-            ("GET", "/api/meteo/unknown", not_found),
-            ("GET", "/api/pistes/unknown", not_found),
-            ("GET", "/api/resume/unknown", not_found),
+            ("GET", "/api/forecast/unknown", not_found),
+            ("GET", "/api/domain/unknown", not_found),
+            ("GET", "/api/summary/unknown", not_found),
             ("GET", "/pistes/19/0/0", not_found),
             ("GET", "/pistes/a/0/0", StatusCode::BAD_REQUEST),
             ("GET", "/map/style.json/other", not_found),
             ("POST", "/api/stations", StatusCode::METHOD_NOT_ALLOWED),
-            ("POST", "/", StatusCode::METHOD_NOT_ALLOWED),
-            ("HEAD", "/", ok),
+            ("POST", "/fr/", StatusCode::METHOD_NOT_ALLOWED),
+            ("HEAD", "/fr/", ok),
         ] {
             let response = answer(method, path).await;
 
@@ -398,12 +418,12 @@ pub(crate) mod security_tests {
             "img-src: the tiles and the logo; connect-src: the tiles"
         );
         // The page holds the logo in a `<template>`, at the address the policy allows.
-        let page = include_str!("../../../web/station.html");
+        let page = include_str!("../../../web/resort.html");
         assert!(
             page.contains(&format!(
                 "<img src=\"{MAPTILER_LOGO}\" alt=\"MapTiler logo\""
             )),
-            "station.html lost the MapTiler logo"
+            "resort.html lost the MapTiler logo"
         );
     }
 
@@ -449,14 +469,14 @@ pub(crate) mod security_tests {
              rel=\"noopener\">© Mapterhorn</a>",
         ] {
             assert!(
-                SCRIPT_COMMUN.contains(expected),
-                "commun.js lost: {expected}"
+                SCRIPT_COMMON.contains(expected),
+                "common.js lost: {expected}"
             );
         }
         for former in ["amazonaws", "Terrain Tiles", "tileSize: 256, maxzoom: 15"] {
             assert!(
-                !SCRIPT_COMMUN.contains(former),
-                "commun.js still holds {former}"
+                !SCRIPT_COMMON.contains(former),
+                "common.js still holds {former}"
             );
         }
     }
@@ -480,7 +500,7 @@ pub(crate) mod security_tests {
         let script = include_str!("../../../web/station.js");
 
         assert!(
-            script.contains("fetch('/api/pistes/' + slug)"),
+            script.contains("fetch('/api/domain/' + slug)"),
             "station.js does not ask the site for the pistes"
         );
         for host in ["overpass", "wikipedia.org", "http://", "https://"] {
@@ -493,18 +513,26 @@ pub(crate) mod security_tests {
             "requests of station.js"
         );
         assert!(
-            script.contains(
-                "Pistes indisponibles pour le moment. Rechargez la page dans une minute."
-            ),
+            script.contains("ligne(T.runs_unavailable)"),
             "station.js lost the message of a failed load"
         );
-        // The message of a missing summary, and the credit of the text (CC BY-SA).
-        let page = include_str!("../../../web/station.html");
+        // The message of a missing summary, and the credit of the text (CC BY-SA), in every
+        // language of the site.
+        let template = include_str!("../../../web/resort.html");
         for text in [
-            "Description indisponible.",
-            "<a href=\"{{ summary.url }}\">Source : Wikipédia, « {{ summary.title }} » (CC BY-SA)</a>",
+            "<p>{{ t.summary_unavailable }}</p>",
+            "<a href=\"{{ summary.url }}\" hreflang=\"{{ summary.lang }}\">{{ summary.source }}</a>",
         ] {
-            assert!(page.contains(text), "station.html lost: {text}");
+            assert!(template.contains(text), "resort.html lost: {text}");
+        }
+        for lang in Lang::ALL {
+            let credit = messages(lang).summary_source;
+            assert!(
+                credit.contains("Wikip")
+                    && credit.contains("{title}")
+                    && credit.contains("CC BY-SA"),
+                "{lang}: the credit of the summary lost a part: {credit}"
+            );
         }
     }
 
@@ -513,21 +541,21 @@ pub(crate) mod security_tests {
     #[test]
     fn scripts_ask_for_no_forecast_and_format_no_figure() {
         for (name, script) in [
-            ("commun.js", SCRIPT_COMMUN),
+            ("common.js", SCRIPT_COMMON),
             ("country.js", include_str!("../../../web/country.js")),
             ("station.js", include_str!("../../../web/station.js")),
         ] {
             for call in [
                 "/api/stations",
-                "/api/meteo",
-                "/api/resume",
+                "/api/forecast",
+                "/api/summary",
                 "toLocaleDateString",
                 ".style.cssText",
             ] {
                 assert!(!script.contains(call), "{name} holds {call}");
             }
         }
-        assert!(!include_str!("../../../web/commun.js").contains("fetch("));
+        assert!(!include_str!("../../../web/common.js").contains("fetch("));
         assert!(!include_str!("../../../web/country.js").contains("fetch("));
     }
 
@@ -549,7 +577,7 @@ pub(crate) mod security_tests {
 
         let mut found = 0;
         for (name, script) in [
-            ("commun.js", SCRIPT_COMMUN),
+            ("common.js", SCRIPT_COMMON),
             ("country.js", include_str!("../../../web/country.js")),
             ("station.js", include_str!("../../../web/station.js")),
         ] {
@@ -626,7 +654,7 @@ pub(crate) mod security_tests {
                 );
             }
             // The home page and the About page have no script: their style sheet alone.
-            let without_script = name.starts_with("index.html") || name == "a-propos.html";
+            let without_script = name.starts_with("index.html") || name == "about.html";
             let expected = if without_script { 1 } else { 5 };
             assert_eq!(count, expected, "scripts and style sheets of {name}");
         }
@@ -638,8 +666,8 @@ pub(crate) mod security_tests {
         let worker = "/maplibre-gl-csp-worker-4.7.1.js";
 
         assert!(
-            SCRIPT_COMMUN.contains(&format!("maplibregl.setWorkerUrl('{worker}')")),
-            "commun.js does not set the address of the worker"
+            SCRIPT_COMMON.contains(&format!("maplibregl.setWorkerUrl('{worker}')")),
+            "common.js does not set the address of the worker"
         );
         let response = answer("GET", worker).await;
         assert_eq!(response.status(), StatusCode::OK);

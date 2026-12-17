@@ -1,0 +1,28 @@
+{
+  "batchcomplete": true,
+  "continue": {
+    "gsroffset": 1,
+    "continue": "gsroffset||"
+  },
+  "query": {
+    "pages": [
+      {
+        "pageid": 2386102,
+        "ns": 0,
+        "title": "Gourette",
+        "index": 1,
+        "extract": "Gourette (en occitano : Goreta) es una estación de esquí situada en los Pirineos, en el departamento de Pirineos Atlánticos, en la región Nueva-Aquitania, en Francia. Se encuentra a 50 km de la frontera española por el portalet.\nHace parte de la comuna de Eaux-Bonnes (en occitano : Aigas Bonas). El centro invernal de mediano tamaño está en la via del puerto de Aubisque. La estación tiene 140 hectáreas y 42 kilómetros de pistas balizadas. Sus cotas van desde los 1350 hasta los 2450 metros.",
+        "contentmodel": "wikitext",
+        "pagelanguage": "es",
+        "pagelanguagehtmlcode": "es",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-12-15T00:43:15Z",
+        "lastrevid": 166096474,
+        "length": 6827,
+        "fullurl": "https://es.wikipedia.org/wiki/Gourette",
+        "editurl": "https://es.wikipedia.org/w/index.php?title=Gourette&action=edit",
+        "canonicalurl": "https://es.wikipedia.org/wiki/Gourette"
+      }
+    ]
+  }
+}

@@ -14,6 +14,8 @@ mod cache;
 mod domain;
 mod forecast;
 mod format;
+mod i18n;
+mod legacy;
 mod map;
 mod pages;
 mod security;
@@ -26,16 +28,16 @@ mod worker;
 mod router_tests;
 
 use crate::assets::{
-    commun, country_script, favicon, logo, maplibre_script, maplibre_style, maplibre_worker,
+    common_script, country_script, favicon, logo, maplibre_script, maplibre_style, maplibre_worker,
     police, station_script, style,
 };
 use crate::cache::no_store_by_default;
 use crate::domain::ski_domain;
 use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
-use crate::pages::{about, accueil, fiche, pays, pays_jour, pays_mesure};
+use crate::pages::{about, accueil, fiche, language_root, pays, pays_jour, pays_mesure, root};
 use crate::security::security_headers;
-use crate::summary::summary;
+use crate::summary::{summary, summary_in};
 pub use crate::upstream::Keys;
 use crate::upstream::{Upstream, journal};
 use axum::{Router, routing::get};
@@ -76,15 +78,20 @@ fn router_with(upstream: Upstream) -> Router {
             journal("MAPTILER_KEY is missing or empty: the map has no satellite imagery");
         });
     }
-    Router::new()
-        .route("/", get(accueil))
-        .route("/a-propos", get(about))
-        .route("/pays/{code}", get(pays))
-        .route("/pays/{code}/{measure}", get(pays_mesure))
-        .route("/pays/{code}/{measure}/{day}", get(pays_jour))
-        .route("/station/{slug}", get(fiche))
+    // The pages are under their language, /{lang}/…, with English paths. The API and the files
+    // have no language: their answers are the same for every visitor, but for the summary of a
+    // station, whose language is the last segment of its path.
+    let site = Router::new()
+        .route("/", get(root))
+        .route("/{lang}", get(language_root))
+        .route("/{lang}/", get(accueil))
+        .route("/{lang}/about", get(about))
+        .route("/{lang}/country/{code}", get(pays))
+        .route("/{lang}/country/{code}/{measure}", get(pays_mesure))
+        .route("/{lang}/country/{code}/{measure}/{day}", get(pays_jour))
+        .route("/{lang}/resort/{slug}", get(fiche))
         .route("/style.css", get(style))
-        .route("/commun.js", get(commun))
+        .route("/common.js", get(common_script))
         .route("/country.js", get(country_script))
         .route("/station.js", get(station_script))
         .route("/maplibre-gl-csp-4.7.1.js", get(maplibre_script))
@@ -95,11 +102,16 @@ fn router_with(upstream: Upstream) -> Router {
         .route("/fonts/{fichier}", get(police))
         .route("/api/stations", get(api))
         .route("/api/stations/{code}", get(api_country))
-        .route("/api/meteo/{slug}", get(meteo))
-        .route("/api/pistes/{slug}", get(ski_domain))
-        .route("/api/resume/{slug}", get(summary))
+        .route("/api/forecast/{slug}", get(meteo))
+        .route("/api/domain/{slug}", get(ski_domain))
+        .route("/api/summary/{slug}", get(summary))
+        .route("/api/summary/{slug}/{lang}", get(summary_in))
         .route("/pistes/{z}/{x}/{y}", get(pistes))
-        .route("/map/style.json", get(map_style))
+        .route("/map/style.json", get(map_style));
+    // The addresses of before the languages: each one redirects for good.
+    legacy::routes()
+        .into_iter()
+        .fold(site, |site, (path, route)| site.route(path, route))
         .layer(axum::middleware::map_response(no_store_by_default))
         .layer(axum::middleware::map_response(security_headers))
         .with_state(upstream)
