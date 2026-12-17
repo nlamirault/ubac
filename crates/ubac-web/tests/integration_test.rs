@@ -597,9 +597,9 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
             day,
         ),
         ("/fr/map/wind", not_found, "no-store"),
-        ("/maplibre-gl-csp-4.7.1.js", ok, year),
-        ("/maplibre-gl-csp-worker-4.7.1.js", ok, year),
-        ("/maplibre-gl-4.7.1.css", ok, year),
+        ("/maplibre-gl-csp-5.24.2.js", ok, year),
+        ("/maplibre-gl-csp-worker-5.24.2.js", ok, year),
+        ("/maplibre-gl-5.24.2.css", ok, year),
         ("/logo.svg", ok, day),
         ("/favicon.svg", ok, day),
         ("/station/1", reqwest::StatusCode::PERMANENT_REDIRECT, day),
@@ -718,9 +718,9 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
         ("/station.js", ok),
         ("/map.js", ok),
         ("/fr/map/ground/7", not_found),
-        ("/maplibre-gl-csp-4.7.1.js", ok),
-        ("/maplibre-gl-csp-worker-4.7.1.js", ok),
-        ("/maplibre-gl-4.7.1.css", ok),
+        ("/maplibre-gl-csp-5.24.2.js", ok),
+        ("/maplibre-gl-csp-worker-5.24.2.js", ok),
+        ("/maplibre-gl-5.24.2.css", ok),
         ("/logo.svg", ok),
         ("/favicon.svg", ok),
         ("/fonts/dm-sans-4.004-latin.woff2", ok),
@@ -796,8 +796,8 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
     for path in ["/fr/country/fr", "/fr/resort/gourette", "/fr/map"] {
         let html = page(&format!("{base}{path}")).await;
         assert!(
-            html.contains("<script src=\"/maplibre-gl-csp-4.7.1.js\"></script>")
-                && html.contains("<link rel=\"stylesheet\" href=\"/maplibre-gl-4.7.1.css\">"),
+            html.contains("<script src=\"/maplibre-gl-csp-5.24.2.js\"></script>")
+                && html.contains("<link rel=\"stylesheet\" href=\"/maplibre-gl-5.24.2.css\">"),
             "{path} does not load MapLibre from the site"
         );
     }
