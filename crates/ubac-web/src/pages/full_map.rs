@@ -185,6 +185,9 @@ impl<'a> MapPage<'a> {
             script_messages: serde_json::json!({
                 "map_unsupported": t.map_unsupported,
                 "terrain_credit": t.terrain_credit,
+                "basemap_winter": t.basemap_winter,
+                "basemap_default": t.basemap_default,
+                "basemap_failed": t.basemap_failed,
                 "map_marker_label": t.map_marker_label,
                 "map_cluster_label": t.map_cluster_label,
                 "near_me_failed": t.near_me_failed,

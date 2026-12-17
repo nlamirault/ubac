@@ -19,18 +19,56 @@ const CARTO_TILES: &str = "https://tiles.basemaps.cartocdn.com";
 /// tiles and nothing else, and no request to it carries a key.
 const TERRAIN_TILES: &str = "https://tiles.mapterhorn.com";
 
+/// Host of the Winter style of Maptoolkit, the second basemap of the maps: `winter.json` and its
+/// language versions (`winter-fr.json`, `winter-en.json`, `winter-es.json`), at the root of the
+/// host. The browser reads the style there itself (`basemapUrl` in `common.js`): the community
+/// terms of Maptoolkit (maptoolkit.org/tos, read on 2026-12-17) grant a browser that use, and
+/// the server neither relays nor stores the style. A JSON document: `connect-src` alone.
+const MAPTOOLKIT_STYLES: &str = "https://styles.maptoolkit.org";
+
+/// Host of what the sources of the Winter style name (styles.maptoolkit.org/winter.json, read on
+/// 2026-12-17): the TileJSON documents `mtk-contours.json`, `raster_bathymetry.json`,
+/// `terrainrgb.json`, `naturalearth.json` and `rocks.json`, and the tiles they list, vector
+/// (`.mvt`) and raster (`.webp`, `.png`), each under a path with a version of its own. The
+/// TileJSON of the terrain lists the tiles of [`TERRAIN_TILES`], already allowed.
+const MAPTOOLKIT_TILES: &str = "https://tiles.maptoolkit.org";
+
+/// Host of the glyphs of the Winter style, its `glyphs` address: `/{fontstack}/{range}.pbf`.
+/// MapLibre fetches them and never loads one as an image: `connect-src` alone.
+const MAPTOOLKIT_GLYPHS: &str = "https://fonts.maptoolkit.org";
+
+/// Host of the two sprites of the Winter style, its `sprite` addresses: `/sprite` and
+/// `/nature~hsl_185_40_91`, each a JSON index and an image.
+const MAPTOOLKIT_SPRITES: &str = "https://icons.maptoolkit.org";
+
 /// What the map loads from another origin. MapLibre fetches a tile or loads it as an image,
 /// depending on the browser and on the tile: these sources are allowed for both.
 /// [`SATELLITE_TILES`] is the `satellite` source the style relay adds with a MapTiler key. Its
 /// path keeps the policy to the satellite tiles: the host alone would allow the whole MapTiler
 /// API, with a key any visitor can read.
-const MAP_SOURCES: [&str; 3] = [CARTO_TILES, TERRAIN_TILES, SATELLITE_TILES];
+const MAP_SOURCES: [&str; 5] = [
+    CARTO_TILES,
+    TERRAIN_TILES,
+    SATELLITE_TILES,
+    MAPTOOLKIT_TILES,
+    MAPTOOLKIT_SPRITES,
+];
+
+/// What the map only fetches from another origin, and never loads as an image: the Winter style
+/// and its glyphs.
+const MAP_DOCUMENTS: [&str; 2] = [MAPTOOLKIT_STYLES, MAPTOOLKIT_GLYPHS];
 
 /// The MapTiler logo, which the free plan of MapTiler requires on a map that shows its tiles.
 /// The address is the one of its documentation
 /// (docs.maptiler.com/guides/map-design/attribution/add-attribution, read on 2026-12-16), the
 /// same as in the `<template>` of `resort.html`. It is an image and nothing fetches it.
 const MAPTILER_LOGO: &str = "https://api.maptiler.com/resources/logo.svg";
+
+/// The Maptoolkit logo, which the community terms of Maptoolkit require on every map that shows
+/// its tiles. The address is the one of its documentation (docs.maptoolkit.org/attribution, read
+/// on 2026-12-17), the same as in the `<template>` of the three pages with a map. It is an image
+/// and nothing fetches it.
+const MAPTOOLKIT_LOGO: &str = "https://www.maptoolkit.org/assets/maptoolkit-attribution.png";
 
 /// The Content-Security-Policy of the site, one directive per line below.
 ///
@@ -40,6 +78,7 @@ const MAPTILER_LOGO: &str = "https://api.maptiler.com/resources/logo.svg";
 /// the policy does not restrict.
 fn content_security_policy() -> String {
     let map = MAP_SOURCES.join(" ");
+    let documents = MAP_DOCUMENTS.join(" ");
     [
         // Whatever has no directive below (media, frames, manifests…) only comes from the site.
         "default-src 'self'".to_owned(),
@@ -47,10 +86,10 @@ fn content_security_policy() -> String {
         "style-src 'self'".to_owned(),
         // `data:`: the icons of the MapLibre style sheet. `blob:`: MapLibre turns a fetched tile
         // into an image through a `blob:` URL where `createImageBitmap` is missing.
-        format!("img-src 'self' data: blob: {map} {MAPTILER_LOGO}"),
+        format!("img-src 'self' data: blob: {map} {MAPTILER_LOGO} {MAPTOOLKIT_LOGO}"),
         // The forecasts, the pistes and the summary of a station come from the site, which asks
         // Open-Meteo and Wikipedia itself: the browser only fetches the map elsewhere.
-        format!("connect-src 'self' {map}"),
+        format!("connect-src 'self' {map} {documents}"),
         "font-src 'self'".to_owned(),
         "worker-src 'self'".to_owned(),
         "object-src 'none'".to_owned(),
@@ -143,8 +182,9 @@ pub(crate) async fn security_headers(mut response: Response) -> Response {
 #[cfg(test)]
 pub(crate) mod security_tests {
     use super::{
-        CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_SOURCES, MAPTILER_LOGO, TERRAIN_TILES,
-        content_security_policy,
+        CARTO_TILES, CONTENT_SECURITY_POLICY, MAP_DOCUMENTS, MAP_SOURCES, MAPTILER_LOGO,
+        MAPTOOLKIT_GLYPHS, MAPTOOLKIT_LOGO, MAPTOOLKIT_SPRITES, MAPTOOLKIT_STYLES,
+        MAPTOOLKIT_TILES, TERRAIN_TILES, content_security_policy,
     };
     use crate::assets::SCRIPT_COMMON;
     use crate::forecast::tests_support::{gourette_bulletin, three_bulletins};
@@ -414,11 +454,160 @@ pub(crate) mod security_tests {
     fn map_sources_are_allowed_as_requests_and_as_images() {
         let policy = content_security_policy();
 
-        assert_eq!(MAP_SOURCES, [CARTO_TILES, TERRAIN_TILES, SATELLITE_TILES]);
+        assert_eq!(
+            MAP_SOURCES,
+            [
+                CARTO_TILES,
+                TERRAIN_TILES,
+                SATELLITE_TILES,
+                MAPTOOLKIT_TILES,
+                MAPTOOLKIT_SPRITES
+            ]
+        );
         for directive in ["connect-src", "img-src"] {
             let allowed = sources(&policy, directive);
             for source in MAP_SOURCES {
                 assert!(allowed.contains(&source), "{directive} lacks {source}");
+            }
+        }
+    }
+
+    // Issue #86: the Winter basemap. Every address below was read in
+    // styles.maptoolkit.org/winter.json and in the TileJSON documents it names, on 2026-12-17.
+    #[test]
+    fn maptoolkit_is_allowed_the_hosts_of_its_winter_style_and_its_logo_only() {
+        let policy = content_security_policy();
+        let connect = sources(&policy, "connect-src");
+        let images = sources(&policy, "img-src");
+
+        assert_eq!(MAPTOOLKIT_STYLES, "https://styles.maptoolkit.org");
+        assert_eq!(MAPTOOLKIT_TILES, "https://tiles.maptoolkit.org");
+        assert_eq!(MAPTOOLKIT_GLYPHS, "https://fonts.maptoolkit.org");
+        assert_eq!(MAPTOOLKIT_SPRITES, "https://icons.maptoolkit.org");
+        assert_eq!(MAP_DOCUMENTS, [MAPTOOLKIT_STYLES, MAPTOOLKIT_GLYPHS]);
+        for url in [
+            "https://styles.maptoolkit.org/winter.json",
+            "https://styles.maptoolkit.org/winter-fr.json",
+            "https://styles.maptoolkit.org/winter-en.json",
+            "https://styles.maptoolkit.org/winter-es.json",
+            "https://tiles.maptoolkit.org/mtk-contours.json",
+            "https://tiles.maptoolkit.org/raster_bathymetry.json",
+            "https://tiles.maptoolkit.org/terrainrgb.json",
+            "https://tiles.maptoolkit.org/naturalearth.json",
+            "https://tiles.maptoolkit.org/rocks.json",
+            "https://tiles.maptoolkit.org/v71553a6bebf9/mtk-contours/14/8157/6021.mvt",
+            "https://tiles.maptoolkit.org/v01072026/raster_bathymetry/9/254/188.webp",
+            "https://tiles.maptoolkit.org/v30042026/naturalearth/6/31/23.webp",
+            "https://tiles.maptoolkit.org/v01072026/rocks/14/8157/6021.png",
+            "https://tiles.mapterhorn.com/12/2039/1505.webp",
+            "https://fonts.maptoolkit.org/Alegreya%20Regular/0-255.pbf",
+            "https://icons.maptoolkit.org/sprite.json",
+            "https://icons.maptoolkit.org/nature~hsl_185_40_91@2x.png",
+        ] {
+            assert!(allowed_by(&connect, url), "connect-src refuses {url}");
+        }
+        // A tile or a sprite may be loaded as an image; a style and a glyph never are.
+        for url in [
+            "https://tiles.maptoolkit.org/v01072026/rocks/14/8157/6021.png",
+            "https://icons.maptoolkit.org/sprite@2x.png",
+            MAPTOOLKIT_LOGO,
+        ] {
+            assert!(
+                allowed_by(&images, url) || images.contains(&url),
+                "img-src refuses {url}"
+            );
+        }
+        for url in [
+            "https://styles.maptoolkit.org/winter.json",
+            "https://fonts.maptoolkit.org/Alegreya%20Regular/0-255.pbf",
+        ] {
+            assert!(!allowed_by(&images, url), "img-src allows {url}");
+        }
+        // Nothing else of Maptoolkit: neither its site, its other hosts nor the fonts of its
+        // legend control, which the style names and the site does not use.
+        for url in [
+            "https://www.maptoolkit.org/tos",
+            "https://www.maptoolkit.org/assets/maptoolkit-attribution.png",
+            "https://maptoolkit.org/",
+            "https://static.maptoolkit.net/webfonts/webfonts.css",
+            "https://routing.maptoolkit.net/route",
+            "https://tiles.maptoolkit.org.example.org/rocks.json",
+        ] {
+            assert!(!allowed_by(&connect, url), "connect-src allows {url}");
+        }
+        let maptoolkit: Vec<&str> = policy
+            .split([' ', ';'])
+            .filter(|word| word.contains("maptoolkit"))
+            .collect();
+        assert_eq!(
+            maptoolkit,
+            [
+                MAPTOOLKIT_TILES,
+                MAPTOOLKIT_SPRITES,
+                MAPTOOLKIT_LOGO,
+                MAPTOOLKIT_TILES,
+                MAPTOOLKIT_SPRITES,
+                MAPTOOLKIT_STYLES,
+                MAPTOOLKIT_GLYPHS
+            ],
+            "img-src: tiles, sprites and the logo; connect-src: tiles, sprites, styles, glyphs"
+        );
+        // Each page with a map holds the logo in a `<template>`, at the address the policy
+        // allows, with the link the attribution rules ask for and no height under 24 px.
+        for (name, page) in [
+            ("resort.html", include_str!("../../../web/resort.html")),
+            ("country.html", include_str!("../../../web/country.html")),
+            ("map.html", include_str!("../../../web/map.html")),
+        ] {
+            assert!(
+                page.contains(&format!(
+                    "<template id=\"maptoolkit-logo\"><a class=\"maptoolkit\" \
+                     href=\"https://www.maptoolkit.org/\" target=\"_blank\" rel=\"noopener\">\
+                     <img src=\"{MAPTOOLKIT_LOGO}\" alt=\"Maptoolkit\" height=\"24\"></a></template>"
+                )),
+                "{name} lost the Maptoolkit logo"
+            );
+        }
+        assert!(
+            include_str!("../../../web/style.css")
+                .contains(".maptoolkit img{height:24px;width:auto}"),
+            "style.css lets the Maptoolkit logo go under 24 px"
+        );
+    }
+
+    // The basemap choice is written once, in the shared script: the address of each basemap,
+    // a text credit that never folds under Maptoolkit, and a choice kept in the browser alone.
+    #[test]
+    fn shared_script_reads_both_basemaps_and_keeps_the_credit_of_maptoolkit_open() {
+        for expected in [
+            "'https://styles.maptoolkit.org/winter' + (WINTER_LANGS.includes(LANG) ? '-' + LANG : '') + '.json'",
+            ": location.origin + '/map/style.json';",
+            "new maplibregl.AttributionControl({compact: shown !== WINTER, customAttribution: MAPLIBRE_CREDIT})",
+            "carte.addControl(winterLogo, 'bottom-left')",
+            "const winterLogo = logoControl('#maptoolkit-logo');",
+            "localStorage.getItem(BASEMAP_KEY) === WINTER ? WINTER : CARTO",
+            "status.textContent = T.basemap_failed",
+        ] {
+            assert!(
+                SCRIPT_COMMON.contains(expected),
+                "common.js lost: {expected}"
+            );
+        }
+        // The site has three languages, and Maptoolkit has a Winter style in each.
+        for lang in Lang::ALL {
+            assert!(
+                SCRIPT_COMMON.contains(&format!("'{}'", lang.code())),
+                "common.js lost the Winter style in {lang}"
+            );
+        }
+        for (name, script) in [
+            ("common.js", SCRIPT_COMMON),
+            ("country.js", include_str!("../../../web/country.js")),
+            ("station.js", include_str!("../../../web/station.js")),
+            ("map.js", include_str!("../../../web/map.js")),
+        ] {
+            for storage in ["document.cookie", "sessionStorage", "indexedDB"] {
+                assert!(!script.contains(storage), "{name} uses {storage}");
             }
         }
     }
@@ -525,7 +714,16 @@ pub(crate) mod security_tests {
 
         assert_eq!(
             sources(&policy, "connect-src"),
-            ["'self'", CARTO_TILES, TERRAIN_TILES, SATELLITE_TILES]
+            [
+                "'self'",
+                CARTO_TILES,
+                TERRAIN_TILES,
+                SATELLITE_TILES,
+                MAPTOOLKIT_TILES,
+                MAPTOOLKIT_SPRITES,
+                MAPTOOLKIT_STYLES,
+                MAPTOOLKIT_GLYPHS
+            ]
         );
         for host in ["overpass", "wikipedia", "wikimedia", "open-meteo"] {
             assert!(!policy.contains(host), "the policy names {host}: {policy}");
@@ -593,7 +791,10 @@ pub(crate) mod security_tests {
                 assert!(!script.contains(call), "{name} holds {call}");
             }
         }
-        assert!(!include_str!("../../../web/common.js").contains("fetch("));
+        // The shared script reads one thing: the style of a basemap, whose address is the relay
+        // of the site or the Winter style of Maptoolkit.
+        assert_eq!(SCRIPT_COMMON.matches("fetch(").count(), 1);
+        assert!(SCRIPT_COMMON.contains("await fetch(basemapUrl(name))"));
         assert!(!include_str!("../../../web/country.js").contains("fetch("));
         assert!(!include_str!("../../../web/map.js").contains("fetch("));
     }
@@ -630,7 +831,10 @@ pub(crate) mod security_tests {
                 );
             }
         }
-        assert_eq!(found, 1, "addresses the scripts call: terrain");
+        assert_eq!(
+            found, 2,
+            "addresses the scripts call: Winter style, terrain"
+        );
         for url in [
             "https://overpass-api.de/api/interpreter",
             "https://fr.wikipedia.org/w/api.php",

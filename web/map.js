@@ -81,7 +81,7 @@ function showMap() {
   };
   // A group: the number of its stations, then the highest value among them. A click zooms to
   // where the group splits.
-  const group = (feature, source) => {
+  const group = feature => {
     const {cluster_id: id, point_count: count, top} = feature.properties;
     const highest = byAmount.get(top) ?? stations[0];
     const marker = h('button', {class: 'marque niveau-' + highest.level, type: 'button',
@@ -89,7 +89,8 @@ function showMap() {
       h('b', {class: 'compte'}, String(count)), icon(measure), highest.value);
     marker.classList.add('groupe');
     marker.onclick = async () => {
-      const zoom = await source.getClusterExpansionZoom(id);
+      // The source is asked for on the click: a change of basemap may have built it again.
+      const zoom = await map.getSource('resorts').getClusterExpansionZoom(id);
       map.easeTo({center: feature.geometry.coordinates, zoom});
     };
     return marker;
@@ -104,7 +105,6 @@ function showMap() {
       data: {type: 'FeatureCollection', features: stations.map(({position, amount}, index) => ({type: 'Feature',
         properties: {index, amount}, geometry: {type: 'Point', coordinates: position}}))}});
     map.addLayer({id: 'resorts', type: 'circle', source: 'resorts', paint: {'circle-radius': 1, 'circle-opacity': 0}});
-    const source = map.getSource('resorts');
     const shown = new Map();
     const update = () => {
       if (!map.isSourceLoaded('resorts')) return;
@@ -116,7 +116,7 @@ function showMap() {
         if (seen.has(key)) continue;
         seen.add(key);
         if (shown.has(key)) continue;
-        const element = cluster ? group(feature, source) : pin(stations[index]);
+        const element = cluster ? group(feature) : pin(stations[index]);
         const place = cluster ? feature.geometry.coordinates : stations[index].position;
         shown.set(key, new maplibregl.Marker({element}).setLngLat(place).addTo(map));
       }

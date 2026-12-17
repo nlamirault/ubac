@@ -507,6 +507,9 @@ impl<'a> CountryPage<'a> {
                 "no_match": t.no_match,
                 "map_unsupported": t.map_unsupported,
                 "terrain_credit": t.terrain_credit,
+                "basemap_winter": t.basemap_winter,
+                "basemap_default": t.basemap_default,
+                "basemap_failed": t.basemap_failed,
             })
             .to_string(),
             countries: country_codes(stations)

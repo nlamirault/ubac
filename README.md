@@ -373,8 +373,8 @@ The policy, built by `content_security_policy` in `crates/ubac-web/src/security.
 
 The map sources are `https://tiles.basemaps.cartocdn.com`, the one host the Carto style names for its tiles, sprite
 and glyphs, and `https://tiles.mapterhorn.com`, the [Mapterhorn](https://mapterhorn.com/) terrain tiles of the 3D
-view, plus the MapTiler satellite tiles when the server has a [MapTiler key](#maptiler-key). The browser calls no
-other service: the server asks Open-Meteo and the three Wikipedias, so the policy names none of them and did not
+view, plus the MapTiler satellite tiles when the server has a [MapTiler key](#maptiler-key) and the hosts of the
+[Winter basemap](#basemap-choice). The browser calls no other service: the server asks Open-Meteo and the three Wikipedias, so the policy names none of them and did not
 change with the languages.
 
 To keep `script-src` and `style-src` at `'self'`:
@@ -387,8 +387,9 @@ To keep `script-src` and `style-src` at `'self'`:
   name and fails before a browser does.
 
 A policy is only proven in a browser. After a change to the policy, to the map or to MapLibre, run `make run`, load
-`/fr/`, `/en/country/fr`, `/es/country/fr/ground/2` and `/en/resort/gourette`, switch the station map to the 3D view and to the
-satellite view, and check that the console shows no `Content-Security-Policy` message.
+`/fr/`, `/en/country/fr`, `/es/country/fr/ground/2`, `/fr/map` and `/en/resort/gourette`, switch the station map to the 3D view and to the
+satellite view, switch each map to the Winter basemap and back, and check that the console shows no
+`Content-Security-Policy` message.
 
 ### Carto key
 
@@ -430,6 +431,53 @@ tile, which keeps the site within the small quota of the free MapTiler plan.
   and the browsers each keep the map style for a day, and a stored style still holds the old key.
 - **Attribution**: MapTiler requires its text credit on the map, and its logo for a free account. The map shows both
   while the imagery is visible. With a paid plan the logo is no longer required.
+
+### Basemap choice
+
+Every map has a button that switches from the default basemap, Carto Voyager, to the
+[Winter style](https://docs.maptoolkit.org/map-styles/) of Maptoolkit, and back. It needs no key and no account.
+The code is in `web/common.js` (`carteStation`).
+
+- **Terms**: the Winter style is used under the [Community License](https://www.maptoolkit.org/tos) of
+  Maptoolkit (read on 2026-12-17), which is free for "a project distributed under an Open Source
+  Initiative-approved license, provided that the project itself is not operated as a commercial service". It asks
+  whoever runs the site to use it in a professional or organizational capacity, not as a consumer, and forbids
+  mirroring its tiles, fonts and sprites. Read the terms before deploying a copy of the site.
+
+- **No relay**: the browser reads the style at `https://styles.maptoolkit.org/winter-<language>.json` and loads its
+  tiles, glyphs and sprites from Maptoolkit. The server fetches, stores and relays nothing of Maptoolkit. The style
+  exists in the three languages of the site.
+
+- **Attribution**: with the Winter basemap the map shows the credit "© Maptoolkit © Openstreetmap", which never
+  folds, and the Maptoolkit logo, 24 px high, as the
+  [attribution rules](https://docs.maptoolkit.org/attribution/) ask. The logo is loaded from Maptoolkit, at the
+  address of its documentation, once the Winter basemap shows.
+
+- **Content-Security-Policy**: the hosts the Winter style names, each a constant of
+  `crates/ubac-web/src/security.rs`.
+
+  | Host                                                           | Directive                | What the style loads there                             |
+  | -------------------------------------------------------------- | ------------------------ | ------------------------------------------------------ |
+  | `https://styles.maptoolkit.org`                                | `connect-src`            | The style, `winter.json` and its language versions.    |
+  | `https://tiles.maptoolkit.org`                                 | `connect-src`, `img-src` | The TileJSON of its sources, vector and raster tiles.  |
+  | `https://fonts.maptoolkit.org`                                 | `connect-src`            | Its glyphs.                                            |
+  | `https://icons.maptoolkit.org`                                 | `connect-src`, `img-src` | Its two sprites.                                       |
+  | `https://www.maptoolkit.org/assets/maptoolkit-attribution.png` | `img-src`                | The logo, this one address.                            |
+
+  The relief of the style comes from `https://tiles.mapterhorn.com`, which the 3D view already uses.
+
+- **Relief**: the `relief` source of the site drives the 3D view on both basemaps. The Winter style shades its
+  relief from the same Mapterhorn tiles.
+
+- **Pistes**: the Winter style draws pistes and lifts itself, in other colours (no green). The OpenSnowMap piste
+  tiles are drawn over them, so the legend of a station page holds.
+
+- **Choice of the visitor**: kept in the local storage of the browser, under `ubac-basemap`, only after a click on
+  the button. It is a display preference the visitor asked for: it holds no identifier, no script sends it anywhere
+  and the server never sees it, so the site asks for no consent and has no banner. The About page says it is kept.
+
+- **Failure**: when the Winter style or one of its sources cannot be read, the map shows the default basemap, a
+  sentence says so and the choice is forgotten.
 
 ## Contributing
 

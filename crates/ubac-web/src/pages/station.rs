@@ -901,6 +901,9 @@ impl<'a> StationPage<'a> {
                 "map_view": t.map_view,
                 "map3d_unsupported": t.map3d_unsupported,
                 "terrain_credit": t.terrain_credit,
+                "basemap_winter": t.basemap_winter,
+                "basemap_default": t.basemap_default,
+                "basemap_failed": t.basemap_failed,
             })
             .to_string(),
         }

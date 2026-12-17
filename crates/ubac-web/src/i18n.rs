@@ -76,6 +76,7 @@ catalogue! {
     forecast_at_both, at_altitude, same_at_both, fresh_today, max_wind,
     pistes_bottom, pistes_top, pistes_length, lift_count_one, lift_count_other,
     now_overline, piste_map_heading, satellite_view, map_view, view_3d, view_flat,
+    basemap_winter, basemap_default, basemap_failed,
     runs_green, runs_blue, runs_red, runs_black, runs_other, lifts,
     runs_shares, runs_share,
     area_heading, area_loading, official_map, on_skimap, area_note_lead, osm_contributors,
@@ -93,6 +94,7 @@ catalogue! {
     about_open_meteo, about_openskidata_before, about_openskidata_after, about_openstreetmap,
     about_skimap, about_skimap_credit, about_opensnowmap, about_carto, about_mapterhorn,
     about_mapterhorn_link_before, about_mapterhorn_link, about_maptiler, about_maptiler_logo,
+    about_maptoolkit, about_maptoolkit_logo,
     // Full map.
     nav_all_map, open_full_map, full_map_title, full_map_description, full_map_heading,
     full_map_note, full_map_lead, near_me, near_me_failed, your_position, close,
@@ -265,7 +267,7 @@ mod tests {
 
     /// The words a template may hold itself: the name of the site, units, the names of the
     /// sources and of their licences, and the credits their owners ask for word for word.
-    const NAMES: [&str; 30] = [
+    const NAMES: [&str; 32] = [
         "ubac",
         "cm",
         "km",
@@ -280,6 +282,8 @@ mod tests {
         "SA",
         "ODbL",
         "MapTiler",
+        "Maptoolkit",
+        "Openstreetmap",
         "Mapterhorn",
         "Open",
         "Meteo",
@@ -448,6 +452,9 @@ mod tests {
             "view_flat",
             "satellite_view",
             "map_view",
+            "basemap_winter",
+            "basemap_default",
+            "basemap_failed",
             "map3d_unsupported",
             "map_marker_label",
             "map_cluster_label",
