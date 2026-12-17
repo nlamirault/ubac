@@ -52,6 +52,18 @@ pub(crate) fn number(lang: Lang, value: Option<f64>) -> String {
     value.map_or_else(|| MISSING.to_owned(), |value| grouped(lang, rounded(value)))
 }
 
+/// A figure given in tenths, written in `lang` with one decimal that a whole number leaves out:
+/// 287 gives `28,7` in French and in Spanish and `28.7` in English, and 1000 gives `100`. This
+/// is `toLocaleString(lang, {maximumFractionDigits: 1})`, which the script of a station page
+/// writes its kilometres with.
+pub(crate) fn tenths(lang: Lang, value: u32) -> String {
+    let units = grouped(lang, i64::from(value / 10));
+    match value % 10 {
+        0 => units,
+        decimal => format!("{units}{}{decimal}", lang.decimal_separator()),
+    }
+}
+
 /// A figure with `sign` in front; a missing value keeps its dash alone, without the sign.
 pub(crate) fn signed(lang: Lang, sign: &str, value: Option<f64>) -> String {
     match value {
@@ -256,7 +268,7 @@ pub(crate) fn long_day(lang: Lang, date: &str) -> String {
 mod tests {
     use super::{
         SnowHeadline, grouped, highest, highest_first, known_sky, leads, long_day, number,
-        short_day, signed, sky, sky_icon, snow_headline, temperatures, weekday, with_unit,
+        short_day, signed, sky, sky_icon, snow_headline, temperatures, tenths, weekday, with_unit,
     };
     use crate::i18n::Lang;
     use core::cmp::Ordering;
@@ -281,6 +293,23 @@ mod tests {
             (0.499_999_999_999_999_94, "0"),
         ] {
             assert_eq!(number(FR, Some(value)), expected, "{value}");
+        }
+    }
+
+    // What Node.js 26 answers to `(value / 10).toLocaleString(lang, {maximumFractionDigits: 1})`
+    // for fr-FR, en-GB and es-ES, read on 2026-12-17.
+    #[test]
+    fn tenths_are_written_with_the_decimal_separator_of_the_language() {
+        for (value, french, english, spanish) in [
+            (287, "28,7", "28.7", "28,7"),
+            (280, "28", "28", "28"),
+            (1000, "100", "100", "100"),
+            (2, "0,2", "0.2", "0,2"),
+            (0, "0", "0", "0"),
+        ] {
+            assert_eq!(tenths(FR, value), french, "{value}");
+            assert_eq!(tenths(EN, value), english, "{value}");
+            assert_eq!(tenths(ES, value), spanish, "{value}");
         }
     }
 
