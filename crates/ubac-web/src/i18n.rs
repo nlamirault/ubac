@@ -70,14 +70,15 @@ catalogue! {
     detail_no_ground, detail_ground, unit_expected, unit_on_ground, ground_short, fresh_short,
     card_overline, count_one, count_other, sorted_by, no_match, map_note, map_unsupported,
     // Resort page.
-    resort_title, resort_description, back_to_country, forecast_around, fresh_today, max_wind,
+    resort_title, resort_description, resort_description_both, back_to_country, forecast_around,
+    forecast_at_both, at_altitude, same_at_both, fresh_today, max_wind,
     pistes_bottom, pistes_top, pistes_length, lift_count_one, lift_count_other,
     now_overline, piste_map_heading, satellite_view, map_view, view_3d, view_flat,
     runs_green, runs_blue, runs_red, runs_black, runs_other, lifts,
     runs_shares, runs_share,
     area_heading, area_loading, official_map, on_skimap, area_note_lead, osm_contributors,
     resort_heading, summary_source, summary_other_language, summary_unavailable,
-    week_overline, week_heading, later_note, week_note, forecast_unavailable,
+    week_overline, week_heading, later_note, week_note, week_note_both, forecast_unavailable,
     day_header, sky, max, min, gusts, freezing_level, temperature,
     caption_range, caption_day, caption_none, later_one, later_other,
     strong_wind, strong_wind_notice, days_one, days_other, no_snowfall, snowfall_peak, snowfall,
@@ -237,7 +238,7 @@ mod tests {
     }
 
     /// The files of `web/` a visitor reads: the templates and the scripts.
-    const TEMPLATES: [(&str, &str); 11] = [
+    const TEMPLATES: [(&str, &str); 12] = [
         ("switch.html", include_str!("../../../web/switch.html")),
         ("index.html", include_str!("../../../web/index.html")),
         ("country.html", include_str!("../../../web/country.html")),
@@ -248,6 +249,7 @@ mod tests {
         ("footer.html", include_str!("../../../web/footer.html")),
         ("error.html", include_str!("../../../web/error.html")),
         ("forecast.html", include_str!("../../../web/forecast.html")),
+        ("tile.html", include_str!("../../../web/tile.html")),
         ("icons.html", include_str!("../../../web/icons.html")),
     ];
     const SCRIPTS: [(&str, &str); 4] = [

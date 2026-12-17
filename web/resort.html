@@ -31,9 +31,10 @@
 </div>
 <div class="fiche large">
 <p class="surtitre">{{ t.bulletin_today }}</p>
-{% if let Some(figures) = figures %}<div class="tuiles">{% for tile in figures.today %}<div><span><svg class="icone" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>{{ tile.label }}</span><b>{{ tile.value }}</b></div>{% endfor %}</div>
+{% if let Some(figures) = figures %}{% if let Some(ends) = figures.ends %}<p class="ends">{% for end in ends.both() %}<span><svg class="icone" aria-hidden="true"><use href="#i-{{ end.icon }}"/></svg>{{ end.label }} <b>{{ end.altitude }}</b></span>{% endfor %}</p>
+{% endif %}<div class="tuiles">{% for tile in figures.today %}{% include "tile.html" %}{% endfor %}</div>
 {% if !figures.now.is_empty() %}<p class="surtitre">{{ t.now_overline }}</p>
-<div class="tuiles calme">{% for tile in figures.now %}<div><span><svg class="icone" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>{{ tile.label }}</span><b>{{ tile.value }}</b></div>{% endfor %}</div>
+<div class="tuiles calme">{% for tile in figures.now %}{% include "tile.html" %}{% endfor %}</div>
 {% endif %}<p class="note">{{ t.forecast_note }}</p>{% else %}<div class="tuiles">
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-sol"/></svg>{{ t.snow_on_ground }}</span><b>– cm</b></div>
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-flocon"/></svg>{{ t.fresh_today }}</span><b>– cm</b></div>

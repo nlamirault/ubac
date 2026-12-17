@@ -6,6 +6,7 @@
 //! answers a recorded answer and keeps what each request asked: no test here reaches another
 //! host.
 use crate::cache::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK};
+use crate::forecast::{Altitudes, station_forecast};
 use crate::pages::tests_support::without_icons;
 use crate::router_with;
 use crate::security::security_tests::{
@@ -18,12 +19,12 @@ use axum::extract::RawQuery;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::response::Response;
 use axum::routing::get;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
 use ubac_core::USER_AGENT;
-use ubac_core::stations::{STATIONS, stations_in_country};
+use ubac_core::stations::{STATIONS, station_par_slug, stations_in_country};
 
 /// Recorded answer for Gourette alone: a single object.
 const ONE_STATION: &str = include_str!("../tests/fixtures/open-meteo-one-station-arome.json");
@@ -43,20 +44,39 @@ fn locations(query: &str) -> usize {
 /// `status` and, as Open-Meteo does, one object for one location and a list for several, each
 /// forecast being `forecast`. Returns its endpoint and the queries it receives.
 async fn open_meteo_stand_in(status: StatusCode, forecast: &'static str) -> (String, Queries) {
+    forecast_stand_in(status, move |count| {
+        if count == 1 {
+            forecast.to_owned()
+        } else {
+            format!("[{}]", vec![forecast; count].join(","))
+        }
+    })
+    .await
+}
+
+/// Serves a stand-in for the Open-Meteo forecast API that answers `body` as it is, whatever
+/// the number of locations asked: a recorded answer for several locations, or an answer that
+/// does not hold the locations of the request.
+async fn open_meteo_answering(body: &'static str) -> (String, Queries) {
+    forecast_stand_in(StatusCode::OK, move |_| body.to_owned()).await
+}
+
+/// Serves a stand-in for the Open-Meteo forecast API on a free loopback port. It answers
+/// `status` with the body `body` gives for the number of locations of the query. Returns its
+/// endpoint and the queries it receives.
+async fn forecast_stand_in(
+    status: StatusCode,
+    body: impl Fn(usize) -> String + Clone + Send + Sync + 'static,
+) -> (String, Queries) {
     let queries = Queries::default();
     let received = Arc::clone(&queries);
     let answer = move |RawQuery(query): RawQuery| {
         let query = query.unwrap_or_default();
-        let count = locations(&query);
+        let body = body(locations(&query));
         received
             .lock()
             .expect("should lock the queries")
             .push(query);
-        let body = if count == 1 {
-            forecast.to_owned()
-        } else {
-            format!("[{}]", vec![forecast; count].join(","))
-        };
         async move { (status, body) }
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -277,17 +297,39 @@ async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
     let weather = json(response).await;
     assert_eq!(weather["nom"], "Gourette");
     assert_eq!(weather["pays"], "FR");
-    assert_eq!(weather["alt"], 1800);
+    assert_eq!(weather["alt"], 1800, "the reference altitude stays");
     let recorded: Value = serde_json::from_str(ONE_STATION).expect("should be JSON");
+    let levels = weather["levels"]
+        .as_array()
+        .expect("should list the levels");
+    let asked: Vec<(&Value, &Value)> = levels
+        .iter()
+        .map(|level| (&level["level"], &level["altitude"]))
+        .collect();
     assert_eq!(
-        weather["meteo"]["daily"]["time"], recorded["daily"]["time"],
-        "the forecast is not the one Open-Meteo answered"
+        asked,
+        [
+            (&json!("bottom"), &json!(1353)),
+            (&json!("top"), &json!(2455))
+        ],
+        "the ends of the pistes of the domain file of Gourette"
     );
+    for level in levels {
+        assert_eq!(
+            level["meteo"]["daily"]["time"], recorded["daily"]["time"],
+            "the forecast is not the one Open-Meteo answered"
+        );
+    }
     let queries = received(&queries);
-    assert_eq!(queries.len(), 1, "one request for one station");
+    assert_eq!(
+        queries.len(),
+        1,
+        "one request for one station, whatever its altitudes"
+    );
     assert!(
-        queries[0].starts_with("latitude=42.958&longitude=-0.333&elevation=1800&"),
-        "the request is not for Gourette: {}",
+        queries[0]
+            .starts_with("latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455&"),
+        "the request is not for the two ends of Gourette: {}",
         queries[0]
     );
 }
@@ -304,13 +346,16 @@ async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
     let weather = json(answer(forecasts_from(&endpoint), "/api/forecast/gourette").await).await;
     let bulletin = json(answer(forecasts_from(&endpoint), "/api/stations/fr").await).await;
 
-    assert_eq!(weather["version"], 2);
+    assert_eq!(weather["version"], 3);
     assert_eq!(
-        weather["meteo"]["daily"]["time"].as_array().map(Vec::len),
-        Some(14)
+        weather.get("meteo"),
+        None,
+        "the single forecast of version 2"
     );
-    assert_eq!(weather["meteo"]["current"]["wind_gusts_10m"], 58.7);
-    assert_eq!(weather["meteo"]["daily"]["wind_gusts_10m_max"][0], 67.6);
+    let top = &weather["levels"][1]["meteo"];
+    assert_eq!(top["daily"]["time"].as_array().map(Vec::len), Some(14));
+    assert_eq!(top["current"]["wind_gusts_10m"], 58.7);
+    assert_eq!(top["daily"]["wind_gusts_10m_max"][0], 67.6);
     let day = &bulletin["stations"][0]["jours"][0];
     let mut keys: Vec<&str> = day
         .as_object()
@@ -347,6 +392,116 @@ async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
         ),
         "the request of the bulletins changed: {}",
         queries[1]
+    );
+}
+
+/// Real answer for Gourette to the station query for two locations, the bottom (1 353 m) and the
+/// top (2 455 m) of its pistes, recorded on 2026-12-17.
+const BOTTOM_TOP: &str = include_str!("../tests/fixtures/open-meteo-station-bottom-top.json");
+
+// Issue #65: the two ends of the pistes are two locations of one request, never two requests.
+#[tokio::test]
+async fn station_page_asks_both_ends_of_its_pistes_in_one_request() {
+    let (endpoint, queries) = open_meteo_answering(BOTTOM_TOP).await;
+
+    let response = answer(forecasts_from(&endpoint), "/fr/resort/gourette").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_security_headers(response.headers(), "/fr/resort/gourette");
+    let page = text(response).await;
+    let page = without_icons(&page);
+    for expected in [
+        "<p class=\"ends\"><span>Haut des pistes <b>2\u{202f}455 m</b></span>\
+         <span>Bas des pistes <b>1\u{202f}353 m</b></span></p>",
+        "<div><span>Température</span><p class=\"pair\"><b>-3 °C\
+         <span class=\"cache\"> à 2\u{202f}455 m</span></b><span class=\"lower\">4 °C\
+         <span class=\"cache\"> à 1\u{202f}353 m</span></span></p></div>",
+        "<p class=\"cumul\"><b>147 cm</b> en 7 jours, dont 46 cm lundi.</p>",
+        "<td role=\"cell\" data-label=\"Neige au sol\"><span class=\"upper\">18 cm\
+         <span class=\"cache\"> à 2\u{202f}455 m</span></span> <span class=\"lower\">1 cm\
+         <span class=\"cache\"> à 1\u{202f}353 m</span></span></td>",
+    ] {
+        assert!(
+            page.contains(expected),
+            "the station page lacks: {expected}"
+        );
+    }
+    assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
+    let queries = received(&queries);
+    assert_eq!(
+        queries.len(),
+        1,
+        "one request to Open-Meteo per station page, for both ends"
+    );
+    assert_eq!(locations(&queries[0]), 2);
+    assert!(
+        queries[0].starts_with(
+            "latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455&current="
+        ),
+        "{}",
+        queries[0]
+    );
+}
+
+// Open-Meteo answers one forecast where two locations were asked: the answer is refused, never
+// read as the forecast of one end or of both.
+#[tokio::test]
+async fn answer_with_the_wrong_number_of_locations_is_no_forecast() {
+    let (endpoint, queries) = open_meteo_answering(STATION_DETAIL).await;
+
+    let api = answer(forecasts_from(&endpoint), "/api/forecast/gourette").await;
+    let page = answer(forecasts_from(&endpoint), "/fr/resort/gourette").await;
+
+    assert_eq!(api.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&page, header::CACHE_CONTROL),
+        Some(CACHE_NONE),
+        "a page without its forecast is kept"
+    );
+    let page = text(page).await;
+    let page = without_icons(&page);
+    assert!(page.contains("<p>Prévisions indisponibles pour le moment.</p>"));
+    assert!(page.contains("<div><span>Neige au sol</span><b>– cm</b></div>"));
+    assert!(
+        !page.contains("class=\"previsions\""),
+        "a table is written from the single forecast"
+    );
+    assert_eq!(
+        received(&queries).len(),
+        2,
+        "one request per route, no second try"
+    );
+}
+
+// A station whose domain file does not give both ends of its pistes: one location, at the
+// reference altitude of `stations.json`, as before the two altitudes.
+#[tokio::test]
+async fn station_without_both_ends_is_asked_once_at_its_reference_altitude() {
+    let (endpoint, queries) = open_meteo_answering(STATION_DETAIL).await;
+    let gourette = station_par_slug("gourette").expect("should be a known station");
+    let altitudes = Altitudes::new(gourette.alt, Some(1353), None);
+
+    let levels = station_forecast(&endpoint, gourette, altitudes, None)
+        .await
+        .expect("should read the single forecast");
+
+    assert_eq!(altitudes, Altitudes::Reference(1800));
+    let levels = serde_json::to_value(&levels).expect("should serialize the forecasts");
+    assert_eq!(levels.as_array().map(Vec::len), Some(1));
+    assert_eq!(levels[0]["level"], "reference");
+    assert_eq!(levels[0]["altitude"], 1800);
+    assert_eq!(levels[0]["meteo"]["current"]["wind_gusts_10m"], 58.7);
+    let queries = received(&queries);
+    assert_eq!(queries.len(), 1, "one request");
+    assert_eq!(
+        queries[0],
+        "latitude=42.958&longitude=-0.333&elevation=1800\
+         &current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
+         &hourly=snow_depth,freezing_level_height\
+         &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
+         &forecast_days=14&timezone=auto",
+        "the request of a station page before its two altitudes"
     );
 }
 
@@ -1036,7 +1191,12 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
     assert_eq!(page.matches("scope=\"row\"").count(), 7, "one row per day");
     let queries = received(&queries);
     assert_eq!(queries.len(), 1, "one request for one station");
-    assert!(queries[0].starts_with("latitude=42.958&longitude=-0.333&elevation=1800&"));
+    assert!(
+        queries[0]
+            .starts_with("latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455&"),
+        "the request is not for the two ends of Gourette: {}",
+        queries[0]
+    );
     assert!(
         queries[0].ends_with("&forecast_days=14&timezone=auto")
             && queries[0].contains("&current=temperature_2m,")
