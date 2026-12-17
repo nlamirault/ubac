@@ -1,0 +1,7 @@
+[
+  {"slug":"mukinje-plitvice","nom":"Mukinje Plitvice","pays":"HR","region":"HR-09","lat":44.871,"lon":15.63,"alt":671,"ski_area":"skimap.org:13271"},
+  {"slug":"platak","nom":"Platak","pays":"HR","region":"HR-08","lat":45.43,"lon":14.573,"alt":1222,"ski_area":"openstreetmap:relation/3908738"},
+  {"slug":"rudnik-trsce","nom":"Rudnik Tršće","pays":"HR","region":"HR-08","lat":45.568,"lon":14.616,"alt":925,"ski_area":"openstreetmap:way/664670006"},
+  {"slug":"skijaliste-vucici","nom":"skijalište Vučići","pays":"HR","region":"HR-04","lat":45.252,"lon":15.216,"alt":367,"ski_area":"openstreetmap:way/996237022"},
+  {"slug":"sljeme","nom":"Sljeme","pays":"HR","region":"HR-21","lat":45.903,"lon":15.948,"alt":882,"ski_area":"openstreetmap:relation/3908684"}
+]

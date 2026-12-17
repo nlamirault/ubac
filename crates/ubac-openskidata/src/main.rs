@@ -4,6 +4,7 @@
 //! Writes the domain files of `data/domains` from the daily dump of OpenSkiData: `make domains`.
 //! The work is in `src/lib.rs`.
 use ubac_openskidata::Generator;
+use ubac_openskidata::catalogue::EUROPE;
 
 /// A key figure in the report, or a question mark when the dump did not give it.
 fn figure(value: Option<impl ToString>) -> String {
@@ -13,6 +14,49 @@ fn figure(value: Option<impl ToString>) -> String {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let generator = Generator::for_repository();
+    // `ubac-openskidata stations [FR,ES,…]`: the catalogue of the stations, `make stations`.
+    let mut arguments = std::env::args().skip(1);
+    let command = arguments.next();
+    // `ubac-openskidata catalogue-domains`: the domain of every station of the catalogue, out
+    // of git: `make domains-catalogue`.
+    if command.as_deref() == Some("catalogue-domains") {
+        let (written, left_out) = generator.write_catalogue_domains().await?;
+        let bytes: usize = written.iter().map(|domain| domain.bytes).sum();
+        let km: f64 = written.iter().map(|domain| domain.piste_km).sum();
+        let largest = written.iter().max_by_key(|domain| domain.bytes);
+        println!(
+            "{} domain files written, {bytes} bytes, {km:.0} km of pistes, {} stations left out",
+            written.len(),
+            left_out.len()
+        );
+        if let Some(largest) = largest {
+            println!("the largest: {} with {} bytes", largest.slug, largest.bytes);
+        }
+        for reason in &left_out {
+            println!("left out: {reason}");
+        }
+        return Ok(());
+    }
+    if command.as_deref() == Some("stations") {
+        let wanted = arguments.next().map(|list| list.to_ascii_uppercase());
+        let countries: Vec<&str> = wanted
+            .as_deref()
+            .map_or_else(|| EUROPE.to_vec(), |list| list.split(',').collect());
+        let found = generator.write_stations(&countries).await?;
+        for (country, stations) in &found.stations {
+            println!("{country} {:>5} stations", stations.len());
+        }
+        let total: usize = found.stations.values().map(Vec::len).sum();
+        println!(
+            "{total} stations of {} countries written, {} ski areas left out",
+            found.stations.len(),
+            found.skipped.len()
+        );
+        for (name, reason) in &found.skipped {
+            println!("left out: {name} ({reason:?})");
+        }
+        return Ok(());
+    }
     let written = generator.run().await?;
     for domain in &written {
         println!(

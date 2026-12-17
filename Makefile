@@ -7,6 +7,9 @@ SHELL = /bin/bash -o pipefail
 
 DIR = $(shell pwd)
 
+# Uploads sent at once by domains-publish. The Cloudflare API accepts 1200 requests per five minutes.
+PUBLISH_JOBS ?= 3
+
 # Colors for terminal output
 NO_COLOR=\033[0m
 OK_COLOR=\033[32;01m
@@ -77,6 +80,19 @@ watch: ## Watch for changes and rebuild
 .PHONY: domains
 domains: ## Write data/domains from the OpenSkiData dump (downloaded at most once a day)
 	@cargo run --release --package ubac-openskidata
+
+.PHONY: domains-catalogue
+domains-catalogue: ## Write .cache/domains, the domain of every station of data/stations (not in git)
+	@cargo run --release --package ubac-openskidata -- catalogue-domains
+
+.PHONY: domains-publish
+domains-publish: ## Send .cache/domains to the R2 bucket ubac-domains with the Cloudflare CLI (needs `cf auth login` or CLOUDFLARE_API_TOKEN)
+	@ls .cache/domains | xargs -P $(PUBLISH_JOBS) -I{} cf r2 buckets objects upload {} \
+		--bucket-name ubac-domains --file .cache/domains/{} --content-type application/json --quiet
+
+.PHONY: stations
+stations: ## Write data/stations and data/slugs.json from the OpenSkiData dump (COUNTRIES=fr,es for a few)
+	@cargo run --release --package ubac-openskidata -- stations $(COUNTRIES)
 
 ##@ Cloudflare
 

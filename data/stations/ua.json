@@ -1,0 +1,23 @@
+[
+  {"slug":"bukovel","nom":"Буковель","pays":"UA","region":"UA-26","lat":48.361,"lon":24.396,"alt":1124,"ski_area":"openstreetmap:way/418063764"},
+  {"slug":"bukovytsia","nom":"Bukovytsia","pays":"UA","region":"UA-46","lat":49.262,"lon":23.449,"alt":486,"ski_area":"skimap.org:12923"},
+  {"slug":"dragobrat","nom":"Драгобрат","pays":"UA","region":"UA-21","lat":48.246,"lon":24.245,"alt":1514,"ski_area":"openstreetmap:way/641344485"},
+  {"slug":"emily-resort","nom":"Emily Resort","pays":"UA","region":"UA-46","lat":49.815,"lon":24.116,"alt":315,"ski_area":"skimap.org:15945"},
+  {"slug":"girs-kolizhnii-kompleks-plai","nom":"Гірськолижний комплекс \"Плай\"","pays":"UA","region":"UA-46","lat":48.9,"lon":23.292,"alt":916,"ski_area":"openstreetmap:way/193063318"},
+  {"slug":"gorbova","nom":"Горбова","pays":"UA","region":"UA-77","lat":48.203,"lon":26.186,"alt":168,"ski_area":"openstreetmap:way/204687968"},
+  {"slug":"krasiya-krasiia","nom":"Krasiya - КРАСИЯ","pays":"UA","region":"UA-21","lat":48.935,"lon":22.667,"alt":718,"ski_area":"skimap.org:13562"},
+  {"slug":"makovitsya","nom":"Makovitsya","pays":"UA","region":"UA-21","lat":48.497,"lon":23.496,"alt":570,"ski_area":"skimap.org:15140"},
+  {"slug":"migovo","nom":"Migovo","pays":"UA","region":"UA-77","lat":48.133,"lon":25.35,"alt":605,"ski_area":"skimap.org:15142"},
+  {"slug":"pylypets","nom":"Pylypets","pays":"UA","region":"UA-21","lat":48.658,"lon":23.28,"alt":934,"ski_area":"skimap.org:2043"},
+  {"slug":"slavske-menchil","nom":"Slavske - Menchil","pays":"UA","region":"UA-46","lat":48.871,"lon":23.427,"alt":925,"ski_area":"skimap.org:14048"},
+  {"slug":"slavske-pohar","nom":"Slavske - Pohar","pays":"UA","region":"UA-46","lat":48.851,"lon":23.462,"alt":694,"ski_area":"skimap.org:14602"},
+  {"slug":"slavske-trostyan","nom":"Slavske - Trostyan","pays":"UA","region":"UA-46","lat":48.858,"lon":23.406,"alt":996,"ski_area":"skimap.org:2044"},
+  {"slug":"slavske-zahar-berkut","nom":"Slavske - Zahar Berkut","pays":"UA","region":"UA-46","lat":48.79,"lon":23.471,"alt":946,"ski_area":"skimap.org:14594"},
+  {"slug":"sportivno-rozvazhal-nii-kompleks-savich-park","nom":"Спортивно-розважальний комплекс \"Савич-парк\"","pays":"UA","region":"UA-61","lat":49.565,"lon":25.629,"alt":342,"ski_area":"openstreetmap:way/256622020"},
+  {"slug":"sun-valley-soniachna-dolina","nom":"Sun Valley (Сонячна Долина)","pays":"UA","region":"UA-77","lat":48.311,"lon":26.113,"alt":197,"ski_area":"skimap.org:19668"},
+  {"slug":"vedmezha","nom":"Ведмежа","pays":"UA","region":"UA-21","lat":48.645,"lon":22.969,"alt":386,"ski_area":"openstreetmap:way/97866294"},
+  {"slug":"velykyj","nom":"Velykyj","pays":"UA","region":"UA-21","lat":48.118,"lon":23.896,"alt":510,"ski_area":"skimap.org:14603"},
+  {"slug":"vodyaniki","nom":"Vodyaniki","pays":"UA","region":"UA-71","lat":49.136,"lon":30.788,"alt":193,"ski_area":"skimap.org:15141"},
+  {"slug":"voievodino","nom":"Воєводино","pays":"UA","region":"UA-21","lat":48.66,"lon":22.642,"alt":393,"ski_area":"openstreetmap:way/240320949"},
+  {"slug":"zakhidnii-reabilitatsiino-sportivnii-tsentr-natsional-nogo-komitetu-sportu-invalidiv-ukrayini","nom":"Західний реабілітаційно-спортивний центр Національного комітету спорту інвалідів України","pays":"UA","region":"UA-46","lat":49.034,"lon":22.931,"alt":823,"ski_area":"openstreetmap:way/367746264"}
+]

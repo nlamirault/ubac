@@ -56,6 +56,9 @@ pub(super) struct Frame {
     pub(super) about: String,
     /// Address of the map of every station in the language.
     pub(super) map: String,
+    /// Address of the search page in the language, where the search form of the navigation
+    /// sends its `q`.
+    pub(super) search: String,
 }
 
 impl Frame {
@@ -105,6 +108,7 @@ impl Frame {
             home: localized(lang, "/"),
             about: localized(lang, "/about"),
             map: localized(lang, MAP_PATH),
+            search: localized(lang, super::search::SEARCH_PATH),
         }
     }
 }

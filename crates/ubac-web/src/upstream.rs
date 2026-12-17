@@ -3,6 +3,7 @@
 
 //! What the server needs to call another service: the addresses kept in the state of the router,
 //! the HTTP client, the clock that dates an answer and the server log.
+use crate::domain::DomainFiles;
 use crate::forecast::FORECAST_ENDPOINT;
 use crate::map::CARTO_STYLE;
 use crate::summary::WIKIPEDIA_ENDPOINT;
@@ -78,6 +79,8 @@ pub(crate) struct Upstream {
     pub(crate) wikipedia_endpoint: String,
     /// The clock that dates a forecast when it is received.
     pub(crate) clock: Clock,
+    /// Where the domain file of a station without an embedded file is read from.
+    pub(crate) domains: DomainFiles,
 }
 
 /// An address where nothing listens: a call fails at once and never leaves the machine.
@@ -94,6 +97,7 @@ impl Upstream {
             forecast_endpoint: NOWHERE.to_owned(),
             wikipedia_endpoint: NOWHERE.to_owned(),
             clock: system_clock,
+            domains: DomainFiles::Embedded,
         }
     }
 
@@ -106,6 +110,7 @@ impl Upstream {
             forecast_endpoint: FORECAST_ENDPOINT.to_owned(),
             wikipedia_endpoint: WIKIPEDIA_ENDPOINT.to_owned(),
             clock: system_clock,
+            domains: DomainFiles::Embedded,
         }
     }
 }

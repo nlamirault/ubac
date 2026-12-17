@@ -1,0 +1,7 @@
+[
+  {"slug":"kolasin-1450-ski-resort","nom":"Kolašin 1450 ski resort","pays":"ME","region":"ME-01","lat":42.822,"lon":19.632,"alt":1670,"ski_area":"openstreetmap:relation/10374197"},
+  {"slug":"kolasin-1600","nom":"Kolašin 1600","pays":"ME","region":"ME-09","lat":42.841,"lon":19.646,"alt":1769,"ski_area":"openstreetmap:way/893812560"},
+  {"slug":"kolasin-1600-ski-resort","nom":"Kolašin 1600 ski resort","pays":"ME","region":"ME-09","lat":42.843,"lon":19.646,"alt":1730,"ski_area":"openstreetmap:relation/10744381"},
+  {"slug":"lokve","nom":"Lokve","pays":"ME","region":"ME-03","lat":42.83,"lon":20.02,"alt":1388,"ski_area":"skimap.org:2137"},
+  {"slug":"ski-centar-savin-kuk","nom":"Ski centar Savin kuk","pays":"ME","region":"ME-21","lat":43.12,"lon":19.094,"alt":1844,"ski_area":"openstreetmap:relation/10374117"}
+]

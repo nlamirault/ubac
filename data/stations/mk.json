@@ -1,0 +1,10 @@
+[
+  {"slug":"khotel-radika","nom":"Хотел Радика","pays":"MK","region":"MK-50","lat":41.695,"lon":20.789,"alt":1251,"ski_area":"openstreetmap:way/1573416465"},
+  {"slug":"krusevo","nom":"Kruševo","pays":"MK","region":"MK-46","lat":41.367,"lon":21.244,"alt":1381,"ski_area":"skimap.org:1840"},
+  {"slug":"mavrovo","nom":"Mavrovo","pays":"MK","region":"MK-50","lat":41.648,"lon":20.736,"alt":1572,"ski_area":"skimap.org:1838"},
+  {"slug":"nizepole","nom":"Nizepole","pays":"MK","region":"MK-04","lat":40.982,"lon":21.25,"alt":1379,"ski_area":"skimap.org:1842"},
+  {"slug":"ponikva","nom":"Ponikva","pays":"MK","region":"MK-42","lat":42.037,"lon":22.355,"alt":1536,"ski_area":"skimap.org:17824"},
+  {"slug":"ski-center-brezovica","nom":"Ski Center Brezovica","pays":"MK","region":"MK-35","lat":42.18,"lon":21.043,"alt":1980,"ski_area":"openstreetmap:relation/10374093"},
+  {"slug":"ski-tsentar-mikhajovo","nom":"Ски Центар Михајово","pays":"MK","region":"MK-36","lat":41.186,"lon":22.065,"alt":1292,"ski_area":"openstreetmap:way/1471652275"},
+  {"slug":"skijachki-tsentar-popova-shapka","nom":"Скијачки центар Попова шапка","pays":"MK","region":"MK-06","lat":42.013,"lon":20.87,"alt":2020,"ski_area":"openstreetmap:relation/10374407"}
+]

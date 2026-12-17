@@ -28,6 +28,8 @@ path = "src/main.rs"
 # never built for wasm32-unknown-unknown, and the site (`ubac-web`) does not depend on it.
 [dependencies]
 anyhow = "1"
+# The ASCII form of a station name written in another script, for its slug.
+deunicode = "1"
 # Reads the dump as it is kept in the cache, compressed.
 flate2 = "1"
 # The sines and cosines of the length of a way, written in Rust: the same bits on every platform,

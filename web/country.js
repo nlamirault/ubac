@@ -9,9 +9,11 @@ const cartes = [...document.querySelectorAll('#liste > li')].map(li => ({
 const q = $('#q'), compte = $('#compte');
 q.hidden = false;
 q.oninput = () => {
-  const mot = q.value.trim().toLowerCase();
+  // Without case or accents: "meribel" finds "Méribel".
+  const plain = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const mot = plain(q.value.trim());
   let n = 0;
-  for (const {li, nom} of cartes) n += !(li.hidden = !nom.toLowerCase().includes(mot));
+  for (const {li, nom} of cartes) n += !(li.hidden = !plain(nom).includes(mot));
   // The plural rule of the language: French counts zero in the singular, the others do not.
   const one = new Intl.PluralRules(LANG).select(n) === 'one';
   compte.textContent = n ? fill(one ? T.count_one : T.count_other, {count: n, sorted: compte.dataset.sorted})

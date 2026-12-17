@@ -1,0 +1,5 @@
+[
+  {"slug":"bornholms-ski-venner","nom":"Bornholms Ski Venner","pays":"DK","region":"DK-84","lat":55.185,"lon":14.953,"alt":93,"ski_area":"skimap.org:16670"},
+  {"slug":"copenhill","nom":"CopenHill","pays":"DK","region":"DK-84","lat":55.685,"lon":12.621,"alt":4,"ski_area":"openstreetmap:way/662840172"},
+  {"slug":"hedeland-skicenter","nom":"Hedeland Skicenter","pays":"DK","region":"DK-84","lat":55.627,"lon":12.174,"alt":58,"ski_area":"skimap.org:4925"}
+]

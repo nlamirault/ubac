@@ -5,7 +5,9 @@
 //! routes that call Open-Meteo or Wikipedia ask a stand-in on a loopback port, which
 //! answers a recorded answer and keeps what each request asked: no test here reaches another
 //! host.
-use crate::cache::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK};
+use crate::cache::{
+    CACHE_BULLETINS, CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK,
+};
 use crate::forecast::{Altitudes, FetchTime, page_station_bulletin, station_forecast};
 use crate::pages::tests_support::without_icons;
 use crate::router_with;
@@ -24,7 +26,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
 use ubac_core::USER_AGENT;
-use ubac_core::stations::{STATIONS, station_par_slug, stations_in_country};
+use ubac_core::stations::{FIRST_STATIONS, STATIONS, station_par_slug, stations_in_country};
 use ubac_core::status::Timestamp;
 
 /// Recorded answer for Gourette alone: a single object.
@@ -34,6 +36,17 @@ const ONE_STATION: &str = include_str!("../tests/fixtures/open-meteo-one-station
 type Queries = Arc<Mutex<Vec<String>>>;
 
 /// Number of locations a forecast query asks for.
+/// How many requests the bulletins of `stations` stations take: Open-Meteo is asked a hundred
+/// locations at most at a time.
+const fn batches(stations: usize) -> usize {
+    stations.div_ceil(100)
+}
+
+/// Number of locations of all of `queries` together.
+fn all_locations(queries: &[String]) -> usize {
+    queries.iter().map(|query| locations(query)).sum()
+}
+
 fn locations(query: &str) -> usize {
     query
         .split('&')
@@ -378,7 +391,12 @@ async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
         "the days of /api/stations changed shape"
     );
     let queries = received(&queries);
-    assert_eq!(queries.len(), 2, "one request per route");
+    let french = stations_in_country("fr").len();
+    assert_eq!(
+        queries.len(),
+        1 + batches(french),
+        "one request for the station, and one for every hundred stations of the country"
+    );
     assert!(queries[0].ends_with(
         "&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
          &hourly=snow_depth,freezing_level_height\
@@ -559,17 +577,29 @@ async fn stored_forecast_served_later_keeps_the_time_of_its_fetch() {
         utc_offset_seconds: 3600,
     });
 
-    let first = page_station_bulletin(&endpoint, key, station, clock_at_the_fetch)
-        .await
-        .expect("should fetch the forecast");
-    let later = page_station_bulletin(&endpoint, key, station, clock_later)
+    let first = page_station_bulletin(
+        &endpoint,
+        key,
+        station,
+        Altitudes::of(station),
+        clock_at_the_fetch,
+    )
+    .await
+    .expect("should fetch the forecast");
+    let later = page_station_bulletin(&endpoint, key, station, Altitudes::of(station), clock_later)
         .await
         .expect("should read the stored forecast");
     // Without a key nothing is stored, as on the local server: the forecast is fetched again
     // and dated by the clock of that fetch.
-    let again = page_station_bulletin(&endpoint, None, station, clock_later)
-        .await
-        .expect("should fetch the forecast again");
+    let again = page_station_bulletin(
+        &endpoint,
+        None,
+        station,
+        Altitudes::of(station),
+        clock_later,
+    )
+    .await
+    .expect("should fetch the forecast again");
 
     assert_eq!(first.fetched, fetched);
     assert_eq!(
@@ -698,7 +728,7 @@ async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         header_value(&response, header::CACHE_CONTROL),
-        Some(CACHE_FORECAST)
+        Some(CACHE_BULLETINS)
     );
     let bulletin = json(response).await;
     let names: Vec<&str> = bulletin["stations"]
@@ -712,7 +742,7 @@ async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
         .map(|station| station.nom.as_str())
         .collect();
     assert_eq!(names, expected);
-    assert_eq!(received(&queries).len(), 1);
+    assert_eq!(received(&queries).len(), batches(STATIONS.len()));
 }
 
 #[tokio::test]
@@ -799,7 +829,7 @@ async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
         "autre",
         "remontee",
     ];
-    for station in STATIONS.iter() {
+    for station in FIRST_STATIONS.iter() {
         let path = format!("/api/domain/{}", station.slug);
 
         let response = answer(router_with(offline()), &path).await;
@@ -1066,8 +1096,12 @@ async fn home_page_is_written_with_the_forecast_of_every_station() {
     }
     assert!(!page.contains("<script"), "the home page needs no script");
     let queries = received(&queries);
-    assert_eq!(queries.len(), 1, "one request for every station");
-    assert_eq!(locations(&queries[0]), STATIONS.len());
+    assert_eq!(
+        queries.len(),
+        batches(STATIONS.len()),
+        "one request for every hundred stations"
+    );
+    assert_eq!(all_locations(&queries), STATIONS.len());
 }
 
 // The About page is the same whatever the other services answer: it asks none of them.
@@ -1153,9 +1187,15 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
             "the country page lacks: {expected}"
         );
     }
+    // The page shares the bulletins of every station with the home page and the map.
     let queries = received(&queries);
-    assert_eq!(queries.len(), 1, "one request for the whole country");
-    assert_eq!(locations(&queries[0]), spanish.len());
+    assert_eq!(
+        queries.len(),
+        batches(STATIONS.len()),
+        "the request of the bulletins of every station"
+    );
+    assert_eq!(all_locations(&queries), STATIONS.len());
+    assert!(spanish.len() < STATIONS.len());
 }
 
 #[tokio::test]
@@ -1955,7 +1995,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
                 "<a href=\"/en/about\">About</a>",
                 "<nav class=\"langues\" aria-label=\"Language\">",
             ],
-            vec!["Bulletin du jour", "Espagne", "Voir"],
+            vec!["Bulletin du jour", "<b>Espagne</b>", "Voir"],
         ),
         (
             "/es/",
@@ -1967,7 +2007,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
                 "<a href=\"/es/about\">Acerca de</a>",
                 "<nav class=\"langues\" aria-label=\"Idioma\">",
             ],
-            vec!["Bulletin du jour", "Espagne", "Today"],
+            vec!["Bulletin du jour", "<b>Espagne</b>", "Today"],
         ),
         (
             "/en/country/fr",
@@ -1977,7 +2017,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
                 "<a class=\"station\" href=\"/en/resort/gourette\">",
                 "Tue 15",
             ],
-            vec!["mar. 15", "Neige", "stations, triées"],
+            vec!["mar. 15", "Neige fraîche", "stations, triées"],
         ),
         (
             "/es/country/fr/ground",
@@ -1987,7 +2027,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
                 "<a class=\"station\" href=\"/es/resort/gourette\">",
                 "mar 15",
             ],
-            vec!["mar. 15", "Neige", "Tue 15"],
+            vec!["mar. 15", "Neige fraîche", "Tue 15"],
         ),
         (
             "/en/resort/gourette",
@@ -2027,7 +2067,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
                 "Close</button>",
                 "Tue 15",
             ],
-            vec!["Toutes les stations", "Neige", "mar. 15"],
+            vec!["Toutes les stations", "Neige fraîche", "mar. 15"],
         ),
         (
             "/es/map/fresh/1",
@@ -2307,8 +2347,12 @@ async fn map_page_is_written_with_the_forecast_of_every_station_in_one_request()
         "the list holds several countries"
     );
     let queries = received(&queries);
-    assert_eq!(queries.len(), 1, "one request for every station");
-    assert_eq!(locations(&queries[0]), STATIONS.len());
+    assert_eq!(
+        queries.len(),
+        batches(STATIONS.len()),
+        "one request for every hundred stations"
+    );
+    assert_eq!(all_locations(&queries), STATIONS.len());
 }
 
 // The measure and the day are in the path, in the form of the country pages: a view is a page
@@ -2482,4 +2526,79 @@ async fn home_country_and_resort_pages_link_to_the_map() {
             assert!(page.contains(&link), "{path} lacks: {link}");
         }
     }
+}
+
+// A station of the catalogue has no embedded file: its domain is read from where the router is
+// told, here a directory as on the local server.
+#[tokio::test]
+async fn domain_without_an_embedded_file_is_read_from_the_directory_given() {
+    let directory = std::env::temp_dir().join(format!("ubac-domains-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("should create the directory");
+    std::fs::write(directory.join("val-thorens.json"), r#"{"km":{},"ways":[]}"#)
+        .expect("should write the file");
+    let router = router_with(crate::upstream::Upstream {
+        domains: crate::DomainFiles::Directory(directory.clone()),
+        ..offline()
+    });
+
+    let found = answer(router.clone(), "/api/domain/val-thorens").await;
+    let missing = answer(router.clone(), "/api/domain/unknown").await;
+    let outside = answer(router, "/api/domain/..%2Fval-thorens").await;
+
+    assert_eq!(found.status(), StatusCode::OK);
+    assert_eq!(header_value(&found, header::CACHE_CONTROL), Some(CACHE_DAY));
+    assert_eq!(text(found).await, r#"{"km":{},"ways":[]}"#);
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert_eq!(outside.status(), StatusCode::NOT_FOUND);
+    std::fs::remove_dir_all(&directory).expect("should remove the directory");
+}
+
+// A station of the catalogue has no embedded file either for its key figures: its page and its
+// forecast read the bottom and the top of its pistes from the file kept out of the binary.
+// Without that file the station is still a page, with a forecast at its reference altitude.
+#[tokio::test]
+async fn catalogue_station_reads_its_key_figures_from_the_directory_given() {
+    let station = station_par_slug("abondance").expect("should be a station of the catalogue");
+    let directory = std::env::temp_dir().join(format!("ubac-key-figures-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("should create the directory");
+    std::fs::write(
+        directory.join("abondance.json"),
+        r#"{"km":{"easy":5.5,"remontee":6.2},"bottom_m":920,"top_m":1689,"lifts":9,"ways":[]}"#,
+    )
+    .expect("should write the file");
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let with_file = router_with(Upstream {
+        forecast_endpoint: endpoint.clone(),
+        domains: crate::DomainFiles::Directory(directory.clone()),
+        ..offline()
+    });
+
+    let page = answer(with_file.clone(), "/fr/resort/abondance").await;
+    let forecast = answer(with_file, "/api/forecast/abondance").await;
+    let bare_page = answer(router_with(offline()), "/fr/resort/abondance").await;
+    let bare_forecast = answer(forecasts_from(&endpoint), "/api/forecast/abondance").await;
+
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(bare_page.status(), StatusCode::OK);
+    let (page, bare_page) = (text(page).await, text(bare_page).await);
+    assert!(
+        page.contains("920"),
+        "the page lacks the bottom of the pistes"
+    );
+    assert!(!bare_page.contains("920"), "a figure without a domain file");
+    assert!(bare_page.contains("Abondance"));
+    assert_eq!(forecast.status(), StatusCode::OK);
+    assert_eq!(bare_forecast.status(), StatusCode::OK);
+    let queries = received(&queries);
+    let elevations: Vec<&str> = queries
+        .iter()
+        .filter_map(|query| {
+            query
+                .split('&')
+                .find_map(|pair| pair.strip_prefix("elevation="))
+        })
+        .collect();
+    let reference = station.alt.to_string();
+    assert_eq!(elevations, ["920,1689", "920,1689", reference.as_str()]);
+    std::fs::remove_dir_all(&directory).expect("should remove the directory");
 }
