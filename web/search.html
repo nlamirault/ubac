@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="{{ frame.lang }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111315">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>{{ t.search_title }}</title>
+<link rel="stylesheet" href="/style.css">
+<meta name="description" content="{{ t.search_description }}">
+<meta property="og:title" content="{{ t.search_title }}">
+<meta property="og:description" content="{{ t.search_description }}">
+{% include "head.html" %}
+<header class="bandeau"><div class="page">
+<nav aria-label="{{ t.nav_label }}">
+<a class="logo" href="{{ frame.home }}"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
+<a href="{{ frame.map }}"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.nav_all_map }}</a>
+<a href="{{ frame.about }}">{{ t.nav_about }}</a>
+{% include "switch.html" %}
+<a class="appel" href="{{ frame.home }}#countries">{{ t.choose_country }} ›</a>
+</nav>
+<div class="heros">
+<div>
+<a class="retour" href="{{ frame.home }}">← {{ t.back_home }}</a>
+<h1 class="moyen">{{ t.search_heading }}</h1>
+<form class="boite" role="search" action="{{ frame.search }}" method="get">
+<label class="cache" for="q">{{ t.search_label }}</label>
+<input id="q" type="search" name="q" value="{{ query }}" placeholder="{{ t.search_placeholder }}" autocomplete="off" maxlength="64" required>
+<button class="bouton" type="submit"><svg class="icone" aria-hidden="true"><use href="#i-loupe"/></svg>{{ t.search_button }}</button>
+</form>
+</div>
+</div>
+</div></header>
+
+<main>
+<section id="results" class="page bloc">
+<div class="entete">
+<div><p class="surtitre">{{ t.search_results }}</p><h2 class="grand" id="compte" role="status">{{ status }}</h2></div>
+</div>
+{% if !hits.is_empty() %}<ul class="resultats">
+{% for hit in hits %}<li><a href="{{ hit.href }}"><b>{{ hit.name }}</b><span><svg class="icone" aria-hidden="true"><use href="#i-sommet"/></svg>{{ hit.place }}</span></a></li>
+{% endfor %}</ul>{% endif %}
+</section>
+
+</main>
+{% include "footer.html" %}
+</html>

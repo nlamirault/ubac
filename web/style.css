@@ -49,6 +49,20 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .boite{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:640px;padding:8px;border-radius:16px;background:#fff;box-shadow:0 24px 48px #0007}
 .boite input{flex:1 1 240px;min-width:0;border:0;background:none;font:inherit;font-size:14px;font-weight:500;color:var(--nuit);padding:0 16px;height:48px}
 .boite :focus-visible{outline-color:var(--nuit)}
+.boite .bouton .icone{margin-right:8px}
+/* Search of the navigation: a field and its button in one pill. The form of the search page is a `.boite`. */
+.recherche{display:flex;align-items:center;margin:0 4px;border-radius:99px;background:var(--nuit2);border:1px solid var(--filet)}
+.recherche input{width:196px;min-width:0;height:42px;padding:0 4px 0 16px;border:0;border-radius:99px 0 0 99px;background:none;color:#fff;font:inherit;font-size:14px;font-weight:500}
+.recherche input::placeholder{color:var(--clair);opacity:1}
+.recherche button{display:flex;align-items:center;justify-content:center;width:44px;height:42px;padding:0;border:0;border-radius:99px;background:none;color:#fff;cursor:pointer}
+.recherche button:hover{color:var(--accent)}
+/* Results of a search: one compact card per station. */
+.resultats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.resultats a{display:flex;flex-direction:column;gap:6px;height:100%;padding:18px 20px;border-radius:16px;background:#fff;box-shadow:var(--ombre);text-decoration:none}
+.resultats a:hover b{color:var(--accent-texte)}
+.resultats b{font-size:18px;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+.resultats span{font-size:13px;color:var(--gris)}
+.resultats .icone{width:14px;height:14px;margin-right:6px;vertical-align:-2px}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;width:100%;max-width:520px}
 .stats b{display:block;font-size:26px;font-weight:800;line-height:1.2;white-space:nowrap}

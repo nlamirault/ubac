@@ -264,4 +264,15 @@ pub(super) const MESSAGES: Messages = Messages {
     scale_zero: "0 cm o sin dato",
     scale_range: "de {min} a {max} cm",
     scale_from: "{min} cm o más",
+    // Search page.
+    search_button: "Buscar",
+    search_title: "Ubac: buscar una estación de esquí",
+    search_description: "Encuentra una estación de esquí por su nombre y abre su ficha: nieve, previsión y plano de pistas.",
+    search_heading: "Buscar una estación",
+    search_prompt: "Escribe el nombre de una estación, o una parte.",
+    search_none: "Ninguna estación coincide con «{query}».",
+    search_found_one: "{count} estación para «{query}»",
+    search_found_other: "{count} estaciones para «{query}»",
+    search_first: "{total} estaciones para «{query}»: estas son las {count} primeras. Escribe más del nombre para ver menos.",
+    search_results: "Resultados",
 };

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The forecasts: the Open-Meteo types, the requests in batches, the bulletins and their routes.
-use crate::cache::{CACHE_FORECAST, Cached, cached, store_json, stored_text};
-use crate::domain::domain_summary;
+use crate::cache::{CACHE_BULLETINS, CACHE_FORECAST, Cached, cached, store_json, stored_text};
+use crate::domain::{DomainSummary, stored_summary};
 use crate::upstream::{CLIENT, Clock, Upstream, journal};
 use anyhow::{Context, Result};
 use axum::{
@@ -49,6 +49,16 @@ pub(crate) struct Bulletin<'a> {
 pub(crate) struct Reponse<'a> {
     pub(crate) dates: Vec<String>,
     pub(crate) stations: Vec<Bulletin<'a>>,
+}
+
+impl Reponse<'_> {
+    /// The bulletins of the stations of the country `code`, whatever its case, over the same
+    /// days: what a country page shows of the bulletins of every station.
+    pub(crate) fn in_country(mut self, code: &str) -> Self {
+        self.stations
+            .retain(|bulletin| bulletin.station.pays.eq_ignore_ascii_case(code));
+        self
+    }
 }
 
 /// Forecast of one location, as Open-Meteo answers it. Only the fields the site reads are kept.
@@ -447,7 +457,7 @@ async fn bulletin_response(
 ) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
     previsions(endpoint, stations, None)
         .await
-        .map(|bulletin| cached(CACHE_FORECAST, Json(bulletin)))
+        .map(|bulletin| cached(CACHE_BULLETINS, Json(bulletin)))
         .map_err(|e| {
             journal(&format!("erreur : {e:#}"));
             StatusCode::BAD_GATEWAY
@@ -525,12 +535,20 @@ impl Altitudes {
     }
 
     /// The altitudes of `station`, read from its embedded domain file.
+    #[cfg(test)]
     pub(crate) fn of(station: &Station) -> Self {
-        let domain = domain_summary(&station.slug);
+        Self::with(
+            station,
+            crate::domain::domain_summary(&station.slug).as_ref(),
+        )
+    }
+
+    /// The altitudes of `station`, whose domain file says `domain`.
+    pub(crate) fn with(station: &Station, domain: Option<&DomainSummary>) -> Self {
         Self::new(
             station.alt,
-            domain.as_ref().and_then(|domain| domain.bottom_m),
-            domain.as_ref().and_then(|domain| domain.top_m),
+            domain.and_then(|domain| domain.bottom_m),
+            domain.and_then(|domain| domain.top_m),
         )
     }
 
@@ -587,10 +605,18 @@ pub(crate) async fn meteo(
     Path(slug): Path<String>,
 ) -> Result<Cached<Json<StationWeather<'static>>>, StatusCode> {
     let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
+    // A forecast at the wrong altitudes would be kept half an hour: without the domain file,
+    // the route says that it could not answer.
+    let domain = stored_summary(&upstream.domains, &station.slug)
+        .await
+        .map_err(|error| {
+            journal(&format!("domain file of {}: {error}", station.slug));
+            StatusCode::BAD_GATEWAY
+        })?;
     let levels = station_forecast(
         &upstream.forecast_endpoint,
         station,
-        Altitudes::of(station),
+        Altitudes::with(station, domain.as_ref()),
         None,
     )
     .await
@@ -902,7 +928,7 @@ fn stored_bulletins(text: &str, stations: &[&'static Station]) -> Option<Reponse
 /// Bulletins of `stations` for a page. `key` is the address of the /api/ route that answers the
 /// same bulletins: the page reads what the Worker stored for that route, and on a miss asks
 /// Open-Meteo and stores the answer under that key, for the route as for the next page. A page
-/// view therefore costs a cache lookup, and Open-Meteo is asked once per half hour whoever asks
+/// view therefore costs a cache lookup, and Open-Meteo is asked once per hour whoever asks
 /// first. Nothing is stored when Open-Meteo fails. Without a key (the local server) every call
 /// asks Open-Meteo.
 pub(crate) async fn page_bulletins(
@@ -916,7 +942,7 @@ pub(crate) async fn page_bulletins(
         return Ok(bulletins);
     }
     let bulletins = previsions(endpoint, stations, Some(PAGE_FORECAST_TIMEOUT)).await?;
-    store_json(key, CACHE_FORECAST, &bulletins).await;
+    store_json(key, CACHE_BULLETINS, &bulletins).await;
     Ok(bulletins)
 }
 
@@ -949,7 +975,7 @@ fn stored_forecast(text: &str, altitudes: Altitudes) -> Option<StoredWeather> {
     sound.then_some(stored)
 }
 
-/// Detailed bulletin of one station over its own days, for its page. `key` is the address of
+/// Detailed bulletin of one station at `altitudes` over its own days, for its page. `key` is the address of
 /// /api/forecast/{slug}, read and written as [`page_bulletins`] does: a page view costs at most one
 /// request to Open-Meteo, whether the station is asked at one altitude or at two.
 ///
@@ -960,9 +986,9 @@ pub(crate) async fn page_station_bulletin(
     endpoint: &str,
     key: Option<&str>,
     station: &'static Station,
+    altitudes: Altitudes,
     now: Clock,
 ) -> Result<StationBulletin> {
-    let altitudes = Altitudes::of(station);
     let stored = match stored_text(key).await {
         Some(text) => stored_forecast(&text, altitudes),
         None => None,
@@ -1189,7 +1215,7 @@ mod forecast_tests {
     use anyhow::Result;
     use serde_json::{Value, json};
     use std::cell::RefCell;
-    use ubac_core::stations::{STATIONS, Station, lire_stations, station_par_slug};
+    use ubac_core::stations::{FIRST_STATIONS, Station, lire_stations, station_par_slug};
     use ubac_core::status::Timestamp;
 
     /// Synthetic answers whose local days have 24, 23 and 25 hours. See its `description`.
@@ -1959,11 +1985,12 @@ mod forecast_tests {
         assert_eq!(REFERENCE.levels(), [(Level::Reference, 1800)]);
     }
 
-    // The stations that keep one altitude are named in the summary of the change: on the domain
-    // files of 2026-12-17, none.
+    // The stations that keep one altitude are named in the summary of the change: on the embedded
+    // domain files of 2026-12-17, none. A station of a catalogue has no embedded file: its page
+    // reads its altitudes from the file kept out of the binary.
     #[test]
-    fn every_station_of_the_site_is_asked_at_both_ends_of_its_pistes() {
-        let single: Vec<&str> = STATIONS
+    fn every_station_with_an_embedded_domain_is_asked_at_both_ends_of_its_pistes() {
+        let single: Vec<&str> = FIRST_STATIONS
             .iter()
             .filter(|station| matches!(Altitudes::of(station), Altitudes::Reference(_)))
             .map(|station| station.slug.as_str())

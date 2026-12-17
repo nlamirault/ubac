@@ -93,9 +93,10 @@ fn content_security_policy() -> String {
         "font-src 'self'".to_owned(),
         "worker-src 'self'".to_owned(),
         "object-src 'none'".to_owned(),
-        // No page has a `<base>` or a form: neither can be added to send a visitor elsewhere.
+        // No page has a `<base>`: none can be added to send a visitor elsewhere. The one form
+        // of the site is the search, which sends its query to the site itself.
         "base-uri 'none'".to_owned(),
-        "form-action 'none'".to_owned(),
+        "form-action 'self'".to_owned(),
         // No other site may show these pages in a frame (clickjacking).
         "frame-ancestors 'none'".to_owned(),
     ]
@@ -435,9 +436,10 @@ pub(crate) mod security_tests {
         ] {
             assert_eq!(sources(&policy, directive), ["'self'"], "{directive}");
         }
-        for directive in ["object-src", "base-uri", "form-action", "frame-ancestors"] {
+        for directive in ["object-src", "base-uri", "frame-ancestors"] {
             assert_eq!(sources(&policy, directive), ["'none'"], "{directive}");
         }
+        assert_eq!(sources(&policy, "form-action"), ["'self'"]);
         for refused in ["'unsafe-inline'", "'unsafe-eval'", "*", "http:", "https:"] {
             assert!(
                 !policy.split([' ', ';']).any(|word| word == refused),

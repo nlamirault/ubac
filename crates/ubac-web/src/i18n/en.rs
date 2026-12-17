@@ -263,4 +263,15 @@ pub(super) const MESSAGES: Messages = Messages {
     scale_zero: "0 cm or no figure",
     scale_range: "{min} to {max} cm",
     scale_from: "{min} cm and more",
+    // Search page.
+    search_button: "Search",
+    search_title: "Ubac: search for a ski resort",
+    search_description: "Find a ski resort by its name, then open its page: snow, forecast and piste map.",
+    search_heading: "Search for a resort",
+    search_prompt: "Type the name of a resort, or a part of it.",
+    search_none: "No resort matches “{query}”.",
+    search_found_one: "{count} resort for “{query}”",
+    search_found_other: "{count} resorts for “{query}”",
+    search_first: "{total} resorts for “{query}”: here are the first {count}. Type more of the name to see fewer.",
+    search_results: "Results",
 };

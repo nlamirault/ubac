@@ -22,6 +22,12 @@ use serde::Serialize;
 /// free tier.
 pub(crate) const CACHE_FORECAST: &str = "public, max-age=1800";
 
+/// `Cache-Control` of the bulletins of every station, /api/stations and /api/stations/{code}.
+/// One answer holds every station of the site, and Open-Meteo counts each location as a call:
+/// with the 244 stations of 2026-12-17, an hour is 5 856 calls a day at most, where the half
+/// hour of [`CACHE_FORECAST`] would be 11 712, above the 10 000 of the free tier.
+pub(crate) const CACHE_BULLETINS: &str = "public, max-age=3600";
+
 /// `Cache-Control` of the pages, the style sheet, the shared script and the script of each page.
 /// They share one short lifetime because a page calls functions of the script: a fresh page must
 /// not run long with a stale script. A page also holds the figures of the forecast: five minutes

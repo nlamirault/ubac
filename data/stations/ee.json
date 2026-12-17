@@ -1,0 +1,9 @@
+[
+  {"slug":"kivioli-seikluskeskus-talvepark","nom":"Kiviõli Seikluskeskus Talvepark","pays":"EE","region":"EE-44","lat":59.364,"lon":26.953,"alt":92,"ski_area":"openstreetmap:way/1462102038"},
+  {"slug":"kutioru-centre","nom":"Kütioru Centre","pays":"EE","region":"EE-86","lat":57.786,"lon":27.149,"alt":143,"ski_area":"skimap.org:14030"},
+  {"slug":"kuutsemae","nom":"Kuutsemae","pays":"EE","region":"EE-82","lat":58.026,"lon":26.322,"alt":189,"ski_area":"skimap.org:14029"},
+  {"slug":"nomme-lumepark","nom":"Nõmme Lumepark","pays":"EE","region":"EE-37","lat":59.389,"lon":24.67,"alt":45,"ski_area":"openstreetmap:way/1550013162"},
+  {"slug":"tehvandi-snowpark","nom":"Tehvandi Snowpark","pays":"EE","region":"EE-82","lat":58.049,"lon":26.518,"alt":165,"ski_area":"openstreetmap:way/1483745310"},
+  {"slug":"valgehobusemae-suusa-ja-puhkekeskus","nom":"Valgehobusemäe suusa- ja puhkekeskus","pays":"EE","region":"EE-37","lat":59.222,"lon":25.564,"alt":86,"ski_area":"openstreetmap:way/1383681469"},
+  {"slug":"vimka-viimsi-maepark","nom":"Vimka – Viimsi Mäepark","pays":"EE","region":"EE-37","lat":59.518,"lon":24.842,"alt":34,"ski_area":"openstreetmap:way/1167407089"}
+]

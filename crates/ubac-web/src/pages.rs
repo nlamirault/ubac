@@ -16,10 +16,12 @@ mod country;
 mod frame;
 mod full_map;
 mod home;
+mod search;
 mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
-use crate::forecast::{Reponse, StationBulletin, page_bulletins, page_station_bulletin};
+use crate::domain::{DomainSummary, stored_summary};
+use crate::forecast::{Altitudes, Reponse, StationBulletin, page_bulletins, page_station_bulletin};
 use crate::i18n::Lang;
 use crate::security::AsksPosition;
 use crate::summary::{Summary, page_summary, summary_path};
@@ -174,6 +176,20 @@ pub(crate) async fn about(Path(lang): Path<String>, uri: Uri, headers: HeaderMap
     page_response(page_about(lang, &origin), true)
 }
 
+/// The search page: /{lang}/search?q=…, the stations whose name holds the words of `q`. It
+/// calls no other service, so it is always complete. The query is in the address: a search is
+/// a link, and the form that sends it needs no script.
+pub(crate) async fn search(Path(lang): Path<String>, uri: Uri, headers: HeaderMap) -> Response {
+    let lang = match language(&lang) {
+        Ok(lang) => lang,
+        Err(status) => return status.into_response(),
+    };
+    let query = search::query_of(uri.query());
+    let origin = origin(&uri, &headers).unwrap_or_default();
+    let page = search::SearchPage::new(lang, &origin, &STATIONS, &query).render();
+    page_response(page.map_err(PageError::from), true)
+}
+
 /// Tells whether `host` is a plain `host` or `host:port`. It comes from the request, so anything
 /// else (user info, path, spaces, markup) is refused before it is written into a page.
 fn host_is_sound(host: &str) -> bool {
@@ -223,6 +239,7 @@ pub(crate) fn page_pays(
 /// Without `bulletin` (Open-Meteo did not answer) the page says that the forecast is
 /// unavailable, and without `summary` (Wikipedia has no article, or did not answer) that the
 /// description is: each block stands without the other.
+#[cfg(test)]
 pub(crate) fn page_station(
     lang: Lang,
     slug: &str,
@@ -234,8 +251,23 @@ pub(crate) fn page_station(
     station_html(lang, station, origin, bulletin, summary)
 }
 
+/// The page of [`page_station`] for `station`, with the key figures of `domain`: those of a
+/// domain file kept out of the binary, which the handler has read.
+fn page_station_with_domain(
+    lang: Lang,
+    station: &Station,
+    origin: &str,
+    bulletin: Option<&StationBulletin>,
+    summary: Option<&Summary>,
+    domain: Option<&DomainSummary>,
+) -> Result<String, PageError> {
+    let page = station::StationPage::with_domain(lang, station, origin, bulletin, summary, domain);
+    Ok(page.render()?)
+}
+
 /// HTML of the page of `station`. Every value written into it is escaped, in the head (title,
 /// description, Open Graph tags, canonical URL) as in the body.
+#[cfg(test)]
 fn station_html(
     lang: Lang,
     station: &Station,
@@ -278,11 +310,17 @@ async fn country_response(
         let address = choice.path(lang, &lowercase);
         return cached(CACHE_DAY, Redirect::permanent(&address)).into_response();
     }
-    let key = route_key(uri, &format!("/api/stations/{lowercase}"));
-    let bulletins = page_bulletins(&upstream.forecast_endpoint, key.as_deref(), &stations)
+    // The page is written from the bulletins of every station, the ones of the home page and
+    // of the map: the three share what the Worker stored for /api/stations, so a country page
+    // never asks Open-Meteo for stations another page already asked for. Open-Meteo counts each
+    // location, and refuses more than 600 of them a minute.
+    let every_station: Vec<&'static Station> = STATIONS.iter().collect();
+    let key = route_key(uri, "/api/stations");
+    let bulletins = page_bulletins(&upstream.forecast_endpoint, key.as_deref(), &every_station)
         .await
         .inspect_err(|e| journal(&format!("country page {lowercase}: {e:#}")))
-        .ok();
+        .ok()
+        .map(|bulletins| bulletins.in_country(&lowercase));
     let origin = origin(uri, headers).unwrap_or_default();
     page_response(
         page_pays(lang, view.code, &origin, choice, bulletins.as_ref()),
@@ -470,6 +508,13 @@ pub(crate) async fn fiche(
     let (Ok(lang), Some(station)) = (language(&lang), station_par_slug(&slug)) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    // The key figures and the altitudes of the forecast come from the domain file. When the
+    // place it is kept in does not answer, the page is written without them and is not kept.
+    let domain = stored_summary(&upstream.domains, &station.slug)
+        .await
+        .inspect_err(|e| journal(&format!("station page {slug}, domain: {e}")));
+    let domain_answered = domain.is_ok();
+    let domain = domain.ok().flatten();
     let forecast_key = route_key(&uri, &format!("/api/forecast/{slug}"));
     let summary_key = route_key(&uri, &summary_path(&slug, lang));
     let (bulletins, summary) = join(
@@ -477,6 +522,7 @@ pub(crate) async fn fiche(
             &upstream.forecast_endpoint,
             forecast_key.as_deref(),
             station,
+            Altitudes::with(station, domain.as_ref()),
             upstream.clock,
         ),
         page_summary(
@@ -498,14 +544,15 @@ pub(crate) async fn fiche(
         .flatten();
     let origin = origin(&uri, &headers).unwrap_or_default();
     page_response(
-        page_station(
+        page_station_with_domain(
             lang,
-            &station.slug,
+            station,
             &origin,
             bulletins.as_ref(),
             summary.as_ref(),
+            domain.as_ref(),
         ),
-        bulletins.is_some() && answered,
+        bulletins.is_some() && answered && domain_answered,
     )
 }
 
@@ -1266,6 +1313,7 @@ mod tests {
             lon: 0.0,
             alt: 1500,
             ski_area: None,
+            region: None,
         }
     }
 

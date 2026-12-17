@@ -7,19 +7,25 @@
 //! daily dump of OpenSkiData, outside the server. A file is the whole answer of
 //! /api/domain/{slug}: the server sends its text as it is and asks no other service.
 //!
-//! The types of a file (`SkiDomain` and its ways) are in `ubac_core::domain`. The files stay
-//! embedded here: this crate is the only one that serves them, and the other crates that use
-//! `ubac-core` must not carry their 490 kB.
+//! The types of a file (`SkiDomain` and its ways) are in `ubac_core::domain`. The files of the
+//! stations of `data/stations.json` stay embedded here: this crate is the only one that serves
+//! them, and the other crates that use `ubac-core` must not carry their 490 kB.
+//!
+//! The files of a whole continent are too many to embed (2 349 files and 31 MB for Europe on
+//! 2026-12-17). `make domains-catalogue` writes them out of the repository, and a station
+//! without an embedded file is read from where [`DomainFiles`] says: the R2 bucket of the
+//! Worker, or a directory for the local server.
 //!
 //! The header of a station page shows the key figures of a file, which the server reads when it
 //! writes the page: see [`domain_summary`].
 use crate::cache::{CACHE_DAY, Cached, cached};
-use crate::upstream::journal;
+use crate::upstream::{Upstream, journal};
 use axum::{
-    extract::Path,
+    extract::{Path, State},
     http::{StatusCode, header},
 };
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use ubac_core::domain::{DumpTime, WayCategory};
 
@@ -112,16 +118,135 @@ pub(crate) fn domain_summary(slug: &str) -> Option<DomainSummary> {
         .ok()
 }
 
+/// Name of the R2 binding of the domain files in `wrangler.jsonc`.
+#[cfg(target_arch = "wasm32")]
+const BUCKET_BINDING: &str = "ubac_domains";
+
+/// Where the domain file of a station without an embedded file is read from.
+#[derive(Clone, Debug, Default)]
+pub enum DomainFiles {
+    /// Nowhere: only the stations with an embedded file have a domain.
+    #[default]
+    Embedded,
+    /// The directory `make domains-catalogue` writes, `.cache/domains`: the file of a station is
+    /// `{slug}.json`. For the local server.
+    #[cfg(not(target_arch = "wasm32"))]
+    Directory(std::path::PathBuf),
+    /// The R2 bucket bound to the Worker as `ubac_domains`: the file of a station is the object
+    /// `{slug}.json`, which `make domains-publish` sends.
+    #[cfg(target_arch = "wasm32")]
+    Bucket(worker::Env),
+}
+
+/// Why a domain file could not be read from where it is kept.
+#[derive(Debug)]
+pub(crate) struct DomainFileError(String);
+
+impl core::fmt::Display for DomainFileError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Whether `slug` has the form of a station slug: lowercase ASCII letters, digits and hyphens.
+/// Nothing else names a file or an object, so a path such as `../secret` is never read.
+fn well_formed(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 128
+        && slug
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+impl DomainFiles {
+    /// The text of the domain file of `slug`, or `None` when there is none.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[expect(
+        clippy::unused_async,
+        reason = "same signature as the Worker, which waits for R2"
+    )]
+    async fn read(&self, slug: &str) -> Result<Option<String>, DomainFileError> {
+        match self {
+            Self::Embedded => Ok(None),
+            Self::Directory(directory) => {
+                let path = directory.join(format!("{slug}.json"));
+                match std::fs::read_to_string(&path) {
+                    Ok(text) => Ok(Some(text)),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(error) => Err(DomainFileError(format!("{}: {error}", path.display()))),
+                }
+            }
+        }
+    }
+
+    /// The text of the domain file of `slug`, or `None` when there is none.
+    #[cfg(target_arch = "wasm32")]
+    #[worker::send]
+    async fn read(&self, slug: &str) -> Result<Option<String>, DomainFileError> {
+        let Self::Bucket(env) = self else {
+            return Ok(None);
+        };
+        let key = format!("{slug}.json");
+        let failed = |error: worker::Error| DomainFileError(format!("R2 object {key}: {error}"));
+        let bucket = env.bucket(BUCKET_BINDING).map_err(failed)?;
+        let Some(object) = bucket.get(key.as_str()).execute().await.map_err(failed)? else {
+            return Ok(None);
+        };
+        match object.body() {
+            Some(body) => body.text().await.map(Some).map_err(failed),
+            None => Ok(None),
+        }
+    }
+}
+
+/// The key figures of the domain of the station `slug`: read from its embedded file when it has
+/// one, and otherwise from the file kept where `domains` says, which is one read of it per
+/// call. `Ok(None)` for a station without a file, and for a file whose text cannot be read as a
+/// domain: the page then has no figure, and never a wrong one. An error when the place the
+/// files are kept in did not answer.
+pub(crate) async fn stored_summary(
+    domains: &DomainFiles,
+    slug: &str,
+) -> Result<Option<DomainSummary>, DomainFileError> {
+    if domain_json(slug).is_some() {
+        return Ok(domain_summary(slug));
+    }
+    if !well_formed(slug) {
+        return Ok(None);
+    }
+    Ok(domains.read(slug).await?.and_then(|json| {
+        summary_of(&json)
+            .inspect_err(|error| journal(&format!("domain file of {slug}: {error}")))
+            .ok()
+    }))
+}
+
 /// The JSON text of a domain file, sent as it is.
-type DomainJson = ([(header::HeaderName, &'static str); 1], &'static str);
+type DomainJson = ([(header::HeaderName, &'static str); 1], Cow<'static, str>);
 
 /// Pistes and lifts of a station, for its page: /api/domain/{slug}. An unknown slug answers 404.
 ///
-/// The answer is the embedded file: no other service is asked and nothing is computed. It
-/// changes with a deployment only, so a browser may keep it a day and the Worker does not store
-/// it in its cache.
-pub(crate) async fn ski_domain(Path(slug): Path<String>) -> Result<Cached<DomainJson>, StatusCode> {
-    let json = domain_json(&slug).ok_or(StatusCode::NOT_FOUND)?;
+/// The answer is the embedded file when the station has one: no other service is asked and
+/// nothing is computed. Otherwise it is the file kept where [`DomainFiles`] says, and a file
+/// that cannot be read answers 502, which is not kept. A browser may keep the answer a day.
+pub(crate) async fn ski_domain(
+    State(upstream): State<Upstream>,
+    Path(slug): Path<String>,
+) -> Result<Cached<DomainJson>, StatusCode> {
+    let json = match domain_json(&slug) {
+        Some(json) => Cow::Borrowed(json),
+        None if well_formed(&slug) => upstream
+            .domains
+            .read(&slug)
+            .await
+            .map_err(|error| {
+                journal(&format!("domain file of {slug}: {error}"));
+                StatusCode::BAD_GATEWAY
+            })?
+            .map(Cow::Owned)
+            .ok_or(StatusCode::NOT_FOUND)?,
+        None => return Err(StatusCode::NOT_FOUND),
+    };
     Ok(cached(
         CACHE_DAY,
         ([(header::CONTENT_TYPE, "application/json")], json),
@@ -132,11 +257,11 @@ pub(crate) async fn ski_domain(Path(slug): Path<String>) -> Result<Cached<Domain
 mod tests {
     use super::{DOMAINS, DomainSummary, domain_json, domain_summary, summary_of};
     use ubac_core::domain::{SkiDomain, WayCategory};
-    use ubac_core::stations::STATIONS;
+    use ubac_core::stations::FIRST_STATIONS;
 
     #[test]
     fn every_station_has_a_domain_file() {
-        for station in STATIONS.iter() {
+        for station in FIRST_STATIONS.iter() {
             assert!(
                 domain_json(&station.slug).is_some(),
                 "no domain file for {}: run `make domains`, then add the slug to DOMAINS",
@@ -145,7 +270,7 @@ mod tests {
         }
         assert_eq!(
             DOMAINS.len(),
-            STATIONS.len(),
+            FIRST_STATIONS.len(),
             "a domain file is embedded for a slug that is not a station"
         );
         assert!(domain_json("unknown").is_none());

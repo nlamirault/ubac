@@ -44,7 +44,9 @@ use ubac_core::USER_AGENT;
 use ubac_core::domain::{
     DomainWay, DumpTime, InvalidSkimapId, KeyFigures, SkiDomain, SkimapId, WayCategory,
 };
-use ubac_core::stations::{STATIONS, Station};
+use ubac_core::stations::{FIRST_STATIONS, Station};
+
+pub mod catalogue;
 
 /// Address of the GeoJSON files of the dump: `{DUMP_ENDPOINT}/ski_areas.geojson`, and the same
 /// for `runs` and `lifts` (the links of openskidata.org, "Downloads", read on 2026-12-16).
@@ -92,14 +94,6 @@ const BUILD_TIME: &str = "built";
 /// How long the generator waits for a connection to OpenSkiData, and then for each part of a
 /// file. There is no limit on a whole file: the runs weigh 250 MB on the wire.
 const NETWORK_PATIENCE: Duration = Duration::from_secs(60);
-
-/// Licence sidecar of a domain file, in the REUSE form of `data/pays.json.license`. A domain file
-/// is a part of the OpenSkiData dump, which is under the ODbL like the OpenStreetMap data it
-/// comes from; Skimap.org takes part in the ski areas that group the ways.
-const LICENCE_SIDECAR: &str = "\
-SPDX-FileCopyrightText: OpenStreetMap contributors, OpenSkiMap.org, Skimap.org
-SPDX-License-Identifier: ODbL-1.0
-";
 
 /// Mean radius of the Earth in metres, the one MapLibre uses for `LngLat.distanceTo`.
 const EARTH_RADIUS_METRES: f64 = 6_371_008.8;
@@ -869,6 +863,29 @@ pub(crate) fn domains_from_dump(
     lifts: impl Read,
     stations: &[Station],
 ) -> Result<BTreeMap<String, SkiDomain>, DumpError> {
+    domain_of_each(ski_areas, runs, lifts, stations)?
+        .into_iter()
+        .map(|(slug, domain)| Ok((slug, domain?)))
+        .collect()
+}
+
+/// The slug of a station with its domain, or with why it has none.
+type StationDomain = (String, Result<SkiDomain, DumpError>);
+
+/// The domain of each station of `stations`, or why it has none, in the order of `stations`:
+/// what [`domains_from_dump`] reads, without stopping at a station that lacks a piste or a lift.
+/// The catalogue of a continent always has a few of those, and they must not hide the others.
+///
+/// # Errors
+///
+/// When a file of the dump cannot be read, and when a station does not name exactly one ski
+/// area: that is a fault of the station list, not of one ski area.
+pub(crate) fn domain_of_each(
+    ski_areas: impl Read,
+    runs: impl Read,
+    lifts: impl Read,
+    stations: &[Station],
+) -> Result<Vec<StationDomain>, DumpError> {
     let SkiAreaMatches {
         stations_of,
         mut skimap_of,
@@ -907,32 +924,38 @@ pub(crate) fn domains_from_dump(
         }
     })?;
     let mut collected = collector.domains;
-    stations
+    Ok(stations
         .iter()
         .map(|station| {
-            let domain = collected.remove(station.slug.as_str()).unwrap_or_default();
-            let figures = domain.key_figures();
-            let ways = domain.ways;
-            let lifts = ways
-                .iter()
-                .filter(|way| way.category == WayCategory::Lift)
-                .count();
-            let missing = match (ways.len() - lifts, lifts) {
-                (0, _) => Some("downhill piste"),
-                (_, 0) => Some("lift in operation"),
-                _ => None,
-            };
-            if let Some(missing) = missing {
-                return Err(DumpError::IncompleteDomain {
-                    slug: station.slug.clone(),
-                    reference: station.ski_area.clone().unwrap_or_default(),
-                    missing,
-                });
-            }
-            let skimap = skimap_of.remove(station.slug.as_str());
-            Ok((station.slug.clone(), domain_of(skimap, figures, ways)))
+            let slug = station.slug.clone();
+            (
+                slug,
+                (|| {
+                    let domain = collected.remove(station.slug.as_str()).unwrap_or_default();
+                    let figures = domain.key_figures();
+                    let ways = domain.ways;
+                    let lifts = ways
+                        .iter()
+                        .filter(|way| way.category == WayCategory::Lift)
+                        .count();
+                    let missing = match (ways.len() - lifts, lifts) {
+                        (0, _) => Some("downhill piste"),
+                        (_, 0) => Some("lift in operation"),
+                        _ => None,
+                    };
+                    if let Some(missing) = missing {
+                        return Err(DumpError::IncompleteDomain {
+                            slug: station.slug.clone(),
+                            reference: station.ski_area.clone().unwrap_or_default(),
+                            missing,
+                        });
+                    }
+                    let skimap = skimap_of.remove(station.slug.as_str());
+                    Ok(domain_of(skimap, figures, ways))
+                })(),
+            )
         })
-        .collect()
+        .collect())
 }
 
 /// A domain file the generator wrote.
@@ -987,8 +1010,8 @@ impl Generator {
         }
     }
 
-    /// Downloads the dump when the cache has none of today, then writes one domain file and its
-    /// licence sidecar per station. Each file holds the build time of the dump when the cache
+    /// Downloads the dump when the cache has none of today, then writes one domain file per
+    /// station. Each file holds the build time of the dump when the cache
     /// knows it, and no date otherwise.
     ///
     /// # Errors
@@ -1008,37 +1031,159 @@ impl Generator {
             self.open(SKI_AREAS)?,
             self.open(RUNS)?,
             self.open(LIFTS)?,
-            &STATIONS,
+            &FIRST_STATIONS,
         )?;
         fs::create_dir_all(&self.output_dir)
             .with_context(|| format!("creating {}", self.output_dir.display()))?;
         domains
             .into_iter()
-            .map(|(slug, mut domain)| {
-                domain.dump_built_at.clone_from(&built_at);
-                let text = domain_file(&domain)?;
-                let path = self.output_dir.join(format!("{slug}.json"));
-                fs::write(&path, &text).with_context(|| format!("writing {}", path.display()))?;
-                let sidecar = self.output_dir.join(format!("{slug}.json.license"));
-                fs::write(&sidecar, LICENCE_SIDECAR)
-                    .with_context(|| format!("writing {}", sidecar.display()))?;
-                let piste_km = domain
-                    .km
-                    .iter()
-                    .filter(|(category, _)| **category != WayCategory::Lift)
-                    .map(|(_, km)| km)
-                    .sum();
-                Ok(WrittenDomain {
-                    slug,
-                    ways: domain.ways.len(),
-                    piste_km,
-                    skimap: domain.skimap.as_ref().map(|id| id.as_str().to_owned()),
-                    figures: domain.key_figures(),
-                    bytes: text.len(),
-                    dump_built_at: domain.dump_built_at,
-                })
-            })
+            .map(|(slug, domain)| self.write_domain(&self.output_dir, slug, domain, &built_at))
             .collect()
+    }
+
+    /// Writes the domain file of the station `slug` in `directory`, dated by `built_at`.
+    fn write_domain(
+        &self,
+        directory: &Path,
+        slug: String,
+        mut domain: SkiDomain,
+        built_at: &Option<DumpTime>,
+    ) -> Result<WrittenDomain> {
+        domain.dump_built_at.clone_from(built_at);
+        let text = domain_file(&domain)?;
+        let path = directory.join(format!("{slug}.json"));
+        fs::write(&path, &text).with_context(|| format!("writing {}", path.display()))?;
+        let piste_km = domain
+            .km
+            .iter()
+            .filter(|(category, _)| **category != WayCategory::Lift)
+            .map(|(_, km)| km)
+            .sum();
+        Ok(WrittenDomain {
+            slug,
+            ways: domain.ways.len(),
+            piste_km,
+            skimap: domain.skimap.as_ref().map(|id| id.as_str().to_owned()),
+            figures: domain.key_figures(),
+            bytes: text.len(),
+            dump_built_at: domain.dump_built_at,
+        })
+    }
+
+    /// Writes the domain file of every station of the catalogue (`stations/*.json`, written by
+    /// [`Generator::write_stations`]) in the `domains` directory next to the cache of the dump,
+    /// which git ignores: the files of a continent are too many for the repository. A station
+    /// whose ski area lacks a piste or a lift gets no file and is returned with the reason.
+    ///
+    /// # Errors
+    ///
+    /// When the dump cannot be downloaded or read, when a station of the catalogue names no ski
+    /// area of the dump or several (run `make stations` on the same dump first), and when a file
+    /// cannot be read or written.
+    pub async fn write_catalogue_domains(&self) -> Result<(Vec<WrittenDomain>, Vec<String>)> {
+        self.refresh_dump().await?;
+        let built_at = self.cached_build_time();
+        let catalogue_dir = self
+            .output_dir
+            .parent()
+            .context("the directory of the domain files has no parent")?
+            .join("stations");
+        let mut files: Vec<PathBuf> = fs::read_dir(&catalogue_dir)
+            .with_context(|| format!("reading {}", catalogue_dir.display()))?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<std::io::Result<_>>()
+            .with_context(|| format!("reading {}", catalogue_dir.display()))?;
+        files.retain(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        });
+        files.sort();
+        let mut stations = Vec::new();
+        for path in files {
+            let text =
+                fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+            let listed: Vec<catalogue::CatalogueStation> = serde_json::from_str(&text)
+                .with_context(|| format!("reading {}", path.display()))?;
+            stations.extend(listed.into_iter().map(|station| Station {
+                slug: station.slug,
+                nom: station.nom,
+                pays: station.pays,
+                lat: station.lat,
+                lon: station.lon,
+                alt: station.alt,
+                ski_area: Some(station.ski_area),
+                region: station.region,
+            }));
+        }
+        let directory = self
+            .cache_dir
+            .parent()
+            .context("the cache of the dump has no parent")?
+            .join("domains");
+        fs::create_dir_all(&directory)
+            .with_context(|| format!("creating {}", directory.display()))?;
+        let mut written = Vec::new();
+        let mut left_out = Vec::new();
+        let domains = domain_of_each(
+            self.open(SKI_AREAS)?,
+            self.open(RUNS)?,
+            self.open(LIFTS)?,
+            &stations,
+        )?;
+        for (slug, domain) in domains {
+            match domain {
+                Ok(domain) => written.push(self.write_domain(&directory, slug, domain, &built_at)?),
+                Err(error) => left_out.push(error.to_string()),
+            }
+        }
+        Ok((written, left_out))
+    }
+
+    /// Downloads the dump when the cache has none of today, then writes the catalogue of the
+    /// stations of `countries`: `stations/{country}.json` for each country that has a
+    /// station, and `slugs.json`, next to the directory of the domain files.
+    ///
+    /// The lock of the slugs is `slugs.json` as it stands, with the slugs of the stations of
+    /// `data/stations.json` added: a station already published keeps its address.
+    ///
+    /// # Errors
+    ///
+    /// When the dump cannot be downloaded or read, and when a file cannot be read or written.
+    pub async fn write_stations(&self, countries: &[&str]) -> Result<catalogue::Catalogue> {
+        self.refresh_dump().await?;
+        let data_dir = self
+            .output_dir
+            .parent()
+            .context("the directory of the domain files has no parent")?;
+        let lock_path = data_dir.join("slugs.json");
+        let mut lock: BTreeMap<String, String> = match fs::read_to_string(&lock_path) {
+            Ok(text) => serde_json::from_str(&text)
+                .with_context(|| format!("reading {}", lock_path.display()))?,
+            Err(error) if error.kind() == ErrorKind::NotFound => BTreeMap::new(),
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading {}", lock_path.display()));
+            }
+        };
+        for station in FIRST_STATIONS.iter() {
+            if let Some(reference) = &station.ski_area {
+                lock.entry(reference.clone())
+                    .or_insert_with(|| station.slug.clone());
+            }
+        }
+        let found = catalogue::catalogue(self.open(SKI_AREAS)?, countries, &lock)?;
+        let directory = data_dir.join("stations");
+        fs::create_dir_all(&directory)
+            .with_context(|| format!("creating {}", directory.display()))?;
+        for (country, stations) in &found.stations {
+            let name = format!("{}.json", country.to_ascii_lowercase());
+            let path = directory.join(&name);
+            fs::write(&path, catalogue::catalogue_file(stations)?)
+                .with_context(|| format!("writing {}", path.display()))?;
+        }
+        let mut text = serde_json::to_string_pretty(&found.slugs)?;
+        text.push('\n');
+        fs::write(&lock_path, text).with_context(|| format!("writing {}", lock_path.display()))?;
+        Ok(found)
     }
 
     /// File of the cache that holds `dataset`, compressed as it was received.
@@ -1229,9 +1374,9 @@ impl Generator {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUILD_TIME, Collected, DATASETS, DumpError, EARTH_RADIUS_METRES, Generator,
-        LICENCE_SIDECAR, LiftTrace, Position, REQUEST_MARKER, build_time_of, distance_metres,
-        domain_file, domain_of, domains_from_dump, lift_count,
+        BUILD_TIME, Collected, DATASETS, DumpError, EARTH_RADIUS_METRES, Generator, LiftTrace,
+        Position, REQUEST_MARKER, build_time_of, distance_metres, domain_file, domain_of,
+        domains_from_dump, lift_count,
     };
     use axum::Router;
     use axum::extract::{Path, State};
@@ -1244,7 +1389,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::SystemTime;
     use ubac_core::domain::{DumpTime, KeyFigures, SkiDomain, SkimapId, WayCategory};
-    use ubac_core::stations::{STATIONS, Station, lire_stations};
+    use ubac_core::stations::{FIRST_STATIONS, Station, lire_stations};
 
     /// Real features of the OpenSkiData dump of 2026-12-16 (format 16.0.0), whole, in the layout
     /// of the dump. The ski areas of Gourette, Grand Tourmalet and Artouste; eight of their runs,
@@ -1758,7 +1903,7 @@ mod tests {
     #[test]
     fn committed_domain_files_are_the_ones_the_generator_writes() {
         let directory = Generator::for_repository().output_dir;
-        for station in STATIONS.iter() {
+        for station in FIRST_STATIONS.iter() {
             let path = directory.join(format!("{}.json", station.slug));
             let committed = fs::read_to_string(&path)
                 .unwrap_or_else(|error| panic!("should read {}: {error}", path.display()));
@@ -2254,11 +2399,5 @@ mod tests {
             generator.cached_build_time().as_ref().map(DumpTime::as_str),
             Some(BUILT_AT)
         );
-    }
-
-    #[test]
-    fn licence_sidecar_names_the_odbl() {
-        assert!(LICENCE_SIDECAR.contains("SPDX-License-Identifier: ODbL-1.0\n"));
-        assert!(LICENCE_SIDECAR.starts_with("SPDX-FileCopyrightText: OpenStreetMap contributors"));
     }
 }

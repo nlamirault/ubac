@@ -1,0 +1,10 @@
+[
+  {"slug":"alpine-world-oss","nom":"Alpine World (Oss)","pays":"NL","region":"NL-NB","lat":51.753,"lon":5.558,"alt":20,"ski_area":"skimap.org:18366"},
+  {"slug":"de-schans","nom":"De Schans","pays":"NL","region":"NL-NB","lat":51.669,"lon":5.646,"alt":34,"ski_area":"openstreetmap:way/261212826"},
+  {"slug":"de-uithof","nom":"De Uithof","pays":"NL","region":"NL-ZH","lat":52.038,"lon":4.24,"alt":1,"ski_area":"openstreetmap:way/1578226098"},
+  {"slug":"skicentrum-drechtsteden","nom":"Skicentrum Drechtsteden","pays":"NL","region":"NL-ZH","lat":51.818,"lon":4.748,"alt":12,"ski_area":"openstreetmap:relation/11123394"},
+  {"slug":"skipiste-nieuwegein","nom":"Skipiste Nieuwegein","pays":"NL","region":"NL-UT","lat":52.035,"lon":5.06,"alt":12,"ski_area":"openstreetmap:way/46337858"},
+  {"slug":"snowworld-landgraaf","nom":"SnowWorld Landgraaf","pays":"NL","region":"NL-LI","lat":50.875,"lon":6.022,"alt":187,"ski_area":"openstreetmap:way/283482300"},
+  {"slug":"snowworld-zoetermeer","nom":"SnowWorld Zoetermeer","pays":"NL","region":"NL-ZH","lat":52.071,"lon":4.458,"alt":6,"ski_area":"openstreetmap:way/44685627"},
+  {"slug":"vallei-53","nom":"Vallei 53","pays":"NL","region":"NL-OV","lat":52.179,"lon":6.829,"alt":42,"ski_area":"skimap.org:18365"}
+]

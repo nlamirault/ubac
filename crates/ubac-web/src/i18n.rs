@@ -99,6 +99,9 @@ catalogue! {
     nav_all_map, open_full_map, full_map_title, full_map_description, full_map_heading,
     full_map_note, full_map_lead, near_me, near_me_failed, your_position, close,
     map_marker_label, map_cluster_label, scale_label, scale_zero, scale_range, scale_from,
+    // Search page.
+    search_button, search_title, search_description, search_heading, search_prompt,
+    search_none, search_found_one, search_found_other, search_first, search_results,
 }
 
 /// The catalogue of `lang`.

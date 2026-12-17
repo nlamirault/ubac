@@ -77,8 +77,11 @@ files and deploy. A station page shows the new domain within a day, the time a b
   (824 KiB), far from the 64 MiB a Worker may weigh.
 
 The domain files are a part of the OpenSkiData dump, under the
-[Open Database License](https://opendatacommons.org/licenses/odbl/) like the OpenStreetMap data it comes from: each
-has its `.license` file, and the station page credits OpenSkiData, OpenSkiMap.org, the OpenStreetMap contributors
+[Open Database License](https://opendatacommons.org/licenses/odbl/) like the OpenStreetMap data it comes from, and so
+are the station files of `data/stations` and `data/slugs.json`, written from the same dump (© OpenStreetMap
+contributors, OpenSkiMap.org, Skimap.org). The country names of `data/pays.json` and `data/countries-*.json` come
+from the Unicode CLDR, under the [Unicode License v3](https://www.unicode.org/license.txt) (© Unicode, Inc.). The
+rest of the repository is under the Apache License 2.0. The station page credits OpenSkiData, OpenSkiMap.org, the OpenStreetMap contributors
 and Skimap.org. The generator needs nothing but the Rust toolchain: it is the binary of its own crate
 (`crates/ubac-openskidata`), which the site does not depend on and which is not compiled into the Worker.
 

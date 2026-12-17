@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+name: Publish / Domains
+
+# Builds the domain file of every station of data/stations from the OpenSkiData dump, and sends
+# them to the R2 bucket the Worker reads. OpenSkiData asks for one automated download a day at
+# most: the schedule is weekly, and a manual run is the only other trigger.
+on:
+  schedule:
+  - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two runs at once: the second waits, it does not cancel an upload half done.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish the domains
+    runs-on: ubuntu-latest
+    # Forks have neither the bucket nor the secrets.
+    if: github.repository == 'nlamirault/ubac'
+    timeout-minutes: 60
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Install the pinned Rust toolchain
+      run: rustup toolchain install
+
+    - name: Cache cargo registry and build
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+    # Downloads the dump, then writes .cache/domains. No credential in this step.
+    - name: Build the domain files
+      run: make domains-catalogue
+
+    # The Cloudflare CLI is in beta and renames commands between releases: the version is pinned.
+    - name: Install the Cloudflare CLI
+      run: npm install --global cf@0.15.0
+
+    # An account API token with the permission "Workers R2 Storage: Edit", and nothing else.
+    - name: Send the domain files to R2
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        CF_SEND_TELEMETRY: "false"
+      run: make domains-publish

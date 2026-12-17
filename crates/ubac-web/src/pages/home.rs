@@ -12,6 +12,12 @@ use crate::i18n::{Lang, Messages, fill, messages, plural};
 use askama::Template;
 use ubac_core::stations::{Station, country_name};
 
+/// The most stations the scrolling ribbon names: the first of its order. The ribbon scrolls its
+/// whole width in a fixed time (`.defile` of `web/style.css`, 40 s), so its speed grows with its
+/// length: with a dozen stations each one stays readable, with every station of a country none
+/// is. The policy of the site forbids a `style` attribute, so the page cannot set the time.
+pub(super) const RIBBON_STATIONS: usize = 12;
+
 /// A station of the scrolling ribbon, with its value.
 #[derive(Debug, PartialEq)]
 pub(super) struct Tag<'a> {
@@ -56,7 +62,8 @@ pub(super) struct HomePage<'a> {
     figure: String,
     temperatures: String,
     detail: Option<Detail>,
-    /// Snow on the ground of every station today, from the highest to the lowest.
+    /// Snow on the ground today of the [`RIBBON_STATIONS`] stations that have the most, from
+    /// the highest to the lowest.
     ribbon: Vec<Tag<'a>>,
     countries: Vec<CountryCard<'a>>,
 }
@@ -182,6 +189,7 @@ impl<'a> HomePage<'a> {
         sorted.sort_by(|a, b| highest_first(ground(a), ground(b)));
         self.ribbon = sorted
             .into_iter()
+            .take(RIBBON_STATIONS)
             .map(|station| Tag {
                 name: &station.station.nom,
                 value: format!("{} cm", number(lang, ground(station))),

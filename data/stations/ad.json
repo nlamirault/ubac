@@ -1,0 +1,6 @@
+[
+  {"slug":"canaro","nom":"Canaro","pays":"AD","region":"AD-02","lat":42.579,"lon":1.661,"alt":2138,"ski_area":"openstreetmap:relation/5381952"},
+  {"slug":"grandvalira","nom":"GrandValira","pays":"AD","region":"AD-03","lat":42.55,"lon":1.669,"alt":2147,"ski_area":"openstreetmap:relation/3445954"},
+  {"slug":"ordino-arcalis","nom":"Ordino-Arcalis","pays":"AD","region":"AD-05","lat":42.628,"lon":1.489,"alt":2284,"ski_area":"openstreetmap:relation/4638282"},
+  {"slug":"pal-arinsal","nom":"Pal-Arinsal","pays":"AD","region":"AD-04","lat":42.546,"lon":1.453,"alt":2024,"ski_area":"openstreetmap:relation/4638280"}
+]
