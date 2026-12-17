@@ -6,7 +6,7 @@
 //! to the script of the page, which reads where the station is in the page.
 use super::frame::{Frame, localized};
 use super::milliers;
-use crate::domain::{DomainSummary, domain_summary};
+use crate::domain::DomainSummary;
 use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay,
 };
@@ -810,6 +810,7 @@ pub(super) struct StationPage<'a> {
 impl<'a> StationPage<'a> {
     /// The page of `station` in `lang`, with the figures of `bulletin` (its own bulletin) and
     /// `summary` when the services answered.
+    #[cfg(test)]
     pub(super) fn new(
         lang: Lang,
         station: &'a Station,
@@ -817,22 +818,29 @@ impl<'a> StationPage<'a> {
         bulletin: Option<&StationBulletin>,
         summary: Option<&'a Summary>,
     ) -> Self {
+        let domain = crate::domain::domain_summary(&station.slug);
+        Self::with_domain(lang, station, origin, bulletin, summary, domain.as_ref())
+    }
+
+    /// The page of [`StationPage::new`], with the key figures of `domain` in place of those of
+    /// the embedded domain file: for a station whose file is kept out of the binary.
+    pub(super) fn with_domain(
+        lang: Lang,
+        station: &'a Station,
+        origin: &str,
+        bulletin: Option<&StationBulletin>,
+        summary: Option<&'a Summary>,
+        domain: Option<&DomainSummary>,
+    ) -> Self {
         let t = messages(lang);
         let country = country_name(lang, &station.pays);
         let altitude = milliers(lang, station.alt);
         let path = format!("/resort/{}", station.slug);
-        let domain = domain_summary(&station.slug);
         // The altitudes of the forecast: those of the bulletin when there is one, and those the
         // page would have asked for otherwise, so the notes never name another altitude than
         // the figures next to them.
         let altitudes = bulletin.map_or_else(
-            || {
-                Altitudes::new(
-                    station.alt,
-                    domain.as_ref().and_then(|domain| domain.bottom_m),
-                    domain.as_ref().and_then(|domain| domain.top_m),
-                )
-            },
+            || Altitudes::with(station, domain),
             |bulletin| match &bulletin.lower {
                 Some(lower) => Altitudes::BottomAndTop {
                     bottom: lower.altitude_m,
@@ -871,18 +879,16 @@ impl<'a> StationPage<'a> {
             title: fill(t.resort_title, &named),
             description: either(t.resort_description_both, t.resort_description),
             back: fill(t.back_to_country, &named),
-            key_figures: key_figures(lang, domain.as_ref()),
+            key_figures: key_figures(lang, domain),
             forecast_around: either(t.forecast_at_both, t.forecast_around),
             week_note: either(t.week_note_both, t.week_note),
             forecast_fetched: bulletin.and_then(|bulletin| forecast_fetched(lang, bulletin)),
-            domain_dated: domain_dated(lang, domain.as_ref()),
+            domain_dated: domain_dated(lang, domain),
             lat: station.lat,
             lon: station.lon,
             figures: bulletin.and_then(|bulletin| Figures::new(lang, bulletin)),
             summary: summary.map(|summary| SummaryView::new(lang, summary)),
-            piste_bar: domain
-                .as_ref()
-                .and_then(|domain| PisteBar::new(lang, domain.km())),
+            piste_bar: domain.and_then(|domain| PisteBar::new(lang, domain.km())),
             // The keys of `runs` are the fields of `km` in the answer of /api/domain/{slug}.
             script_messages: serde_json::json!({
                 "runs": {
@@ -928,7 +934,7 @@ mod tests {
     use askama::Template as _;
     use std::collections::BTreeMap;
     use ubac_core::domain::WayCategory;
-    use ubac_core::stations::STATIONS;
+    use ubac_core::stations::FIRST_STATIONS;
     use ubac_core::status::Timestamp;
 
     /// Labels and values of some tiles.
@@ -1122,7 +1128,7 @@ mod tests {
     // languages, and none of them is empty.
     #[test]
     fn bar_of_every_station_is_filled_from_end_to_end() {
-        for station in STATIONS.iter() {
+        for station in FIRST_STATIONS.iter() {
             let km = domain_km(&station.slug);
             for lang in Lang::ALL {
                 let bar = PisteBar::new(lang, &km).expect("should have pistes");

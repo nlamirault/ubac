@@ -1,0 +1,18 @@
+[
+  {"slug":"bansko","nom":"Bansko","pays":"BG","region":"BG-01","lat":41.784,"lon":23.447,"alt":1754,"ski_area":"openstreetmap:relation/6938879"},
+  {"slug":"beklemeto","nom":"Beklemeto","pays":"BG","region":"BG-11","lat":42.786,"lon":24.625,"alt":1347,"ski_area":"openstreetmap:way/1588407564"},
+  {"slug":"borovets","nom":"Borovets","pays":"BG","region":"BG-22","lat":42.238,"lon":23.596,"alt":1934,"ski_area":"openstreetmap:relation/10622878"},
+  {"slug":"buzludzha","nom":"Buzludzha","pays":"BG","region":"BG-24","lat":42.738,"lon":25.399,"alt":1352,"ski_area":"openstreetmap:way/1588391749"},
+  {"slug":"chepelare","nom":"Чепеларе","pays":"BG","region":"BG-21","lat":41.701,"lon":24.673,"alt":1515,"ski_area":"openstreetmap:way/144869848"},
+  {"slug":"dobrinishte","nom":"Dobrinishte","pays":"BG","region":"BG-01","lat":41.747,"lon":23.535,"alt":1859,"ski_area":"openstreetmap:way/45754276"},
+  {"slug":"govedartsi","nom":"Govedartsi","pays":"BG","region":"BG-22","lat":42.234,"lon":23.464,"alt":1500,"ski_area":"openstreetmap:way/1588387860"},
+  {"slug":"kartala","nom":"Kartala","pays":"BG","region":"BG-01","lat":42.031,"lon":23.355,"alt":1841,"ski_area":"openstreetmap:way/1588388572"},
+  {"slug":"malyovitsa","nom":"Malyovitsa","pays":"BG","region":"BG-22","lat":42.21,"lon":23.392,"alt":1841,"ski_area":"openstreetmap:way/1587506818"},
+  {"slug":"osogovo","nom":"Osogovo","pays":"BG","region":"BG-10","lat":42.196,"lon":22.619,"alt":1729,"ski_area":"openstreetmap:way/1588389525"},
+  {"slug":"pamporovo","nom":"Pamporovo","pays":"BG","region":"BG-21","lat":41.646,"lon":24.674,"alt":1693,"ski_area":"openstreetmap:way/98508528"},
+  {"slug":"panichishte","nom":"Panichishte","pays":"BG","region":"BG-10","lat":42.23,"lon":23.321,"alt":1837,"ski_area":"openstreetmap:way/1588406500"},
+  {"slug":"pista-kh-zdravets-malka","nom":"писта х. \"Здравец\" - малка","pays":"BG","region":"BG-16","lat":42.004,"lon":24.693,"alt":1235,"ski_area":"openstreetmap:way/204916580"},
+  {"slug":"semkovo","nom":"Semkovo","pays":"BG","region":"BG-01","lat":42.044,"lon":23.536,"alt":1636,"ski_area":"openstreetmap:way/1587507039"},
+  {"slug":"uzana","nom":"Uzana","pays":"BG","region":"BG-07","lat":42.749,"lon":25.231,"alt":1299,"ski_area":"openstreetmap:way/1588389198"},
+  {"slug":"vitosha","nom":"Vitosha","pays":"BG","region":"BG-23","lat":42.576,"lon":23.291,"alt":1889,"ski_area":"openstreetmap:way/1274875129"}
+]

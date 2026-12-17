@@ -1,0 +1,23 @@
+[
+  {"slug":"cerkno","nom":"Cerkno","pays":"SI","lat":46.166,"lon":14.057,"alt":1118,"ski_area":"openstreetmap:relation/4675004"},
+  {"slug":"gace","nom":"Gače","pays":"SI","lat":45.665,"lon":15.09,"alt":701,"ski_area":"skimap.org:12881"},
+  {"slug":"golte","nom":"Golte","pays":"SI","lat":46.372,"lon":14.892,"alt":1426,"ski_area":"openstreetmap:way/541164455"},
+  {"slug":"izver","nom":"Izver","pays":"SI","lat":45.754,"lon":14.642,"alt":567,"ski_area":"skimap.org:18470"},
+  {"slug":"janina","nom":"Janina","pays":"SI","lat":46.236,"lon":15.645,"alt":301,"ski_area":"skimap.org:19535"},
+  {"slug":"javornik","nom":"Javornik","pays":"SI","lat":45.9,"lon":14.081,"alt":846,"ski_area":"openstreetmap:relation/14413831"},
+  {"slug":"kope","nom":"Kope","pays":"SI","lat":46.505,"lon":15.212,"alt":1119,"ski_area":"openstreetmap:relation/4026597"},
+  {"slug":"kozji-hrbet","nom":"Kozji Hrbet","pays":"SI","lat":46.267,"lon":13.961,"alt":572,"ski_area":"openstreetmap:relation/14397704"},
+  {"slug":"kranjska-gora","nom":"Kranjska Gora","pays":"SI","lat":46.471,"lon":13.738,"alt":1177,"ski_area":"openstreetmap:way/477747650"},
+  {"slug":"krvavec","nom":"Krvavec","pays":"SI","lat":46.299,"lon":14.53,"alt":1718,"ski_area":"openstreetmap:relation/4594387"},
+  {"slug":"marela","nom":"Marela","pays":"SI","lat":46.131,"lon":14.945,"alt":683,"ski_area":"openstreetmap:relation/14404063"},
+  {"slug":"mojstrana","nom":"Mojstrana","pays":"SI","lat":46.458,"lon":13.945,"alt":706,"ski_area":"openstreetmap:way/477540688"},
+  {"slug":"pokljuka","nom":"Pokljuka","pays":"SI","lat":46.351,"lon":13.933,"alt":1388,"ski_area":"openstreetmap:relation/14413833"},
+  {"slug":"rogla","nom":"Rogla","pays":"SI","lat":46.459,"lon":15.35,"alt":1288,"ski_area":"openstreetmap:way/1577841752"},
+  {"slug":"rudno","nom":"Rudno","pays":"SI","lat":46.237,"lon":14.167,"alt":531,"ski_area":"openstreetmap:relation/14413832"},
+  {"slug":"smucisca-mariborsko-pohorje","nom":"Smučišča Mariborsko Pohorje","pays":"SI","lat":46.511,"lon":15.554,"alt":820,"ski_area":"openstreetmap:relation/4594932"},
+  {"slug":"soriska-planina","nom":"Soriška planina","pays":"SI","lat":46.236,"lon":14.008,"alt":1404,"ski_area":"openstreetmap:way/925191898"},
+  {"slug":"stari-vrh","nom":"Stari Vrh","pays":"SI","lat":46.175,"lon":14.186,"alt":890,"ski_area":"openstreetmap:relation/4576142"},
+  {"slug":"velika-planina","nom":"Velika planina","pays":"SI","lat":46.301,"lon":14.636,"alt":1536,"ski_area":"openstreetmap:way/588982214"},
+  {"slug":"vogel","nom":"Vogel","pays":"SI","lat":46.265,"lon":13.822,"alt":1176,"ski_area":"openstreetmap:relation/4576014"},
+  {"slug":"zatrnik","nom":"Zatrnik","pays":"SI","lat":46.371,"lon":14.028,"alt":922,"ski_area":"openstreetmap:relation/16143332"}
+]

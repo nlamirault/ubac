@@ -1,0 +1,15 @@
+[
+  {"slug":"aleksandar-club","nom":"Aleksandar Club","pays":"RS","region":"RS-00","lat":44.779,"lon":20.428,"alt":152,"ski_area":"openstreetmap:way/1588412489"},
+  {"slug":"avantura-park","nom":"Avantura park","pays":"RS","region":"RS-16","lat":43.723,"lon":19.698,"alt":1226,"ski_area":"openstreetmap:relation/13472638"},
+  {"slug":"divcibare","nom":"Divčibare","pays":"RS","region":"RS-09","lat":44.1,"lon":20.0,"alt":1003,"ski_area":"openstreetmap:relation/12749936"},
+  {"slug":"goc-banjska-strana","nom":"Goč (Banjska strana)","pays":"RS","region":"RS-18","lat":43.561,"lon":20.761,"alt":748,"ski_area":"openstreetmap:way/1588409676"},
+  {"slug":"goc-kraljevacka-strana","nom":"Goč (Kraljevačka strana)","pays":"RS","region":"RS-18","lat":43.558,"lon":20.845,"alt":1056,"ski_area":"openstreetmap:way/1588409275"},
+  {"slug":"kopaonik","nom":"Kopaonik","pays":"RS","region":"RS-18","lat":43.297,"lon":20.836,"alt":1662,"ski_area":"openstreetmap:way/1245646562"},
+  {"slug":"kraljevica","nom":"Kraljevica","pays":"RS","region":"RS-15","lat":43.894,"lon":22.283,"alt":181,"ski_area":"openstreetmap:way/1588412211"},
+  {"slug":"lukovska-banja","nom":"Lukovska Banja","pays":"RS","region":"RS-21","lat":43.162,"lon":21.037,"alt":794,"ski_area":"openstreetmap:way/1588413155"},
+  {"slug":"ski-center-stara-planina","nom":"Ski Center Stara planina","pays":"RS","region":"RS-15","lat":43.368,"lon":22.607,"alt":1494,"ski_area":"openstreetmap:relation/10374103"},
+  {"slug":"ski-tsentar-kopaonik","nom":"Ски центар Копаоник","pays":"RS","region":"RS-18","lat":43.294,"lon":20.83,"alt":1527,"ski_area":"openstreetmap:relation/10372357"},
+  {"slug":"ski-tsentar-zhari","nom":"Ски центар Жари","pays":"RS","region":"RS-16","lat":43.223,"lon":19.963,"alt":1294,"ski_area":"openstreetmap:way/1460576052"},
+  {"slug":"skijaliste-putevi-nova-varos","nom":"Skijalište Putevi Nova Varoš","pays":"RS","region":"RS-16","lat":43.455,"lon":19.813,"alt":1096,"ski_area":"openstreetmap:relation/10600063"},
+  {"slug":"tornik","nom":"Tornik","pays":"RS","region":"RS-16","lat":43.665,"lon":19.643,"alt":1296,"ski_area":"openstreetmap:relation/3920815"}
+]

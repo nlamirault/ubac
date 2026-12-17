@@ -24,6 +24,10 @@ pub struct Station {
     pub lon: f64,
     /// Altitude de référence, en mètres.
     pub alt: u32,
+    /// ISO 3166-2 code of the region of the station, such as `FR-64`, for a station of the
+    /// catalogue (`data/stations/{country}.json`). It is never written, as `ski_area`.
+    #[serde(default, skip_serializing)]
+    pub region: Option<String>,
     /// The OpenSkiData ski area of the station, named by one of its sources:
     /// `openstreetmap:relation/4631854` or `skimap.org:863`. The identifier of a ski area in
     /// OpenSkiData is a hash that changes with every build, and OpenSkiData says to join on a
@@ -46,12 +50,48 @@ pub fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
     serde_json::from_str(texte)
 }
 
-/// Stations suivies, lues une seule fois, au premier accès.
+/// The stations of `stations.json`, read once: the first stations of the site, written by hand.
+/// Their domain files are in the repository (`data/domains`) and embedded in the server.
 ///
 /// La lecture ne peut pas échouer à l'exécution : le texte est figé dans le binaire à la
 /// compilation, et le test `le_fichier_des_stations_est_lisible_et_sans_doublon` le lit en entier.
-pub static STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
+pub static FIRST_STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
     lire_stations(DONNEES_STATIONS).expect("should parse the embedded stations.json")
+});
+
+/// The catalogue files of the countries the site covers whole, embedded at compile time.
+/// `make stations` writes them from the OpenSkiData dump, one file per country: a new country is
+/// one line here. Their domain files are not in the repository: the server reads them from
+/// where its `DomainFiles` says.
+const CATALOGUES: &[&str] = &[include_str!("../../../data/stations/fr.json")];
+
+/// The stations of `first` followed by those of each text of `catalogues` the list does not hold
+/// yet. A station of a catalogue is left out when a station before it has its slug or its ski
+/// area: the hand-written station stays, with its own place and altitude.
+fn with_catalogues(first: Vec<Station>, catalogues: &[&str]) -> serde_json::Result<Vec<Station>> {
+    let mut stations = first;
+    for catalogue in catalogues {
+        for station in lire_stations(catalogue)? {
+            let known = stations.iter().any(|other| {
+                other.slug == station.slug
+                    || (station.ski_area.is_some() && other.ski_area == station.ski_area)
+            });
+            if !known {
+                stations.push(station);
+            }
+        }
+    }
+    Ok(stations)
+}
+
+/// Every station of the site, read once, at the first access: the stations of `stations.json`,
+/// then those of the catalogues.
+///
+/// The reading cannot fail at run time: the texts are fixed in the binary at compile time, and
+/// the test `every_catalogue_is_read_and_adds_stations` reads them whole.
+pub static STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
+    let first = lire_stations(DONNEES_STATIONS).expect("should parse the embedded stations.json");
+    with_catalogues(first, CATALOGUES).expect("should parse the embedded station catalogues")
 });
 
 /// Station désignée par son slug, s'il existe.
@@ -154,8 +194,9 @@ pub fn stations_in_country(code: &str) -> Vec<&'static Station> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ANCIENNES_POSITIONS, DONNEES_PAYS, DONNEES_STATIONS, STATIONS, country_data, country_name,
-        lire_pays, lire_stations, nom_pays, slug_ancienne_position, station_par_slug,
+        ANCIENNES_POSITIONS, CATALOGUES, DONNEES_PAYS, DONNEES_STATIONS, FIRST_STATIONS, STATIONS,
+        country_data, country_name, lire_pays, lire_stations, nom_pays, slug_ancienne_position,
+        station_par_slug, stations_in_country, with_catalogues,
     };
     use crate::lang::Lang;
     use std::collections::HashSet;
@@ -242,6 +283,66 @@ mod tests {
                 "two stations share the ski area {reference}"
             );
         }
+    }
+
+    #[test]
+    fn every_catalogue_is_read_and_adds_stations() {
+        for catalogue in CATALOGUES {
+            let stations = lire_stations(catalogue).expect("should parse the catalogue");
+            assert!(!stations.is_empty(), "a catalogue without a station");
+        }
+
+        assert!(STATIONS.len() > FIRST_STATIONS.len() + 200);
+        assert!(stations_in_country("fr").len() > 200);
+        for (first, station) in FIRST_STATIONS.iter().zip(STATIONS.iter()) {
+            assert_eq!(
+                first.slug, station.slug,
+                "the first stations keep their place"
+            );
+            assert_eq!(first.lat.to_bits(), station.lat.to_bits(), "{}", first.slug);
+            assert_eq!(first.alt, station.alt, "{}", first.slug);
+        }
+    }
+
+    #[test]
+    fn every_station_of_the_site_has_its_own_slug_and_ski_area() {
+        let mut slugs = HashSet::new();
+        let mut ski_areas = HashSet::new();
+        for station in STATIONS.iter() {
+            assert!(
+                slugs.insert(station.slug.as_str()),
+                "slug twice: {}",
+                station.slug
+            );
+            assert!(
+                slug_ancienne_position(&station.slug).is_none(),
+                "slug read as an old numeric address: {}",
+                station.slug
+            );
+            let ski_area = station.ski_area.as_deref().expect("should name a ski area");
+            assert!(ski_areas.insert(ski_area), "ski area twice: {ski_area}");
+            assert_ne!(nom_pays(&station.pays), station.pays, "{}", station.slug);
+        }
+    }
+
+    #[test]
+    fn catalogue_station_already_known_is_left_out() {
+        let first = lire_stations(
+            r#"[{"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "ski_area": "openstreetmap:relation/1"}]"#,
+        )
+        .expect("should read the first stations");
+        let catalogue = r#"[
+            {"slug": "gourette", "nom": "Same slug", "pays": "FR", "lat": 1.0, "lon": 1.0, "alt": 1, "ski_area": "openstreetmap:relation/2"},
+            {"slug": "other", "nom": "Same ski area", "pays": "FR", "lat": 2.0, "lon": 2.0, "alt": 2, "ski_area": "openstreetmap:relation/1"},
+            {"slug": "artouste", "nom": "Artouste", "pays": "FR", "region": "FR-64", "lat": 3.0, "lon": 3.0, "alt": 3, "ski_area": "openstreetmap:relation/3"}
+        ]"#;
+
+        let stations = with_catalogues(first, &[catalogue]).expect("should read the catalogue");
+
+        let names: Vec<&str> = stations.iter().map(|s| s.nom.as_str()).collect();
+        assert_eq!(names, ["Gourette", "Artouste"]);
+        assert_eq!(stations[1].region.as_deref(), Some("FR-64"));
+        assert!(with_catalogues(Vec::new(), &["{"]).is_err());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! The page of a country: its bulletin for one measure on one day, the stations sorted by that
 //! measure, and the links to the other measures and days.
 use super::frame::{Frame, MAP_PATH, localized};
-use super::home::{Tag, country_codes};
+use super::home::{RIBBON_STATIONS, Tag, country_codes};
 use super::milliers;
 use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse};
 use crate::format::{
@@ -384,6 +384,7 @@ impl<'a> Figures<'a> {
         by_measure.sort_by(|a, b| highest_first(on(a), on(b)));
         let ribbon = by_measure
             .iter()
+            .take(RIBBON_STATIONS)
             .map(|station| Tag {
                 name: &station.station.nom,
                 value: measure.value(lang, &station.jours[day]),

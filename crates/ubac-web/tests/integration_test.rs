@@ -655,7 +655,7 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
          https://tiles.maptoolkit.org https://icons.maptoolkit.org \
          https://styles.maptoolkit.org https://fonts.maptoolkit.org; \
          font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
-         form-action 'none'; frame-ancestors 'none'",
+         form-action 'self'; frame-ancestors 'none'",
     ),
     ("x-content-type-options", "nosniff"),
     ("referrer-policy", "strict-origin-when-cross-origin"),

@@ -1,0 +1,5 @@
+[
+  {"slug":"milzkalns","nom":"Milzkalns","pays":"LV","region":"LV-029","lat":57.002,"lon":23.206,"alt":90,"ski_area":"openstreetmap:way/1386987045"},
+  {"slug":"ozolkalns","nom":"Ozolkalns","pays":"LV","region":"LV-008","lat":57.295,"lon":25.223,"alt":65,"ski_area":"skimap.org:17506"},
+  {"slug":"riekstukalns","nom":"Riekstukalns","pays":"LV","region":"LV-013","lat":56.775,"lon":24.402,"alt":59,"ski_area":"skimap.org:14040"}
+]

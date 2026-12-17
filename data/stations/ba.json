@@ -1,0 +1,13 @@
+[
+  {"slug":"igrista-olimpijski-centar","nom":"Igrišta olimpijski centar","pays":"BA","region":"BA-SRP","lat":44.151,"lon":18.925,"alt":1182,"ski_area":"openstreetmap:relation/10515624"},
+  {"slug":"jahorina-olimpijski-centar","nom":"Jahorina olimpijski centar","pays":"BA","region":"BA-SRP","lat":43.726,"lon":18.57,"alt":1592,"ski_area":"openstreetmap:relation/10350897"},
+  {"slug":"javor-ski-srebrenica","nom":"Javor ski Srebrenica","pays":"BA","region":"BA-SRP","lat":44.065,"lon":19.322,"alt":808,"ski_area":"openstreetmap:relation/15476564"},
+  {"slug":"kupres","nom":"Kupres","pays":"BA","lat":43.943,"lon":17.181,"alt":1354,"ski_area":"openstreetmap:relation/3908432"},
+  {"slug":"malo-polje-igman-zoi-84","nom":"Malo polje Igman (ZOI '84)","pays":"BA","region":"BA-09","lat":43.767,"lon":18.247,"alt":1321,"ski_area":"openstreetmap:relation/10374241"},
+  {"slug":"oc-bjelasnica-zoi-84","nom":"OC Bjelašnica ZOI '84","pays":"BA","region":"BA-09","lat":43.711,"lon":18.273,"alt":1666,"ski_area":"openstreetmap:relation/3908636"},
+  {"slug":"ponijeri-ski-centar","nom":"Ponijeri ski centar","pays":"BA","region":"BA-04","lat":44.255,"lon":18.192,"alt":1142,"ski_area":"openstreetmap:relation/14515183"},
+  {"slug":"ski-centar-ravna-planina","nom":"Ski centar \"Ravna Planina\"","pays":"BA","region":"BA-SRP","lat":43.784,"lon":18.589,"alt":1109,"ski_area":"openstreetmap:relation/10350694"},
+  {"slug":"ski-centar-vlasic","nom":"Ski centar Vlašić","pays":"BA","region":"BA-BIH","lat":44.311,"lon":17.583,"alt":1377,"ski_area":"openstreetmap:relation/10644965"},
+  {"slug":"skijaliste-kozara","nom":"Skijalište Kozara","pays":"BA","region":"BA-SRP","lat":45.017,"lon":16.903,"alt":743,"ski_area":"openstreetmap:relation/10515881"},
+  {"slug":"sportski-centar-milici","nom":"Sportski centar Milići","pays":"BA","region":"BA-SRP","lat":44.164,"lon":19.076,"alt":285,"ski_area":"openstreetmap:relation/17018861"}
+]

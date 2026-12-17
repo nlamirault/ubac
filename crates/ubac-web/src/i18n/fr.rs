@@ -263,4 +263,15 @@ pub(super) const MESSAGES: Messages = Messages {
     scale_zero: "0 cm ou sans chiffre",
     scale_range: "{min} à {max} cm",
     scale_from: "{min} cm et plus",
+    // Search page.
+    search_button: "Rechercher",
+    search_title: "Ubac : rechercher une station de ski",
+    search_description: "Trouvez une station de ski par son nom, puis ouvrez sa fiche : neige, prévisions et plan des pistes.",
+    search_heading: "Rechercher une station",
+    search_prompt: "Saisissez le nom d’une station, ou une partie de son nom.",
+    search_none: "Aucune station ne correspond à « {query} ».",
+    search_found_one: "{count} station pour « {query} »",
+    search_found_other: "{count} stations pour « {query} »",
+    search_first: "{total} stations pour « {query} » : voici les {count} premières. Précisez le nom pour en voir moins.",
+    search_results: "Résultats",
 };

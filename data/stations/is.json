@@ -1,0 +1,12 @@
+[
+  {"slug":"blafjoll","nom":"Bláfjöll","pays":"IS","region":"IS-8","lat":63.98,"lon":-21.645,"alt":570,"ski_area":"skimap.org:2119"},
+  {"slug":"dalirnir-tveir","nom":"Dalirnir tveir","pays":"IS","region":"IS-4","lat":66.059,"lon":-23.244,"alt":298,"ski_area":"openstreetmap:relation/4772592"},
+  {"slug":"dalvik","nom":"Dalvík","pays":"IS","region":"IS-6","lat":65.969,"lon":-18.556,"alt":183,"ski_area":"skimap.org:2121"},
+  {"slug":"hlidarfjall","nom":"Hlíðarfjall","pays":"IS","region":"IS-6","lat":65.66,"lon":-18.214,"alt":710,"ski_area":"skimap.org:2122"},
+  {"slug":"oddsskard","nom":"Oddsskarð","pays":"IS","region":"IS-7","lat":65.067,"lon":-13.9,"alt":676,"ski_area":"skimap.org:13254"},
+  {"slug":"siglufjordur","nom":"Siglufjordur","pays":"IS","region":"IS-6","lat":66.118,"lon":-18.996,"alt":422,"ski_area":"skimap.org:2289"},
+  {"slug":"skalafell","nom":"Skálafell","pays":"IS","region":"IS-1","lat":64.237,"lon":-21.442,"alt":523,"ski_area":"openstreetmap:way/997385950"},
+  {"slug":"stafdalur","nom":"Stafdalur","pays":"IS","region":"IS-7","lat":65.239,"lon":-14.113,"alt":621,"ski_area":"skimap.org:13253"},
+  {"slug":"tindaoxl-olafsfjordur","nom":"Tindaöxl – Ólafsfjörður","pays":"IS","region":"IS-6","lat":66.07,"lon":-18.644,"alt":126,"ski_area":"skimap.org:13255"},
+  {"slug":"tindastoll","nom":"Tindastóll","pays":"IS","region":"IS-5","lat":65.779,"lon":-19.765,"alt":561,"ski_area":"skimap.org:2125"}
+]

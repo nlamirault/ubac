@@ -3,7 +3,7 @@
 
 //! The entry point of the Cloudflare Worker. The module is only compiled for WebAssembly.
 use crate::cache::{cache_key, through_cache};
-use crate::{Keys, routeur};
+use crate::{DomainFiles, Keys, router_with_domains};
 
 /// Point d'entrée du Worker Cloudflare : chaque requête passe par le routeur axum.
 /// A GET request for a route the Worker stores goes through its cache first.
@@ -29,6 +29,10 @@ async fn fetch(
         .flatten();
     match key {
         Some(key) => through_cache(key, requete, &keys, &ctx).await,
-        None => Ok(routeur(&keys).call(requete).await?),
+        // The routes the Worker does not store, the domain of a station among them: its file
+        // is embedded, or read from the R2 bucket bound to the Worker.
+        None => Ok(router_with_domains(&keys, DomainFiles::Bucket(env))
+            .call(requete)
+            .await?),
     }
 }

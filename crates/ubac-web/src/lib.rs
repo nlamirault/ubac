@@ -32,12 +32,13 @@ use crate::assets::{
     maplibre_worker, police, station_script, style,
 };
 use crate::cache::no_store_by_default;
+pub use crate::domain::DomainFiles;
 use crate::domain::ski_domain;
 use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
 use crate::pages::{
     about, accueil, fiche, full_map, full_map_day, full_map_measure, language_root, pays,
-    pays_jour, pays_mesure, root,
+    pays_jour, pays_mesure, root, search,
 };
 use crate::security::security_headers;
 use crate::summary::{summary, summary_in};
@@ -52,6 +53,15 @@ use std::sync::Once;
 /// because the browser loads the satellite tiles with it.
 pub fn routeur(keys: &Keys) -> Router {
     router_with(Upstream::public(keys))
+}
+
+/// The routes of [`routeur`], where a station without an embedded domain file has its domain
+/// read from `domains`: the R2 bucket of the Worker, or a directory for the local server.
+pub fn router_with_domains(keys: &Keys, domains: DomainFiles) -> Router {
+    router_with(Upstream {
+        domains,
+        ..Upstream::public(keys)
+    })
 }
 
 /// The routes of [`routeur`] with every other service at an address where nothing listens: a
@@ -89,6 +99,7 @@ fn router_with(upstream: Upstream) -> Router {
         .route("/{lang}", get(language_root))
         .route("/{lang}/", get(accueil))
         .route("/{lang}/about", get(about))
+        .route("/{lang}/search", get(search))
         .route("/{lang}/country/{code}", get(pays))
         .route("/{lang}/country/{code}/{measure}", get(pays_mesure))
         .route("/{lang}/country/{code}/{measure}/{day}", get(pays_jour))

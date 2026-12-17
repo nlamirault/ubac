@@ -2,28 +2,34 @@
 // This file stays at the root of the repository, where `npx wrangler` runs, locally and on Workers
 // Builds: the paths below are relative to it.
 {
-  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
-  "name": "ubac",
-  // worker-build writes the JavaScript shim and the Wasm module to build/, in the directory of the
-  // crate.
-  "main": "crates/ubac-web/build/index.js",
-  "compatibility_date": "2026-12-01",
-  "build": {
-    // The script installs the Rust toolchain when the build machine has none (Workers Builds).
-    "command": "./hack/worker-build.sh",
-    // `wrangler dev` builds again when a file of this directory changes. Without this key wrangler
-    // watches ./src, where the crate was before the workspace.
-    "watch_dir": "crates/ubac-web/src"
-  },
-  "observability": {
-    "enabled": true
-  },
-  // `npx wrangler preview`, the deploy command of a branch build, refuses to run without this
-  // block. It can stay empty: a Preview takes its settings from the top level.
-  "previews": {}
-  // CARTO_KEY and MAPTILER_KEY (both optional) are secrets, never "vars" entries of this file:
-  // `npx wrangler secret put CARTO_KEY`, `npx wrangler secret put MAPTILER_KEY`, or .dev.vars
-  // locally (template: .dev.vars.example). Both serve the /map/style.json relay. The Worker keeps
-  // CARTO_KEY to itself. It writes MAPTILER_KEY into the style, for the satellite tiles the
-  // browser loads: that key is restricted by HTTP origin at MapTiler, not by secrecy.
+	"$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+	"name": "ubac",
+	// worker-build writes the JavaScript shim and the Wasm module to build/, in the directory of the
+	// crate.
+	"main": "crates/ubac-web/build/index.js",
+	"compatibility_date": "2026-12-01",
+	"build": {
+		// The script installs the Rust toolchain when the build machine has none (Workers Builds).
+		"command": "./hack/worker-build.sh",
+		// `wrangler dev` builds again when a file of this directory changes. Without this key wrangler
+		// watches ./src, where the crate was before the workspace.
+		"watch_dir": "crates/ubac-web/src"
+	},
+	"observability": {
+		"enabled": true
+	},
+	// `npx wrangler preview`, the deploy command of a branch build, refuses to run without this
+	// block. It can stay empty: a Preview takes its settings from the top level.
+	"previews": {},
+	"r2_buckets": [
+		{
+			"bucket_name": "ubac-domains",
+			"binding": "ubac_domains"
+		}
+	]
+	// CARTO_KEY and MAPTILER_KEY (both optional) are secrets, never "vars" entries of this file:
+	// `npx wrangler secret put CARTO_KEY`, `npx wrangler secret put MAPTILER_KEY`, or .dev.vars
+	// locally (template: .dev.vars.example). Both serve the /map/style.json relay. The Worker keeps
+	// CARTO_KEY to itself. It writes MAPTILER_KEY into the style, for the satellite tiles the
+	// browser loads: that key is restricted by HTTP origin at MapTiler, not by secrecy.
 }
