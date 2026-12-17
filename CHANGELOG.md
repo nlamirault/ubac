@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/nlamirault/ubac/compare/v0.3.0...v0.4.0) (2026-12-17)
+
+
+### 🚀 Features
+
+* **about:** add the About page with the data sources ([#77](https://github.com/nlamirault/ubac/issues/77)) ([084a40c](https://github.com/nlamirault/ubac/commit/084a40c9daec3eb9a5ae9339314aa5892acd1112))
+* **forecast:** forecast the bottom and the top of each station ([#83](https://github.com/nlamirault/ubac/issues/83)) ([ea44609](https://github.com/nlamirault/ubac/commit/ea446092e14f1f2c960833e7d3f7b56838c5500d)), closes [#65](https://github.com/nlamirault/ubac/issues/65)
+* **i18n:** serve the site in French, English and Spanish ([#79](https://github.com/nlamirault/ubac/issues/79)) ([d9f93ff](https://github.com/nlamirault/ubac/commit/d9f93ff3cdcb45b15dba3b1f2f81f7c0cf8e26c9))
+* **map:** add a full-page map of every station ([#82](https://github.com/nlamirault/ubac/issues/82)) ([a615566](https://github.com/nlamirault/ubac/commit/a615566e1e25ba6740fa2f8e6cd83fd2f391b6d2)), closes [#66](https://github.com/nlamirault/ubac/issues/66)
+* **map:** let the visitor choose the basemap, with Maptoolkit Winter ([#88](https://github.com/nlamirault/ubac/issues/88)) ([546461a](https://github.com/nlamirault/ubac/commit/546461aca79f4da36f0941c4570436c21f8887a0)), closes [#86](https://github.com/nlamirault/ubac/issues/86)
+* **map:** use Mapterhorn elevation tiles for the 3D terrain ([#61](https://github.com/nlamirault/ubac/issues/61)) ([f73082a](https://github.com/nlamirault/ubac/commit/f73082acdcc563e51ffd82020616e8de833f6986)), closes [#54](https://github.com/nlamirault/ubac/issues/54)
+* **station:** date each block of the resort page ([#84](https://github.com/nlamirault/ubac/issues/84)) ([ee8bb47](https://github.com/nlamirault/ubac/commit/ee8bb477101a07573c0e5f21de2f276952b38b67)), closes [#64](https://github.com/nlamirault/ubac/issues/64)
+* **station:** link the official piste map from Skimap.org ([#59](https://github.com/nlamirault/ubac/issues/59)) ([a56a3a6](https://github.com/nlamirault/ubac/commit/a56a3a65720859d7b0b01221b855c2e68deccb4a)), closes [#55](https://github.com/nlamirault/ubac/issues/55)
+* **station:** show a detailed forecast with icons on the station page ([#78](https://github.com/nlamirault/ubac/issues/78)) ([ffc58dc](https://github.com/nlamirault/ubac/commit/ffc58dc8020af0649c29c20a1ba32d288b2fed95)), closes [#74](https://github.com/nlamirault/ubac/issues/74)
+* **station:** show the key figures of the domain in the page header ([#80](https://github.com/nlamirault/ubac/issues/80)) ([692588c](https://github.com/nlamirault/ubac/commit/692588c1bade6c735b335450abb3548f9c839a6a)), closes [#62](https://github.com/nlamirault/ubac/issues/62)
+* **station:** show the share of each piste colour as a stacked bar ([#81](https://github.com/nlamirault/ubac/issues/81)) ([c9478e7](https://github.com/nlamirault/ubac/commit/c9478e786e65609edb1268d37d923d61c695c08a)), closes [#63](https://github.com/nlamirault/ubac/issues/63)
+
 ## [0.3.0](https://github.com/nlamirault/ubac/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
