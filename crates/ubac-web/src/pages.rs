@@ -849,6 +849,7 @@ mod tests {
                 "CARTO",
                 "Mapterhorn",
                 "MapTiler",
+                "Maptoolkit",
             ]
         );
         assert!(!page.contains("id=\"outils\""), "the tools are back");

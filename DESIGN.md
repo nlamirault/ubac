@@ -483,6 +483,9 @@ page (`aria-current`) is weight 700 with an underline offset by 6px. There is no
 - A button that toggles (the 3D view, the satellite imagery) keeps the same look, sets `aria-pressed` and changes
   its label ("Vue 3D", "Vue à plat"; "Vue satellite", "Vue plan"). Two toggles of one section sit side by side in
   `.actions`. The satellite toggle is `hidden` when the map has no imagery.
+- The basemap toggle (`#basemap`) is one of them, on the three maps: the `layers` icon, then "Fond hiver" while the
+  default basemap shows and "Fond classique" while the Winter one does. It is `hidden` until the script of the map
+  runs. See [Basemap choice](#basemap-choice).
 
 One primary action per section at most. There is no secondary, ghost or destructive button.
 
@@ -639,6 +642,7 @@ another site.
 | `position`                                                  | The "Près de moi" button of that map           |
 | `fermer`                                                    | The button that closes the card of a station   |
 | `relief`                                                    | The 3D view button of that map                 |
+| `layers`                                                    | The basemap toggle of every map                |
 
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
@@ -649,8 +653,8 @@ another site.
   button that has a symbol shows it in front of its words ("Carte des stations", "Près de moi", "Fermer").
 - **Where**: the key figures of the ski domain, the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the figures of the bottom and of the top of the pistes
   (`bas`, `sommet`) and their key, the snow headline, the strong-wind mark, and the language switch of the footer of every page. The link to the map of every station carries `carte` wherever it stands
-  (navigation, home page, country page). On that map, the measure toggle, the markers, the legend and the cards of the list carry the icon of their measure. The home page and the country pages have no
-  other icon yet.
+  (navigation, home page, country page). On that map, the measure toggle, the markers, the legend and the cards of the list carry the icon of their measure. The basemap toggle of every map carries
+  `layers`. The home page and the country pages have no other icon yet.
 
 ### Current conditions (`.tuiles.calme`)
 
@@ -795,7 +799,30 @@ position, and only for the site itself.
 **3D view (`#view`).** Next to it, the toggle of a station map: the `relief` icon, "Vue 3D" then "Vue à plat",
 `aria-pressed`. It adds the terrain and tilts the camera to 60°; the markers follow the ground.
 
+**Basemap (`#basemap`).** After the 3D view, the basemap toggle described below, as a light button.
+
 These elements sit on map tiles of unknown colour, so they carry a shadow, as the markers do.
+
+### Basemap choice
+
+Every map (station page, country page, map of every station) has two basemaps: Carto Voyager, the default, and the
+Winter style of [Maptoolkit](https://www.maptoolkit.org/). One toggle switches between them, written once in
+`web/common.js`.
+
+- **Button** (`#basemap`): a `.bouton` with the `layers` icon and its words, `aria-pressed="true"` while the Winter
+  basemap shows. It names what a click gives: "Fond hiver", then "Fond classique". On a station page it is the first
+  button of `.actions`; on a country page it stands under the map, before the link to the map of every station; on
+  the map of every station it is a light button of `.outils`.
+- **What stays**: the piste tiles, the markers and their groups, the satellite imagery, the 3D terrain and the
+  camera are the same after a switch. The piste tiles are drawn over the pistes the Winter style draws itself, so
+  the legend of the page holds on both basemaps.
+- **Credit**: under Carto, the credit of MapLibre as it always was, which folds into a button on a narrow map. Under
+  Maptoolkit, the credit never folds ("© Maptoolkit © Openstreetmap", with its two links, bottom right) and the
+  Maptoolkit logo stands bottom left, 24px high, with a link to Maptoolkit. No control of the site may cover either.
+  Both leave with the Winter basemap.
+- **Memory**: the choice is kept in the local storage of the browser and applies to every map of the site.
+- **Failure**: a Winter basemap that does not load leaves the default one, and one sentence says so in a `.note`
+  with `role="status"` (`#basemap-status`): under the map, or next to the buttons on the map of every station.
 
 ### Notes and footer
 

@@ -162,6 +162,9 @@ pub(super) const MESSAGES: Messages = Messages {
     map_view: "Map view",
     view_3d: "3D view",
     view_flat: "Flat view",
+    basemap_winter: "Winter basemap",
+    basemap_default: "Standard basemap",
+    basemap_failed: "The winter basemap could not be loaded: the map keeps the standard basemap.",
     runs_green: "Green",
     runs_blue: "Blue",
     runs_red: "Red",
@@ -239,6 +242,8 @@ pub(super) const MESSAGES: Messages = Messages {
     about_mapterhorn_link: "the list of its sources",
     about_maptiler: "The satellite imagery of the “Satellite view” button on a resort map, when the site has a MapTiler key.",
     about_maptiler_logo: "and the MapTiler logo, both shown on the map with the imagery.",
+    about_maptoolkit: "The winter base map of the “Winter basemap” button on the maps: the “Winter” style and its tiles, drawn from OpenStreetMap, which the browser loads from Maptoolkit. The choice of base map is kept in the browser, without a cookie, and is sent to no server.",
+    about_maptoolkit_logo: "and the Maptoolkit logo, both shown on the map with this base map.",
 
     // Full map: every entry of the page in this block.
     nav_all_map: "Resort map",

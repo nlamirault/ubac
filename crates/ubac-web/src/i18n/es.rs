@@ -163,6 +163,9 @@ pub(super) const MESSAGES: Messages = Messages {
     map_view: "Vista mapa",
     view_3d: "Vista 3D",
     view_flat: "Vista plana",
+    basemap_winter: "Mapa de invierno",
+    basemap_default: "Mapa estándar",
+    basemap_failed: "No se pudo cargar el mapa de invierno: el mapa conserva el mapa estándar.",
     runs_green: "Verdes",
     runs_blue: "Azules",
     runs_red: "Rojas",
@@ -240,6 +243,8 @@ pub(super) const MESSAGES: Messages = Messages {
     about_mapterhorn_link: "la lista de sus fuentes",
     about_maptiler: "Las imágenes de satélite del botón «Vista satélite» del mapa de una estación, cuando el sitio dispone de una clave de MapTiler.",
     about_maptiler_logo: "y el logotipo de MapTiler, mostrados en el mapa junto con las imágenes.",
+    about_maptoolkit: "El mapa base de invierno del botón «Mapa de invierno» de los mapas: el estilo «Winter» y sus teselas, dibujados a partir de OpenStreetMap, que el navegador carga desde Maptoolkit. La elección del mapa base se guarda en el navegador, sin cookies, y no se envía a ningún servidor.",
+    about_maptoolkit_logo: "y el logotipo de Maptoolkit, mostrados en el mapa junto con este mapa base.",
 
     // Full map: every entry of the page in this block.
     nav_all_map: "Mapa de estaciones",

@@ -97,7 +97,9 @@
 <p>{% if let Some(figures) = figures %}{{ figures.map_note }}{% else %}{{ t.map_click_note }}{% endif %}</p>
 </div>
 <div class="carte" id="carte">{% if figures.is_some() %}{{ t.map_loading }}{% else %}{{ t.map_unavailable }}{% endif %}</div>
-<p class="spaced"><a class="bouton" href="{{ full_map }}"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.open_full_map }} ›</a></p>
+<p class="note" id="basemap-status" role="status"></p>
+<template id="maptoolkit-logo"><a class="maptoolkit" href="https://www.maptoolkit.org/" target="_blank" rel="noopener"><img src="https://www.maptoolkit.org/assets/maptoolkit-attribution.png" alt="Maptoolkit" height="24"></a></template>
+<p class="actions spaced"><button class="bouton" id="basemap" type="button" aria-pressed="false" hidden><svg class="icone" aria-hidden="true"><use href="#i-layers"/></svg><span>{{ t.basemap_winter }}</span></button><a class="bouton" href="{{ full_map }}"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.open_full_map }} ›</a></p>
 <p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
 </div></section>
 </main>
