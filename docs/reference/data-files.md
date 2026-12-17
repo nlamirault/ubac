@@ -1,0 +1,116 @@
+# Data files
+
+The files of `data/`, which are committed, and of `.cache/`, which git ignores.
+
+| Path                                               | Written by               | Embedded in                                    | Content                                         |
+| -------------------------------------------------- | ------------------------ | ---------------------------------------------- | ----------------------------------------------- |
+| `data/stations.json`                               | hand                     | `ubac-core`                                    | the first stations of the site                  |
+| `data/stations/{country}.json`                     | `make stations`          | `ubac-core`, for the countries of `CATALOGUES` | the catalogue of a country                      |
+| `data/slugs.json`                                  | `make stations`          | no                                             | the slug of each ski area source                |
+| `data/domains/{slug}.json`                         | `make domains`           | `ubac-web`                                     | the domain of a station of `data/stations.json` |
+| `data/pays.json`                                   | from the Unicode CLDR    | `ubac-core`                                    | French names of the countries                   |
+| `data/countries-en.json`, `data/countries-es.json` | from the Unicode CLDR    | `ubac-core`                                    | English and Spanish names of the countries      |
+| `.cache/openskidata/`                              | the generator            | no                                             | the OpenSkiData dump and its markers            |
+| `.cache/domains/{slug}.json`                       | `make domains-catalogue` | no                                             | the domain of every station of the catalogue    |
+
+On this branch `CATALOGUES` holds `data/stations/fr.json`.
+
+## Station
+
+A station of `data/stations.json` or of a catalogue file. An unknown member is refused.
+
+| Member     | Type   | Content                                                                                    |
+| ---------- | ------ | ------------------------------------------------------------------------------------------ |
+| `slug`     | string | public address of the station: lowercase ASCII letters, digits and hyphens                 |
+| `nom`      | string | name of the station                                                                        |
+| `pays`     | string | two-letter country code                                                                    |
+| `lat`      | number | latitude, in degrees                                                                       |
+| `lon`      | number | longitude, in degrees                                                                      |
+| `alt`      | number | reference altitude, in metres                                                              |
+| `region`   | string | ISO 3166-2 code of the region, such as `FR-64`; catalogue files only                       |
+| `ski_area` | string | a source of its OpenSkiData ski area: `openstreetmap:relation/4631854` or `skimap.org:863` |
+
+`region` and `ski_area` are read and never written: the answers of `/api/stations` do not hold them.
+
+The list of the site, `STATIONS`, is the stations of `data/stations.json` followed by those of each catalogue. A
+station of a catalogue is left out when a station before it has its slug or its `ski_area`.
+
+## Slug lock
+
+`data/slugs.json` is one object: each member is a source of a ski area, and its value the slug given to it.
+
+```json
+{
+  "openstreetmap:relation/10183583": "gurtis"
+}
+```
+
+## Domain file
+
+The answer of `/api/domain/{slug}`. An unknown member is refused.
+
+| Member          | Type             | Content                                                                      | Optional |
+| --------------- | ---------------- | ---------------------------------------------------------------------------- | -------- |
+| `km`            | object           | kilometres of ways of each category that has at least one way                | no       |
+| `skimap`        | string           | identifier of the ski area at Skimap.org, one to nine digits                 | yes      |
+| `bottom_m`      | number           | altitude of the lowest point of the pistes, in metres                        | yes      |
+| `top_m`         | number           | altitude of the highest point of the pistes, in metres                       | yes      |
+| `lifts`         | number           | lifts in operation, a lift drawn as several ways counted once                | yes      |
+| `dump_built_at` | string           | when OpenSkiData finished building the dump, UTC: `2026-12-16T23:43:57.227Z` | yes      |
+| `ways`          | array of objects | the pistes and the lifts                                                     | no       |
+
+An optional member the generator could not compute is left out of the file.
+
+A way:
+
+| Member     | Type            | Content                                                        |
+| ---------- | --------------- | -------------------------------------------------------------- |
+| `name`     | string or null  | name of the way                                                |
+| `category` | string          | one of the categories below                                    |
+| `line`     | array of points | each point `[longitude, latitude]`, as a GeoJSON LineString    |
+
+Categories, which are also the keys of `km`:
+
+| Value          | Way                                              |
+| -------------- | ------------------------------------------------ |
+| `novice`       | piste for beginners                              |
+| `easy`         | easy piste                                       |
+| `intermediate` | intermediate piste                               |
+| `advanced`     | advanced piste                                   |
+| `autre`        | piste of another difficulty, or of none          |
+| `remontee`     | lift                                             |
+
+A domain holds the runs of the ski area with the `downhill` use, drawn as lines, and its lifts in operation. Nordic
+and ski touring runs, runs drawn as areas and closed lifts are left out.
+
+Example, the start of `data/domains/gourette.json`:
+
+```json
+{"km":{"novice":4.499,"easy":9.921,"intermediate":12.817,"advanced":2.292,"autre":0.013,"remontee":8.276},"skimap":"863","bottom_m":1353,"top_m":2455,"lifts":12,"dump_built_at":"2026-12-16T23:43:57.227Z","ways":[
+```
+
+## Generator cache
+
+`.cache/openskidata/` holds the three files of the dump (ski areas, runs, lifts) and two markers:
+
+| File        | Content                                                                    |
+| ----------- | -------------------------------------------------------------------------- |
+| `requested` | its modification time is the last request of the dump                      |
+| `built`     | the build time of the dump kept there; absent when it is not known         |
+
+The dump is read at `https://tiles.openskimap.org/geojson`, and its build time in the `run.finishedAt` of
+`https://tiles.openskimap.org/metadata.json`. The generator follows
+[openskidata-format](https://github.com/russellporter/openskidata-format) 16.0.0.
+
+## Licenses
+
+| Files                                                | License                                                             | Credit                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------- |
+| `data/domains/`, `data/stations/`, `data/slugs.json` | [Open Database License](https://opendatacommons.org/licenses/odbl/) | © OpenStreetMap contributors, OpenSkiMap.org, Skimap.org |
+| `data/pays.json`, `data/countries-*.json`            | [Unicode License v3](https://www.unicode.org/license.txt)           | © Unicode, Inc.                                          |
+| the rest of the repository                           | Apache License 2.0                                                  |                                                          |
+
+## Related
+
+- [Refresh the ski domains](../how-to/refresh-ski-domains.md)
+- [Ski domains](../explanation/ski-domains.md)
