@@ -516,7 +516,9 @@ async fn pistes_of_a_known_slug_are_its_domain_file_and_ask_no_other_service() {
 
 // What `station.js` reads: `km` by category, `ways` with a name, a category and a line of
 // [longitude, latitude] points, and `skimap` when the ski area has a page at Skimap.org. Without
-// `skimap`, the shape is the one the route had before the domain files.
+// `skimap`, the shape is the one the route had before the domain files. The key figures of the
+// header (issue #62) are three more members, which the script does not read: the server writes
+// them in the page.
 #[tokio::test]
 async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
     let categories = [
@@ -536,10 +538,22 @@ async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
         let domain = json(response).await;
         let domain = domain.as_object().expect("should be an object");
         let members: Vec<&str> = domain.keys().map(String::as_str).collect();
-        assert!(
-            members == ["km", "ways"] || members == ["km", "skimap", "ways"],
-            "members of {path}: {members:?}"
+        let members: Vec<&str> = members
+            .into_iter()
+            .filter(|member| *member != "skimap")
+            .collect();
+        assert_eq!(
+            members,
+            ["bottom_m", "km", "lifts", "top_m", "ways"],
+            "members of {path}"
         );
+        for figure in ["bottom_m", "top_m", "lifts"] {
+            assert!(
+                domain[figure].as_u64().is_some_and(|value| value > 0),
+                "{figure} of {path}: {}",
+                domain[figure]
+            );
+        }
         if let Some(skimap) = domain.get("skimap") {
             // The page puts it at the end of an address: digits, and nothing to escape.
             let skimap = skimap.as_str().expect("should be a text");

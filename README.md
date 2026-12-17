@@ -40,6 +40,21 @@ files and deploy. A station page shows the new domain within a day, the time a b
 - **What a domain holds.** The runs of the ski area with the `downhill` use, drawn as lines, and its lifts in
   operation: the kilometres of each kind, and each way with its name, its kind and its line. Nordic and ski touring
   runs, runs drawn as areas and closed lifts are left out.
+- **The key figures.** A domain file also holds the three figures the header of the station page shows next to the
+  kilometres of pistes: `"bottom_m": 1353`, `"top_m": 2455` and `"lifts": 12` for Gourette. A figure the dump does
+  not give is left out of the file, and the page then leaves it out too.
+  - `bottom_m` and `top_m` are the lowest and the highest elevation of the points of the pistes, in metres. The dump
+    gives an elevation for every point (7.3 million points of runs on 2026-12-17, none without); it stays in the
+    generator, and a line of a domain file keeps two values per point. The lifts take no part in the altitudes: the
+    cable car that leaves the village of Saint-Lary at 819 m, or the one that reaches the Pic du Midi at 2 856 m,
+    would say that one skis there.
+  - `lifts` counts the lifts in operation, whatever their type: magic carpets and rope tows count, as in the count a
+    resort gives of its own lifts. OpenSkiData has one feature per OpenStreetMap way, so a lift drawn as several
+    ways would count several times: ways that have the same name, the same type and a point in common are one lift
+    ("Isards" at Saint-Lary, "Ours" at Ax 3 Domaines). Lifts without a name are never joined.
+  - These are the figures of the map, not of the brochure. On 2026-12-17 Wikipedia gives Gourette 1 350 m to 2 450 m
+    and 12 lifts (here 1 353 m, 2 455 m, 12), Baqueira Beret 1 500 m to 2 610 m and 36 lifts (1 504 m, 2 600 m, 36),
+    and Piau-Engaly 1 400 m to 2 528 m and 11 lifts (1 498 m, 2 530 m, 8).
 - **The official piste map.** A domain file also keeps the Skimap.org identifier of the ski area, `"skimap": "863"`,
   when the ski area has exactly one `skimap.org` source in the dump; a ski area with none, or with several, has no
   `skimap` member. The station page then links "Plan des pistes officiel" to
@@ -230,7 +245,9 @@ curl -sI https://<host>/api/forecast/gourette | grep -i x-ubac-cache
 `/api/domain/{slug}` and `/api/summary/{slug}/{lang}` answer the pistes and the summary of a station, so the browser calls
 the site only:
 
-- `/api/domain/{slug}` answers the kilometres of each kind of way and the ways themselves (name, kind, line). The
+- `/api/domain/{slug}` answers the kilometres of each kind of way, the key figures of the domain (`bottom_m`,
+  `top_m`, `lifts`) and the ways themselves (name, kind, line). The script reads the kilometres and the ways; the
+  server writes the key figures in the header of the page itself. The
   answer is the domain file of the station, which is in the binary: see [Ski domains](#ski-domains). The server asks
   no other service for it, and a browser keeps it a day.
 - `/api/summary/{slug}/{lang}` answers the title, the introduction, the address and the language (`lang`) of the

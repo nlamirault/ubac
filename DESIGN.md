@@ -453,7 +453,8 @@ Every interactive element shows the same focus ring: `outline:3px solid #111315;
 
 The dark header of each page. Background `#111315`, text `#FFFFFF`, notes and secondary paragraphs `#D0D4D9`. It
 holds, in order: the navigation, an optional back link or country selector, the `h1`, then the answer of the page
-(giant figure, key figures, day tabs).
+(giant figure, key figures, day tabs). On a station page the `h1` is followed by the key figures of the ski domain
+(see "Resort key figures"), and the dark card of the day sits next to them.
 
 ### Navigation (`nav`)
 
@@ -500,12 +501,38 @@ thick, offset 6px. The row has no background, no radius and no chevron.
 ### Pills (`.pilules`)
 
 Non-interactive labels: `#F0F1F3` background (`#25292E` on the band), pill radius, `padding:8px 16px`, `gap:8px`. A
-pill may start with a piste dot. Pills are facts (country, massif, altitude, legend), never filters.
+pill may start with a piste dot. Pills are facts (a legend), never filters. The band of a station page has no pill:
+its facts are the key figures of the ski domain.
 
 ### Key figures (`.chiffres`)
 
 On the band, a row of figures with `gap:24px 64px`: the value in `stat` white, the legend below in `#D0D4D9`.
 Three figures at most.
+
+### Resort key figures (`.reperes`)
+
+On a station page, under the name of the resort and in place of the pills of the first version: the size of the ski
+domain in four figures, in this order: the altitude of the bottom of the pistes ("1 353 m"), the altitude of their
+top ("2 455 m"), the kilometres of pistes ("30 km") and the number of lifts ("12").
+
+- **Markup**: a `<dl>`; each figure is a `<div>` with its legend as `<dt>` and its value as `<dd>`. The value is
+  drawn above the legend (`flex-direction:column-reverse`), and a screen reader hears the legend first.
+- **Figure**: Bricolage Grotesque 800, `clamp(30px,3.6vw,44px)`, line height 1, tracking -0.03em, white, on one
+  line, with its unit ("m", "km"; the lifts are a bare count). No figure is red: the name above and the fresh snow
+  of the card next to it already are, and the band keeps one thing to read first.
+- **Legend**: 13px `#D0D4D9`, after its icon (18px): `bas` "Bas des pistes", `sommet` "Haut des pistes", `piste`
+  "Pistes", `remontee` "Remontées" ("Remontée" for one lift).
+- **Layout**: a grid of four columns as wide as their content, `gap:20px 36px`, aligned on the left. Under 700px,
+  two columns of equal width, `gap:20px 24px`: the two altitudes on the first line, the pistes and the lifts on
+  the second.
+- **Source**: the server writes the strip from the domain file of the station (`bottom_m`, `top_m`, `lifts` and the
+  kilometres of `km`, see the README), so it is in the page when it arrives and never fills in later. Nothing is
+  typed by hand in `data/stations.json`.
+- **A missing figure is left out**, with its legend and its icon, and the others close the gap: never "0", never a
+  dash. Pistes that do not round to a kilometre are left out too. A station without any figure has no strip.
+
+One line under the strip, a `.note`, gives the altitude of the forecast ("Prévisions vers 1 800 m"): the strip shows
+two altitudes, and the forecast of the card is for a third one.
 
 ### Giant figure (`.geant`)
 
@@ -530,10 +557,10 @@ are in the HTML it sends. Nothing of the forecast loads later, and a heading nev
 
 When a whole forecast is missing, the figures of the band show an en dash ("– cm") with their legend, next to the
 sentence that says so. On a station page that has its forecast, a single measure Open-Meteo did not give is left
-out: its tile, its cell or its whole column is absent, and the page never shows a dash or a zero in its place. The
-piste share bar is written by the server too, from the domain file of the station. Only the map and the piste table
-of a station fill in the browser: each holds a sentence until then, and has a `min-height`, so that nothing moves
-when the data lands.
+out: its tile, its cell or its whole column is absent, and the page never shows a dash or a zero in its place. Only
+the map and the piste table of a station fill in the browser: each holds a sentence until then, and has a
+`min-height`, so that nothing moves when the data lands. The key figures of the ski domain and the piste share bar
+are not among them: the server writes them from the domain file.
 
 ### Country cards (`.pays-cartes`)
 
@@ -592,15 +619,17 @@ another site.
 | `flocon`, `sol`                                             | Fresh snow, snow on the ground                 |
 | `vent`, `rafales`                                           | Wind, gusts and the "Vent fort" mark           |
 | `isotherme`                                                 | Altitude of the 0 °C level                     |
+| `bas`, `sommet`                                             | Bottom and top of the pistes                   |
+| `piste`, `remontee`                                         | Kilometres of pistes, number of lifts          |
 | `langue`                                                    | The language switch of the footer (a globe)    |
 
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
-- **Sizes**: 18px in a tile legend and above a column header, 26px for the sky of a day in the table, 14px in the
+- **Sizes**: 18px in a tile legend, in the legend of a key figure and above a column header, 26px for the sky of a day in the table, 14px in the
   "Vent fort" mark, 0.62em before the figure of the week snow headline (the only icon in `#B3261E`).
 - **Always with its words.** Every icon is `aria-hidden` and sits next to the label or the value it illustrates
   ("Nuages", "Rafales"). An icon is never the only signal and never a control.
-- **Where**: the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the
+- **Where**: the key figures of the ski domain, the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the
   snow headline, the strong-wind mark, and the language switch of the footer of every page. The home page and the
   country pages have no other icon yet.
 

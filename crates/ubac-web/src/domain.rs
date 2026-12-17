@@ -10,7 +10,11 @@
 //! The types of a file (`SkiDomain` and its ways) are in `ubac_core::domain`. The files stay
 //! embedded here: this crate is the only one that serves them, and the other crates that use
 //! `ubac-core` must not carry their 490 kB.
+//!
+//! The header of a station page shows the key figures of a file, which the server reads when it
+//! writes the page: see [`domain_summary`].
 use crate::cache::{CACHE_DAY, Cached, cached};
+use crate::upstream::journal;
 use axum::{
     extract::Path,
     http::{StatusCode, header},
@@ -53,19 +57,55 @@ pub(crate) fn domain_json(slug: &str) -> Option<&'static str> {
         .map(|(_, json)| *json)
 }
 
-/// The lengths of a domain file. The ways and every other field are skipped, not built: a
-/// station page reads the kilometres and nothing else.
-#[derive(Deserialize)]
-struct Lengths {
+/// What the header of a station page shows of a domain file: the kilometres and the key figures,
+/// without the ways. The lines of the ways are most of a file and are skipped as they are read,
+/// so nothing of them is kept in memory.
+#[derive(Debug, Default, Deserialize, PartialEq)]
+pub(crate) struct DomainSummary {
+    /// Kilometres of ways of each category.
     km: BTreeMap<WayCategory, f64>,
+    /// Altitude of the lowest point of the pistes, in metres.
+    #[serde(default)]
+    pub(crate) bottom_m: Option<i32>,
+    /// Altitude of the highest point of the pistes, in metres.
+    #[serde(default)]
+    pub(crate) top_m: Option<i32>,
+    /// Number of lifts in operation.
+    #[serde(default)]
+    pub(crate) lifts: Option<u32>,
 }
 
-/// Kilometres of ways of each category of the domain of a station, as its file gives them.
-/// `None` for a station without a file, and for a file that cannot be read: the test
-/// `every_domain_file_gives_its_lengths` keeps the second from happening.
-pub(crate) fn domain_km(slug: &str) -> Option<BTreeMap<WayCategory, f64>> {
-    let lengths: Lengths = serde_json::from_str(domain_json(slug)?).ok()?;
-    Some(lengths.km)
+impl DomainSummary {
+    /// Kilometres of ways of each category, the lifts among them: the lengths the bar of the
+    /// piste colours is drawn from.
+    pub(crate) const fn km(&self) -> &BTreeMap<WayCategory, f64> {
+        &self.km
+    }
+
+    /// Kilometres of pistes, the lifts left out. `None` for a domain without a piste.
+    pub(crate) fn piste_km(&self) -> Option<f64> {
+        let mut pistes = self
+            .km
+            .iter()
+            .filter(|(category, _)| **category != WayCategory::Lift)
+            .map(|(_, km)| *km)
+            .peekable();
+        pistes.peek().is_some().then(|| pistes.sum())
+    }
+}
+
+/// The summary of `json`, the text of a domain file.
+fn summary_of(json: &str) -> serde_json::Result<DomainSummary> {
+    serde_json::from_str(json)
+}
+
+/// The key figures of the domain of a station, read from its embedded file. `None` for a
+/// station without a file, and for a file that cannot be read, which the tests refuse: the page
+/// then has no figure, and never a wrong one.
+pub(crate) fn domain_summary(slug: &str) -> Option<DomainSummary> {
+    summary_of(domain_json(slug)?)
+        .inspect_err(|error| journal(&format!("domain file of {slug}: {error}")))
+        .ok()
 }
 
 /// The JSON text of a domain file, sent as it is.
@@ -86,7 +126,7 @@ pub(crate) async fn ski_domain(Path(slug): Path<String>) -> Result<Cached<Domain
 
 #[cfg(test)]
 mod tests {
-    use super::{DOMAINS, domain_json, domain_km};
+    use super::{DOMAINS, DomainSummary, domain_json, domain_summary, summary_of};
     use ubac_core::domain::{SkiDomain, WayCategory};
     use ubac_core::stations::STATIONS;
 
@@ -107,17 +147,6 @@ mod tests {
         assert!(domain_json("unknown").is_none());
     }
 
-    // The station page reads the lengths alone: they are those of the whole file.
-    #[test]
-    fn every_domain_file_gives_its_lengths() {
-        for (slug, json) in DOMAINS {
-            let domain: SkiDomain = serde_json::from_str(json).expect("should parse");
-
-            assert_eq!(domain_km(slug), Some(domain.km), "{slug}");
-        }
-        assert_eq!(domain_km("unknown"), None);
-    }
-
     // Issue #55, on the files of the dump of 2026-12-16: eight ski areas have one Skimap.org
     // source, and those of Ax 3 Domaines, Les Angles and Saint-Lary have none. A station of
     // each kind keeps the page honest: one shows the link, the other shows nothing.
@@ -131,6 +160,76 @@ mod tests {
 
         assert_eq!(skimap_of("gourette").as_deref(), Some("863"));
         assert_eq!(skimap_of("saint-lary"), None);
+    }
+
+    // Issue #62, on the files of the dump of 2026-12-17. Wikipedia gives Gourette from 1 350 m
+    // to 2 450 m with 12 lifts, and Baqueira Beret from 1 500 m to 2 610 m with 36 lifts.
+    #[test]
+    fn summary_of_a_domain_file_holds_its_key_figures_without_its_ways() {
+        let gourette = domain_summary("gourette").expect("should read the file");
+        let baqueira = domain_summary("baqueira-beret").expect("should read the file");
+
+        assert_eq!(
+            (gourette.bottom_m, gourette.top_m, gourette.lifts),
+            (Some(1353), Some(2455), Some(12))
+        );
+        assert_eq!(
+            (baqueira.bottom_m, baqueira.top_m, baqueira.lifts),
+            (Some(1504), Some(2600), Some(36))
+        );
+        let pistes = gourette.piste_km().expect("should have pistes");
+        assert!((29.0..30.0).contains(&pistes), "{pistes} km of pistes");
+        assert_eq!(domain_summary("unknown"), None);
+    }
+
+    // The summary is the same reading of the file as the whole domain, for every station: no
+    // figure of the header differs from the file the page serves.
+    #[test]
+    fn every_summary_agrees_with_its_domain_file() {
+        for (slug, json) in DOMAINS {
+            let domain: SkiDomain = serde_json::from_str(json).expect("should parse");
+            let summary = domain_summary(slug).expect("should read the summary");
+            let figures = domain.key_figures();
+
+            assert_eq!(
+                (summary.bottom_m, summary.top_m, summary.lifts),
+                (figures.bottom_m, figures.top_m, figures.lifts),
+                "{slug}"
+            );
+            assert_eq!(summary.km, domain.km, "{slug}");
+            let (bottom, top) = (
+                figures.bottom_m.expect("should have a bottom"),
+                figures.top_m.expect("should have a top"),
+            );
+            assert!(
+                500 < bottom && bottom < top && top < 4000,
+                "{slug}: pistes from {bottom} m to {top} m"
+            );
+            let lifts = domain
+                .ways
+                .iter()
+                .filter(|way| way.category == WayCategory::Lift)
+                .count();
+            let counted = figures.lifts.expect("should count the lifts") as usize;
+            assert!(
+                (1..=lifts).contains(&counted),
+                "{slug}: {counted} lifts for {lifts} lines of lifts"
+            );
+        }
+    }
+
+    // A file written before the key figures existed, and a domain of lifts alone.
+    #[test]
+    fn summary_of_an_old_file_has_no_figure_and_no_piste_has_no_length() {
+        let old = summary_of(r#"{"km":{"easy":1.25,"autre":0.5,"remontee":3},"ways":[]}"#)
+            .expect("should read an old file");
+        let lifts_only = summary_of(r#"{"km":{"remontee":3},"ways":[]}"#).expect("should read");
+
+        assert_eq!((old.bottom_m, old.top_m, old.lifts), (None, None, None));
+        assert_eq!(old.piste_km(), Some(1.75));
+        assert_eq!(lifts_only.piste_km(), None);
+        assert_eq!(DomainSummary::default().piste_km(), None);
+        assert!(summary_of("not JSON").is_err());
     }
 
     #[test]
