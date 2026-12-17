@@ -73,6 +73,17 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .tuiles small{font-size:.55em;margin-left:.25em}
 /* The conditions of the moment: no figure of this group is the one to read first. */
 .tuiles.calme div:nth-child(2) b{color:inherit}
+/* A figure forecast at both ends of the pistes: the top first, in the size of the tile, then the bottom beside it, smaller; each after the icon of its end. On a narrow tile the bottom goes under the top. */
+.tuiles .pair{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+.tuiles b .icone{width:16px;height:16px;margin-right:4px;vertical-align:-1px;color:var(--clair)}
+.tuiles .lower{gap:4px;font-size:14px;font-weight:700;white-space:nowrap}
+.tuiles .lower .icone{width:14px;height:14px}
+/* Key of the two ends of the pistes, in the dark card and in the caption of a forecast table: the icon of each end, its name and its altitude. */
+.ends{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:13px}
+.ends .icone{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
+.fiche .ends{color:var(--clair)}
+.fiche .ends b{color:#fff}
+.previsions caption .ends{padding-top:8px;color:var(--texte)}
 .fiche.large{flex-basis:480px}
 .fiche.large .tuiles{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 .fiche.large .tuiles b{font-size:22px}
@@ -173,6 +184,12 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .previsions td{font-weight:500}
 .previsions .neige{background:var(--nuit);color:#fff}
 .previsions .neige th,.previsions .neige td{border-color:var(--nuit2)}
+/* A measure that differs between the two ends of the pistes: the top on the first line and the bottom under it, smaller and grey, each after the icon of its end, the first icon of its line. */
+.previsions .lower{display:block;font-size:13px;font-weight:400;color:var(--gris)}
+.previsions .lower .icone{width:18px;height:18px;margin-right:4px;vertical-align:-4px}
+.previsions .upper .icone:first-child,.previsions .lower .icone:first-child{width:14px;height:14px;margin-right:4px;vertical-align:-2px}
+.previsions .upper .icone:first-child{color:var(--gris)}
+.previsions .neige .lower,.previsions .neige .upper .icone:first-child{color:var(--clair)}
 /* Strong wind is said in words; the red only repeats it. */
 .alerte{font-weight:700;color:var(--accent-texte)}
 .previsions .alerte{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
@@ -228,6 +245,9 @@ footer a{color:#fff}
 .previsions td:empty{display:none}
 .previsions td .icone{margin-right:0;align-self:center}
 .previsions .alerte{display:inline}
+/* The bottom of the pistes stays on the line of its measure, after the top; it wraps under it when the line is full. */
+.previsions .lower{display:inline;white-space:nowrap}
+.previsions caption .ends{flex-direction:column}
 }
 @media(prefers-reduced-motion:reduce){
 .defile{animation:none;flex-wrap:wrap;width:auto;padding:0;gap:8px 24px}

@@ -223,9 +223,29 @@ indisponibles" or "Description indisponible." in place of the block that failed,
 A station page asks Open-Meteo once, with its own query: the series of the bulletins, plus the current conditions
 (`current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height`), the gusts of each day
 (`wind_gusts_10m_max`) and the altitude of the 0 °C level (`freezing_level_height`, hourly, read at noon), over 14
-days. `/api/forecast/{slug}` answers that forecast, with a `version` that changes with its shape: a stored answer of
-another version is asked again. The home page, the country pages and `/api/stations` keep their query, their seven
-days and their JSON. The days whose gusts go above 60 km/h are marked "Vent fort" (`STRONG_GUST_KMH`).
+days. The days whose gusts go above 60 km/h are marked "Vent fort" (`STRONG_GUST_KMH`).
+
+That one request holds two locations when the domain file of the station gives the bottom and the top of its pistes
+(`bottom_m` and `top_m`) more than 200 m apart (`MIN_ALTITUDE_SPAN_M`): the same point twice, at the two elevations
+(`latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455` for Gourette). The page shows the forecast of
+the top with the one of the bottom beside it; the new snow of the week and the "Vent fort" mark are those of the
+top. A station without both altitudes, or whose ends are 200 m apart or less, is asked at one location, its
+reference altitude (`alt` in `data/stations.json`), which stays for that. On 2026-12-17 the eleven stations all have
+both ends, from 624 m apart (La Pierre Saint-Martin) to 1 102 m (Gourette).
+
+The Open-Meteo documentation does not say which variables `elevation` adjusts: it is "used for statistical
+downscaling", and it "effects which grid-cell is selected" (open-meteo.com/en/docs, read on 2026-12-17). The answer
+recorded that day for Gourette (`crates/ubac-web/tests/fixtures/open-meteo-station-bottom-top.json`) holds two grid
+cells, and every measure the page shows differs between them: temperatures, weather code, snowfall, snow depth,
+wind, gusts and, on the first eight days, the 0 °C level. The page therefore decides from each answer: a measure
+that reads the same at both ends on every day of a table is shown once, and a note names it.
+
+`/api/forecast/{slug}` answers these forecasts under `levels`, one entry per altitude asked, each with its `level`
+(`bottom` and `top`, or `reference` alone), its `altitude` and its forecast (`meteo`), next to the reference `alt`
+of the station. Its `version` changes with its shape (3 since `levels`; version 2 held one forecast under `meteo`):
+a stored answer of another version, or of other altitudes than the ones the station is asked at, is asked again.
+The home page, the country pages, the map of every station and `/api/stations` keep their query, the single
+reference altitude, their seven days and their JSON.
 
 `/{lang}/about`, the About page, lists the data sources of the maps, the pistes and the forecasts: what each one gives,
 its license and the credit it asks for. It asks no other service, so it is always complete. A new data source goes

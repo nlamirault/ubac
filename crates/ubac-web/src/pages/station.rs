@@ -7,7 +7,9 @@
 use super::frame::{Frame, localized};
 use super::milliers;
 use crate::domain::{DomainSummary, domain_summary};
-use crate::forecast::{FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay};
+use crate::forecast::{
+    Altitudes, Conditions, FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay,
+};
 use crate::format::{
     SnowHeadline, known_sky, number, short_day, signed, sky_icon, snow_headline, tenths, with_unit,
 };
@@ -18,6 +20,74 @@ use std::collections::BTreeMap;
 use ubac_core::domain::WayCategory;
 use ubac_core::stations::{Station, country_name};
 
+/// Icon of the bottom of the pistes: the one of its key figure.
+const BOTTOM_ICON: &str = "bas";
+
+/// Icon of the top of the pistes: the one of its key figure.
+const TOP_ICON: &str = "sommet";
+
+/// One end of the pistes a figure is forecast for: its bottom or its top.
+#[derive(Clone, Debug, PartialEq)]
+struct End {
+    /// Icon drawn in front of a figure of this end, and in the key of the two ends.
+    icon: &'static str,
+    /// Name of the end in the key: the legend of its key figure, such as `Haut des pistes`.
+    label: &'static str,
+    /// Its altitude with its unit, such as `2 455 m`.
+    altitude: String,
+    /// What follows a figure of this end for a reader who does not see its icon: `à 2 455 m`.
+    words: String,
+}
+
+impl End {
+    fn new(lang: Lang, icon: &'static str, label: &'static str, altitude_m: u32) -> Self {
+        let altitude = metres(lang, altitude_m);
+        Self {
+            icon,
+            label,
+            words: fill(messages(lang).at_altitude, &[("altitude", &altitude)]),
+            altitude,
+        }
+    }
+}
+
+/// An altitude with its unit, such as `2 455 m`.
+fn metres(lang: Lang, altitude_m: u32) -> String {
+    format!("{} m", milliers(lang, altitude_m))
+}
+
+/// The two ends of the pistes of a station whose forecast is asked at both.
+#[derive(Clone, Debug, PartialEq)]
+struct Ends {
+    top: End,
+    bottom: End,
+}
+
+impl Ends {
+    /// The ends at these altitudes, named in `lang`.
+    fn new(lang: Lang, top_m: u32, bottom_m: u32) -> Self {
+        let t = messages(lang);
+        Self {
+            top: End::new(lang, TOP_ICON, t.pistes_top, top_m),
+            bottom: End::new(lang, BOTTOM_ICON, t.pistes_bottom, bottom_m),
+        }
+    }
+
+    /// Both ends in the order the page shows them: the top first.
+    const fn both(&self) -> [&End; 2] {
+        [&self.top, &self.bottom]
+    }
+}
+
+/// The figure of the bottom of the pistes, next to the one of their top.
+#[derive(Debug, PartialEq)]
+struct Lower {
+    end: End,
+    value: String,
+    /// Icon of the sky at the bottom, in the sky column of a table only.
+    icon: Option<&'static str>,
+}
+
 /// One figure of the band, with its legend: a tile of the dark card, or a key figure of the ski
 /// domain.
 #[derive(Debug, PartialEq)]
@@ -27,6 +97,48 @@ struct Tile {
     icon: &'static str,
     label: &'static str,
     value: String,
+    /// The end of the pistes `value` is for. `None` for a figure that is not about one end: a
+    /// key figure, a forecast at the reference altitude, or the same figure at both ends.
+    end: Option<End>,
+    /// The figure of the bottom of the pistes, when it is not the one of the top.
+    lower: Option<Lower>,
+}
+
+/// The tiles of the measures of a forecast, each given as its icon, its legend, its value and its
+/// value at the bottom of the pistes. Without `ends` the forecast is for one altitude: there is
+/// no bottom. With them, a measure that reads the same at both ends is one figure, a measure
+/// that differs is the top with the bottom beside it, and a measure one end lacks is the figure
+/// of the other, marked as such. A measure without any value is left out.
+fn forecast_tiles<const N: usize>(
+    ends: Option<&Ends>,
+    measures: [(&'static str, &'static str, Option<String>, Option<String>); N],
+) -> Vec<Tile> {
+    measures
+        .into_iter()
+        .filter_map(|(icon, label, top, bottom)| {
+            let (value, end, lower) = match (ends, top, bottom) {
+                (None, top, _) => (top?, None, None),
+                (Some(_), Some(top), Some(bottom)) if top == bottom => (top, None, None),
+                (Some(ends), Some(top), bottom) => (
+                    top,
+                    Some(ends.top.clone()),
+                    bottom.map(|value| Lower {
+                        end: ends.bottom.clone(),
+                        value,
+                        icon: None,
+                    }),
+                ),
+                (Some(ends), None, bottom) => (bottom?, Some(ends.bottom.clone()), None),
+            };
+            Some(Tile {
+                icon,
+                label,
+                value,
+                end,
+                lower,
+            })
+        })
+        .collect()
 }
 
 /// The tiles of the measures that have a value, each given as its icon, its legend and its
@@ -39,6 +151,8 @@ fn tiles<const N: usize>(measures: [(&'static str, &'static str, Option<String>)
                 icon,
                 label,
                 value: value?,
+                end: None,
+                lower: None,
             })
         })
         .collect()
@@ -56,8 +170,8 @@ fn key_figures(lang: Lang, domain: Option<&DomainSummary>) -> Vec<Tile> {
     let metres = |altitude: Option<i32>| with_unit(lang, altitude.map(f64::from), "m");
     let lifts = domain.lifts.filter(|count| *count > 0);
     tiles([
-        ("bas", t.pistes_bottom, metres(domain.bottom_m)),
-        ("sommet", t.pistes_top, metres(domain.top_m)),
+        (BOTTOM_ICON, t.pistes_bottom, metres(domain.bottom_m)),
+        (TOP_ICON, t.pistes_top, metres(domain.top_m)),
         (
             "piste",
             t.pistes_length,
@@ -185,6 +299,10 @@ struct Cell {
     /// The mark of a strong wind, in words, in the gusts of such a day: the mark is never a
     /// colour alone.
     mark: Option<&'static str>,
+    /// The end of the pistes `value` is for, in a column that shows both ends.
+    end: Option<End>,
+    /// The value at the bottom of the pistes, in a column that shows both ends.
+    lower: Option<Lower>,
 }
 
 /// One day of a table of forecasts.
@@ -199,21 +317,62 @@ struct DayRow {
 
 /// Some days of a station as a table: one row per day, one column per measure. A measure that
 /// no day holds has no column.
+///
+/// For a station forecast at both ends of its pistes, a column shows both ends when its measure
+/// reads differently at the bottom on at least one day of the table: each cell then holds the
+/// top and, under it, the bottom. A measure that reads the same at both ends on every day keeps
+/// one figure per day, and the table names it in `same`.
 #[derive(Debug, PartialEq)]
 struct Table {
     caption: String,
+    /// The key of the two ends, for a station forecast at both.
+    ends: Option<Ends>,
     columns: Vec<Column>,
     rows: Vec<DayRow>,
+    /// The sentence that names the measures shown once because both ends read the same.
+    same: Option<String>,
 }
 
 impl Table {
-    /// The table of `days`, one per date of `dates`, written in `lang`.
-    fn new(lang: Lang, dates: &[String], days: &[StationDay]) -> Self {
+    /// The table of `days`, one per date of `dates`, written in `lang`. `lower` holds the days
+    /// at the bottom of the pistes, one per date too, and the two ends, when the station is
+    /// forecast at both: `days` are then those of the top.
+    fn new(
+        lang: Lang,
+        dates: &[String],
+        days: &[StationDay],
+        lower: Option<(&[StationDay], &Ends)>,
+    ) -> Self {
         let t = messages(lang);
+        let bottom_days = lower.map_or(&[][..], |(bottom, _)| bottom);
+        let ends = lower.map(|(_, ends)| ends);
         let measures: Vec<Measure> = Measure::ALL
             .into_iter()
-            .filter(|measure| days.iter().any(|day| measure.text(lang, day).is_some()))
+            .filter(|measure| {
+                days.iter()
+                    .chain(bottom_days)
+                    .any(|day| measure.text(lang, day).is_some())
+            })
             .collect();
+        // Whether a measure reads differently at the bottom on a day of this table.
+        let differs = |measure: Measure| {
+            ends.is_some()
+                && (0..dates.len()).any(|position| {
+                    let text = |days: &[StationDay]| {
+                        days.get(position).and_then(|day| measure.text(lang, day))
+                    };
+                    text(days) != text(bottom_days)
+                })
+        };
+        let shown_twice: Vec<bool> = measures.iter().map(|measure| differs(*measure)).collect();
+        let same: Vec<&str> = measures
+            .iter()
+            .zip(&shown_twice)
+            .filter(|(_, twice)| !**twice)
+            .map(|(measure, _)| measure.label(t))
+            .collect();
+        let same = (ends.is_some() && !same.is_empty())
+            .then(|| fill(t.same_at_both, &[("measures", &same.join(", "))]));
         let caption = match (dates.first(), dates.last()) {
             (Some(first), Some(last)) if first != last => fill(
                 t.caption_range,
@@ -225,8 +384,16 @@ impl Table {
             (Some(only), _) => fill(t.caption_day, &[("day", &short_day(lang, only))]),
             _ => t.caption_none.to_owned(),
         };
+        let sky = |measure: Measure, day: &StationDay| {
+            if measure == Measure::Sky {
+                sky_icon(day.jour.code)
+            } else {
+                None
+            }
+        };
         Self {
             caption,
+            ends: ends.cloned(),
             columns: measures
                 .iter()
                 .map(|measure| Column {
@@ -237,25 +404,39 @@ impl Table {
             rows: dates
                 .iter()
                 .zip(days)
-                .map(|(date, day)| DayRow {
+                .enumerate()
+                .map(|(position, (date, day))| DayRow {
                     snow: day.jour.fraiche_cm >= Some(0.5),
                     day: short_day(lang, date),
                     cells: measures
                         .iter()
-                        .map(|measure| Cell {
-                            label: measure.label(t),
-                            value: measure.text(lang, day),
-                            icon: if *measure == Measure::Sky {
-                                sky_icon(day.jour.code)
-                            } else {
-                                None
-                            },
-                            mark: (*measure == Measure::Gusts && day.strong_wind())
-                                .then_some(t.strong_wind),
+                        .zip(&shown_twice)
+                        .map(|(measure, twice)| {
+                            let value = measure.text(lang, day);
+                            let both = ends.filter(|_| *twice);
+                            Cell {
+                                label: measure.label(t),
+                                end: both
+                                    .filter(|_| value.is_some())
+                                    .map(|ends| ends.top.clone()),
+                                lower: both.and_then(|ends| {
+                                    let bottom = bottom_days.get(position)?;
+                                    Some(Lower {
+                                        end: ends.bottom.clone(),
+                                        value: measure.text(lang, bottom)?,
+                                        icon: sky(*measure, bottom),
+                                    })
+                                }),
+                                value,
+                                icon: sky(*measure, day),
+                                mark: (*measure == Measure::Gusts && day.strong_wind())
+                                    .then_some(t.strong_wind),
+                            }
                         })
                         .collect(),
                 })
                 .collect(),
+            same,
         }
     }
 }
@@ -269,8 +450,13 @@ struct Later {
 }
 
 /// The figures of a station, when Open-Meteo answered.
+///
+/// For a station forecast at both ends of its pistes, the tiles and the tables hold the top and
+/// the bottom. The new snow of the week and the mark of a strong wind are those of the top.
 #[derive(Debug, PartialEq)]
 struct Figures {
+    /// The key of the two ends of the pistes, for a station forecast at both.
+    ends: Option<Ends>,
     /// The figures of the day, for the dark card.
     today: Vec<Tile>,
     /// The conditions at the time of the forecast. Empty when Open-Meteo gave none: the block
@@ -296,27 +482,44 @@ impl Figures {
             .min(bulletin.dates.len());
         let (week_dates, later_dates) = bulletin.dates.split_at(split);
         let (week_days, later_days) = bulletin.days.split_at(split);
-        let now = bulletin.current.as_ref().map_or_else(Vec::new, |now| {
-            tiles([
-                (
-                    "thermometre",
-                    t.temperature,
-                    with_unit(lang, now.temperature, "°C"),
-                ),
-                (
-                    sky_icon(now.code).unwrap_or(SKY_ICON),
-                    t.sky,
-                    known_sky(lang, now.code).map(str::to_owned),
-                ),
-                ("vent", t.wind, with_unit(lang, now.wind_kmh, "km/h")),
-                (GUSTS_ICON, t.gusts, with_unit(lang, now.gusts_kmh, "km/h")),
-                (
-                    FREEZING_ICON,
-                    t.freezing_level,
-                    with_unit(lang, now.freezing_level_m, "m"),
-                ),
-            ])
+        let lower = bulletin.lower.as_ref();
+        let ends = lower.map(|lower| Ends::new(lang, bulletin.altitude_m, lower.altitude_m));
+        // The days at the bottom of the pistes, cut as the days of the top are.
+        let (week_lower, later_lower) = lower.map_or((&[][..], &[][..]), |lower| {
+            lower.days.split_at(split.min(lower.days.len()))
         });
+        let below = |days| ends.as_ref().map(|ends| (days, ends));
+        let now = {
+            let top = bulletin.current.as_ref();
+            let bottom = lower.and_then(|lower| lower.current.as_ref());
+            // A measure of the moment, at the top and at the bottom.
+            let pair = |text: fn(Lang, &Conditions) -> Option<String>| {
+                (
+                    top.and_then(|now| text(lang, now)),
+                    bottom.and_then(|now| text(lang, now)),
+                )
+            };
+            let temperature = pair(|lang, now| with_unit(lang, now.temperature, "°C"));
+            let sky = pair(|lang, now| known_sky(lang, now.code).map(str::to_owned));
+            let wind = pair(|lang, now| with_unit(lang, now.wind_kmh, "km/h"));
+            let gusts = pair(|lang, now| with_unit(lang, now.gusts_kmh, "km/h"));
+            let freezing = pair(|lang, now| with_unit(lang, now.freezing_level_m, "m"));
+            // The icon of the sky of the moment: the one of the figure the tile reads first.
+            let sky_now = top
+                .and_then(|now| sky_icon(now.code))
+                .or_else(|| bottom.and_then(|now| sky_icon(now.code)))
+                .unwrap_or(SKY_ICON);
+            forecast_tiles(
+                ends.as_ref(),
+                [
+                    ("thermometre", t.temperature, temperature.0, temperature.1),
+                    (sky_now, t.sky, sky.0, sky.1),
+                    ("vent", t.wind, wind.0, wind.1),
+                    (GUSTS_ICON, t.gusts, gusts.0, gusts.1),
+                    (FREEZING_ICON, t.freezing_level, freezing.0, freezing.1),
+                ],
+            )
+        };
         let snow = bulletin.week_snow().map(|snow| {
             let peak = snow
                 .peak
@@ -335,7 +538,7 @@ impl Figures {
                     ],
                 )
             },
-            table: Table::new(lang, later_dates, later_days),
+            table: Table::new(lang, later_dates, later_days, below(later_lower)),
         });
         let strong_wind = bulletin.days.iter().any(StationDay::strong_wind).then(|| {
             fill(
@@ -346,25 +549,40 @@ impl Figures {
                 ],
             )
         });
+        let today_lower = lower.and_then(|lower| lower.days.first());
+        // A measure of the day at the bottom of the pistes.
+        let at_bottom = |text: fn(Lang, &StationDay) -> Option<String>| {
+            today_lower.and_then(|day| text(lang, day))
+        };
+        let ground: fn(Lang, &StationDay) -> Option<String> =
+            |lang, day| with_unit(lang, day.jour.neige_cm, "cm");
+        let wind: fn(Lang, &StationDay) -> Option<String> =
+            |lang, day| with_unit(lang, day.jour.vent_kmh, "km/h");
         Some(Self {
-            today: tiles([
-                (
-                    "sol",
-                    t.snow_on_ground,
-                    with_unit(lang, today.jour.neige_cm, "cm"),
-                ),
-                ("flocon", t.fresh_today, fresh(lang, today)),
-                (
-                    "vent",
-                    t.max_wind,
-                    with_unit(lang, today.jour.vent_kmh, "km/h"),
-                ),
-            ]),
+            today: forecast_tiles(
+                ends.as_ref(),
+                [
+                    (
+                        "sol",
+                        t.snow_on_ground,
+                        ground(lang, today),
+                        at_bottom(ground),
+                    ),
+                    (
+                        "flocon",
+                        t.fresh_today,
+                        fresh(lang, today),
+                        at_bottom(fresh),
+                    ),
+                    ("vent", t.max_wind, wind(lang, today), at_bottom(wind)),
+                ],
+            ),
             now,
             snow,
-            week: Table::new(lang, week_dates, week_days),
+            week: Table::new(lang, week_dates, week_days, below(week_lower)),
             later,
             strong_wind,
+            ends,
         })
     }
 }
@@ -541,9 +759,10 @@ pub(super) struct StationPage<'a> {
     /// file: the strip is then left out.
     key_figures: Vec<Tile>,
     /// The altitude of the forecast, as a note under the key figures, which are altitudes too:
-    /// `Prévisions vers 1 800 m`.
+    /// `Prévisions vers 1 800 m`, or both ends of the pistes for a station forecast at both.
     forecast_around: String,
-    /// The note under the week, which names the altitude of the forecast.
+    /// The note under the week, which names the altitude of the forecast, or both of them and
+    /// which one the new snow of the week and the mark of a strong wind are read at.
     week_note: String,
     lat: f64,
     lon: f64,
@@ -572,11 +791,42 @@ impl<'a> StationPage<'a> {
         let altitude = milliers(lang, station.alt);
         let path = format!("/resort/{}", station.slug);
         let domain = domain_summary(&station.slug);
+        // The altitudes of the forecast: those of the bulletin when there is one, and those the
+        // page would have asked for otherwise, so the notes never name another altitude than
+        // the figures next to them.
+        let altitudes = bulletin.map_or_else(
+            || {
+                Altitudes::new(
+                    station.alt,
+                    domain.as_ref().and_then(|domain| domain.bottom_m),
+                    domain.as_ref().and_then(|domain| domain.top_m),
+                )
+            },
+            |bulletin| match &bulletin.lower {
+                Some(lower) => Altitudes::BottomAndTop {
+                    bottom: lower.altitude_m,
+                    top: bulletin.altitude_m,
+                },
+                None => Altitudes::Reference(bulletin.altitude_m),
+            },
+        );
+        let (top, bottom) = match altitudes {
+            Altitudes::BottomAndTop { bottom, top } => (metres(lang, top), metres(lang, bottom)),
+            Altitudes::Reference(_) => (String::new(), String::new()),
+        };
+        let both = matches!(altitudes, Altitudes::BottomAndTop { .. });
         let named = [
             ("name", station.nom.as_str()),
             ("country", country),
             ("altitude", altitude.as_str()),
+            ("top", top.as_str()),
+            ("bottom", bottom.as_str()),
+            ("mark", t.strong_wind),
         ];
+        // One of two texts: the one of a forecast at both ends of the pistes, or the one of a
+        // forecast at one altitude.
+        let either =
+            |at_both: &str, at_one: &str| fill(if both { at_both } else { at_one }, &named);
         Self {
             t,
             frame: Frame::new(lang, origin, &path, &path),
@@ -588,11 +838,11 @@ impl<'a> StationPage<'a> {
                 &format!("/country/{}", station.pays.to_ascii_lowercase()),
             ),
             title: fill(t.resort_title, &named),
-            description: fill(t.resort_description, &named),
+            description: either(t.resort_description_both, t.resort_description),
             back: fill(t.back_to_country, &named),
             key_figures: key_figures(lang, domain.as_ref()),
-            forecast_around: fill(t.forecast_around, &named),
-            week_note: fill(t.week_note, &named),
+            forecast_around: either(t.forecast_at_both, t.forecast_around),
+            week_note: either(t.week_note_both, t.week_note),
             lat: station.lat,
             lon: station.lon,
             figures: bulletin.and_then(|bulletin| Figures::new(lang, bulletin)),
@@ -626,14 +876,18 @@ impl<'a> StationPage<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cell, Figures, PisteBar, StationPage, Table, Tile, WHOLE, key_figures, shares};
+    use super::{
+        Cell, Ends, Figures, PisteBar, StationPage, Table, Tile, WHOLE, key_figures, shares,
+    };
     use crate::domain::{DomainSummary, domain_summary};
     use crate::forecast::tests_support::{
-        day, gourette_bulletin, gourette_detailed_bulletin, station_days, three_stations,
+        day, gourette_bottom_top_bulletin, gourette_bulletin, gourette_detailed_bulletin,
+        station_days, three_stations,
     };
+    use crate::forecast::{LowerBulletin, StationBulletin, StationDay};
     use crate::format::SnowHeadline;
     use crate::i18n::Lang;
-    use crate::pages::tests_support::{icon_names, symbol_names};
+    use crate::pages::tests_support::{icon_names, symbol_names, without_icons};
     use askama::Template as _;
     use std::collections::BTreeMap;
     use ubac_core::domain::WayCategory;
@@ -1024,6 +1278,8 @@ mod tests {
                 value: Some("68 km/h".to_owned()),
                 icon: None,
                 mark: Some("Vent fort"),
+                end: None,
+                lower: None,
             }
         );
     }
@@ -1304,7 +1560,10 @@ mod tests {
             "the strip follows the name"
         );
         assert!(!html.contains("class=\"pilules\"><li>France"), "{html}");
-        assert!(html.contains("<p class=\"note\">Prévisions vers 1\u{202f}800 m</p>"));
+        assert!(html.contains(
+            "<p class=\"note\">Prévisions en haut (2\u{202f}455 m) et en bas (1\u{202f}353 m) \
+             des pistes</p>"
+        ));
     }
 
     #[test]
@@ -1327,7 +1586,10 @@ mod tests {
         assert_eq!(page.name, "Baqueira Beret");
         assert_eq!(page.country, "Espagne");
         assert_eq!(page.country_href, "/fr/country/es");
-        assert_eq!(page.forecast_around, "Prévisions vers 2\u{202f}000 m");
+        assert_eq!(
+            page.forecast_around,
+            "Prévisions en haut (2\u{202f}600 m) et en bas (1\u{202f}504 m) des pistes"
+        );
         assert_eq!(
             page.frame.url,
             "https://ubac.example/fr/resort/baqueira-beret"
@@ -1379,5 +1641,578 @@ mod tests {
             used.len(),
             "an icon is decoration, hidden from assistive technology: the words say the same"
         );
+    }
+
+    /// Value, icon of its end and value at the bottom of some tiles.
+    fn paired(tiles: &[Tile]) -> Vec<(&str, Option<&str>, Option<&str>)> {
+        tiles
+            .iter()
+            .map(|tile| {
+                (
+                    tile.value.as_str(),
+                    tile.end.as_ref().map(|end| end.icon),
+                    tile.lower.as_ref().map(|lower| lower.value.as_str()),
+                )
+            })
+            .collect()
+    }
+
+    /// Values at the bottom of the pistes in the row `position` of `table`, an empty text for a
+    /// cell without one.
+    fn lower_row(table: &Table, position: usize) -> Vec<&str> {
+        table.rows[position]
+            .cells
+            .iter()
+            .map(|cell| cell.lower.as_ref().map_or("", |lower| lower.value.as_str()))
+            .collect()
+    }
+
+    /// A bulletin at the top of the pistes of Gourette over `top`, with `bottom` as the days
+    /// at their bottom.
+    fn both_ends(top: Vec<StationDay>, bottom: Vec<StationDay>) -> StationBulletin {
+        let mut bulletin = station_days(Vec::new());
+        bulletin.dates = (15..15 + top.len())
+            .map(|day| format!("2026-12-{day}"))
+            .collect();
+        bulletin.days = top;
+        bulletin.altitude_m = 2455;
+        bulletin.lower = Some(LowerBulletin {
+            altitude_m: 1353,
+            days: bottom,
+            current: None,
+        });
+        bulletin
+    }
+
+    /// A day of 3.2 °C at most with 84.6 cm on the ground, gusts of 30 km/h and the 0 °C level
+    /// at 2 000 m.
+    fn plain_day() -> StationDay {
+        StationDay {
+            jour: day(Some(84.6), Some(0.0), Some(0)),
+            gusts_kmh: Some(30.0),
+            freezing_level_m: Some(2000.0),
+        }
+    }
+
+    // Issue #65. The answer for two locations recorded on 2026-12-17: the bottom (1 353 m) and
+    // the top (2 455 m) of the pistes of Gourette.
+    #[test]
+    fn recorded_forecast_at_both_ends_shows_the_top_with_the_bottom_beside_it() {
+        let figures =
+            Figures::new(Lang::Fr, &gourette_bottom_top_bulletin()).expect("should hold a day");
+
+        let ends = figures.ends.as_ref().expect("should hold both ends");
+        let key: Vec<(&str, &str, &str, &str)> = ends
+            .both()
+            .iter()
+            .map(|end| {
+                (
+                    end.icon,
+                    end.label,
+                    end.altitude.as_str(),
+                    end.words.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            key,
+            [
+                (
+                    "sommet",
+                    "Haut des pistes",
+                    "2\u{202f}455 m",
+                    "à 2\u{202f}455 m"
+                ),
+                (
+                    "bas",
+                    "Bas des pistes",
+                    "1\u{202f}353 m",
+                    "à 1\u{202f}353 m"
+                ),
+            ],
+            "the top first"
+        );
+        assert_eq!(
+            texts(&figures.today),
+            [
+                ("Neige au sol", "18 cm"),
+                ("Neige fraîche du jour", "+0 cm"),
+                ("Vent maximal", "21 km/h"),
+            ],
+            "the figure a tile reads first is the one of the top"
+        );
+        assert_eq!(
+            paired(&figures.today),
+            [
+                ("18 cm", Some("sommet"), Some("1 cm")),
+                ("+0 cm", None, None),
+                ("21 km/h", Some("sommet"), Some("6 km/h")),
+            ],
+            "0.12 cm and 0 cm of new snow read the same: one figure, for both ends"
+        );
+        assert_eq!(
+            texts(&figures.now),
+            [
+                ("Température", "-3 °C"),
+                ("Ciel", "Neige"),
+                ("Vent", "13 km/h"),
+                ("Rafales", "4 km/h"),
+                ("Isotherme 0 °C", "2\u{202f}000 m"),
+            ]
+        );
+        assert_eq!(
+            paired(&figures.now),
+            [
+                ("-3 °C", Some("sommet"), Some("4 °C")),
+                ("Neige", Some("sommet"), Some("Nuages")),
+                ("13 km/h", Some("sommet"), Some("3 km/h")),
+                ("4 km/h", Some("sommet"), Some("3 km/h")),
+                ("2\u{202f}000 m", Some("sommet"), Some("2\u{202f}060 m")),
+            ]
+        );
+        assert_eq!(figures.now[1].icon, "neige", "the sky of the top");
+        assert!(
+            figures
+                .today
+                .iter()
+                .chain(&figures.now)
+                .filter_map(|tile| tile.lower.as_ref())
+                .all(|lower| lower.end.icon == "bas"),
+            "the figure beside is the one of the bottom"
+        );
+        let week = &figures.week;
+        assert_eq!(week.ends.as_ref(), Some(ends), "the table carries the key");
+        assert_eq!(
+            columns(week),
+            [
+                "Ciel",
+                "Maxi",
+                "Mini",
+                "Neige fraîche",
+                "Neige au sol",
+                "Vent",
+                "Rafales",
+                "Isotherme 0 °C"
+            ],
+            "one column per measure, as for one altitude"
+        );
+        assert_eq!(week.rows[0].day, "jeu. 17");
+        assert_eq!(
+            row(week, 0),
+            [
+                "Neige",
+                "-1 °C",
+                "-7 °C",
+                "+0 cm",
+                "18 cm",
+                "21 km/h",
+                "48 km/h",
+                "2\u{202f}010 m"
+            ]
+        );
+        assert_eq!(
+            lower_row(week, 0),
+            [
+                "Nuages",
+                "8 °C",
+                "1 °C",
+                "+0 cm",
+                "1 cm",
+                "6 km/h",
+                "49 km/h",
+                "1\u{202f}920 m"
+            ]
+        );
+        assert_eq!(
+            week.rows[0].cells[0]
+                .lower
+                .as_ref()
+                .and_then(|lower| lower.icon),
+            Some("nuages"),
+            "the sky of the bottom has its own icon"
+        );
+        assert!(
+            week.rows.iter().flat_map(|day| &day.cells).all(|cell| cell
+                .end
+                .as_ref()
+                .map(|end| end.icon)
+                == Some("sommet")
+                && cell.lower.is_some()),
+            "every measure of the recorded answer differs between the two ends"
+        );
+        assert_eq!(week.same, None);
+        assert_eq!(
+            figures
+                .later
+                .as_ref()
+                .and_then(|later| later.table.same.as_deref()),
+            None
+        );
+    }
+
+    // New snow of 146.84 cm at the top and 38.66 cm at the bottom; gusts of 71.6 km/h at the
+    // top and 55.8 km/h at the bottom on the second day.
+    #[test]
+    fn week_snow_and_strong_wind_mark_are_those_of_the_top() {
+        let figures =
+            Figures::new(Lang::Fr, &gourette_bottom_top_bulletin()).expect("should hold a day");
+
+        assert_eq!(
+            figures.snow,
+            Some(SnowHeadline {
+                figure: Some("147 cm".to_owned()),
+                sentence: "en 7 jours, dont 46 cm lundi.".to_owned(),
+            })
+        );
+        let snow: Vec<bool> = figures.week.rows.iter().map(|day| day.snow).collect();
+        assert_eq!(
+            snow,
+            [false, true, true, true, true, true, true],
+            "0 cm at the bottom on the second day, 7.42 cm at the top"
+        );
+        let gusts = &figures.week.rows[1].cells[6];
+        assert_eq!(gusts.value.as_deref(), Some("72 km/h"));
+        assert_eq!(gusts.mark, Some("Vent fort"));
+        assert_eq!(
+            gusts.lower.as_ref().map(|lower| lower.value.as_str()),
+            Some("56 km/h")
+        );
+        assert_eq!(
+            figures.week.rows[0].cells[6].mark, None,
+            "48 km/h at the top"
+        );
+        assert!(figures.strong_wind.is_some());
+    }
+
+    #[test]
+    fn measure_that_reads_the_same_at_both_ends_is_shown_once_and_named() {
+        let mut warmer = plain_day();
+        warmer.jour.temp_max = Some(9.4);
+        let bulletin = both_ends(vec![plain_day(); 2], vec![plain_day(), warmer]);
+
+        let figures = Figures::new(Lang::Fr, &bulletin).expect("should hold a day");
+
+        let week = &figures.week;
+        assert_eq!(row(week, 1)[1], "3 °C");
+        assert_eq!(
+            lower_row(week, 0),
+            ["", "3 °C", "", "", "", "", "", ""],
+            "the column shows both ends on every day, the day they agree too"
+        );
+        assert_eq!(lower_row(week, 1), ["", "9 °C", "", "", "", "", "", ""]);
+        let marked: Vec<bool> = week.rows[1]
+            .cells
+            .iter()
+            .map(|cell| cell.end.is_some())
+            .collect();
+        assert_eq!(
+            marked,
+            [false, true, false, false, false, false, false, false],
+            "a figure for both ends carries the icon of none"
+        );
+        assert_eq!(
+            week.same.as_deref(),
+            Some(
+                "Même prévision en haut et en bas des pistes : Ciel, Mini, Neige fraîche, \
+                 Neige au sol, Vent, Rafales, Isotherme 0 °C."
+            )
+        );
+        assert_eq!(
+            paired(&figures.today),
+            [
+                ("85 cm", None, None),
+                ("+0 cm", None, None),
+                ("25 km/h", None, None)
+            ],
+            "the day reads the same at both ends: one figure per tile"
+        );
+        for (lang, sentence) in [
+            (
+                Lang::En,
+                "Same forecast at the top and at the bottom of the pistes: Sky, Low, Fresh \
+                 snow, Snow depth, Wind, Gusts, Freezing level.",
+            ),
+            (
+                Lang::Es,
+                "Misma previsión en la cota máxima y en la mínima de las pistas: Cielo, Mín., \
+                 Nieve nueva, Espesor de nieve, Viento, Rachas, Isoterma 0 °C.",
+            ),
+        ] {
+            let figures = Figures::new(lang, &bulletin).expect("should hold a day");
+            assert_eq!(figures.week.same.as_deref(), Some(sentence));
+        }
+    }
+
+    #[test]
+    fn measure_one_end_lacks_is_the_figure_of_the_other_with_its_icon() {
+        let mut without_ground = plain_day();
+        without_ground.jour.neige_cm = None;
+        let mut without_wind = plain_day();
+        without_wind.jour.vent_kmh = None;
+        let bulletin = both_ends(vec![without_ground], vec![without_wind]);
+
+        let figures = Figures::new(Lang::Fr, &bulletin).expect("should hold a day");
+
+        assert_eq!(
+            paired(&figures.today),
+            [
+                ("85 cm", Some("bas"), None),
+                ("+0 cm", None, None),
+                ("25 km/h", Some("sommet"), None),
+            ]
+        );
+        let ground = &figures.week.rows[0].cells[4];
+        assert_eq!(ground.label, "Neige au sol");
+        assert_eq!((ground.value.as_deref(), ground.end.as_ref()), (None, None));
+        assert_eq!(
+            ground
+                .lower
+                .as_ref()
+                .map(|lower| (lower.end.icon, lower.value.as_str())),
+            Some(("bas", "85 cm"))
+        );
+        let wind = &figures.week.rows[0].cells[5];
+        assert_eq!(wind.value.as_deref(), Some("25 km/h"));
+        assert_eq!(wind.end.as_ref().map(|end| end.icon), Some("sommet"));
+        assert_eq!(wind.lower, None);
+    }
+
+    // The bottom of the pistes holds fewer days than the top: the days it lacks keep the
+    // figures of the top alone.
+    #[test]
+    fn day_the_bottom_lacks_keeps_the_figures_of_the_top() {
+        let bulletin = both_ends(vec![plain_day(); 9], vec![plain_day(); 3]);
+
+        let figures = Figures::new(Lang::Fr, &bulletin).expect("should hold a day");
+
+        assert_eq!(figures.week.rows.len(), 7);
+        assert_eq!(row(&figures.week, 5)[1], "3 °C");
+        assert_eq!(
+            lower_row(&figures.week, 2)[1],
+            "3 °C",
+            "the last day of the bottom"
+        );
+        assert_eq!(
+            lower_row(&figures.week, 3),
+            ["", "", "", "", "", "", "", ""]
+        );
+        assert!(
+            figures.week.rows[5]
+                .cells
+                .iter()
+                .all(|cell| cell.lower.is_none()),
+            "no figure at the bottom on a day it lacks"
+        );
+        let later = figures.later.expect("should hold the days after");
+        assert_eq!(later.table.rows.len(), 2);
+        assert!(
+            later
+                .table
+                .rows
+                .iter()
+                .flat_map(|day| &day.cells)
+                .all(|cell| cell.value.is_some() && cell.lower.is_none())
+        );
+    }
+
+    // A station forecast at one altitude: nothing of the two ends is in its figures.
+    #[test]
+    fn forecast_at_the_reference_altitude_has_one_figure_per_measure() {
+        let figures =
+            Figures::new(Lang::Fr, &gourette_detailed_bulletin()).expect("should hold a day");
+
+        assert_eq!(figures.ends, None);
+        assert_eq!(figures.week.ends, None);
+        assert_eq!(figures.week.same, None, "nothing to compare");
+        assert!(
+            figures
+                .today
+                .iter()
+                .chain(&figures.now)
+                .all(|tile| tile.end.is_none() && tile.lower.is_none())
+        );
+        let later = figures.later.as_ref().expect("should hold the days after");
+        assert!(
+            figures
+                .week
+                .rows
+                .iter()
+                .chain(&later.table.rows)
+                .flat_map(|day| &day.cells)
+                .all(|cell| cell.end.is_none() && cell.lower.is_none())
+        );
+    }
+
+    #[test]
+    fn page_of_a_station_forecast_at_both_ends_labels_each_figure_in_every_language() {
+        let bulletin = gourette_bottom_top_bulletin();
+        let station = three_stations()[1];
+        for (lang, expected) in [
+            (
+                Lang::Fr,
+                [
+                    "<p class=\"note\">Prévisions en haut (2\u{202f}455 m) et en bas \
+                     (1\u{202f}353 m) des pistes</p>",
+                    "<p class=\"ends\"><span>Haut des pistes <b>2\u{202f}455 m</b></span>\
+                     <span>Bas des pistes <b>1\u{202f}353 m</b></span></p>",
+                    "<div><span>Neige au sol</span><p class=\"pair\"><b>18 cm\
+                     <span class=\"cache\"> à 2\u{202f}455 m</span></b><span class=\"lower\">1 cm\
+                     <span class=\"cache\"> à 1\u{202f}353 m</span></span></p></div>\
+                     <div><span>Neige fraîche du jour</span><b>+0 cm</b></div>",
+                    "<caption>Prévisions jour par jour, du jeu. 17 au mer. 23<span class=\"ends\">\
+                     <span>Haut des pistes <b>2\u{202f}455 m</b></span>\
+                     <span>Bas des pistes <b>1\u{202f}353 m</b></span></span></caption>",
+                    "<td role=\"cell\" data-label=\"Maxi\"><span class=\"upper\">-1 °C\
+                     <span class=\"cache\"> à 2\u{202f}455 m</span></span> <span class=\"lower\">8 °C\
+                     <span class=\"cache\"> à 1\u{202f}353 m</span></span></td>",
+                    "<td role=\"cell\" data-label=\"Rafales\"><span class=\"upper\">72 km/h\
+                     <span class=\"cache\"> à 2\u{202f}455 m</span></span> \
+                     <strong class=\"alerte\">Vent fort</strong> <span class=\"lower\">56 km/h\
+                     <span class=\"cache\"> à 1\u{202f}353 m</span></span></td>",
+                    "<p class=\"cumul\"><b>147 cm</b> en 7 jours, dont 46 cm lundi.</p>",
+                    "<p class=\"note spaced\">Prévision d’un modèle Open-Meteo à 2\u{202f}455 m et \
+                     à 1\u{202f}353 m, pas un relevé. Le cumul de neige et la mention « Vent fort » \
+                     sont ceux du haut des pistes. L’isotherme 0 °C est celle de midi.</p>",
+                ],
+            ),
+            (
+                Lang::En,
+                [
+                    "<p class=\"note\">Forecast at the top (2,455 m) and at the bottom (1,353 m) \
+                     of the pistes</p>",
+                    "<p class=\"ends\"><span>Highest piste <b>2,455 m</b></span>\
+                     <span>Lowest piste <b>1,353 m</b></span></p>",
+                    "<div><span>Snow depth</span><p class=\"pair\"><b>18 cm\
+                     <span class=\"cache\"> at 2,455 m</span></b><span class=\"lower\">1 cm\
+                     <span class=\"cache\"> at 1,353 m</span></span></p></div>\
+                     <div><span>Fresh snow today</span><b>+0 cm</b></div>",
+                    "<caption>Day-by-day forecast, from Thu 17 to Wed 23<span class=\"ends\">\
+                     <span>Highest piste <b>2,455 m</b></span>\
+                     <span>Lowest piste <b>1,353 m</b></span></span></caption>",
+                    "<td role=\"cell\" data-label=\"High\"><span class=\"upper\">-1 °C\
+                     <span class=\"cache\"> at 2,455 m</span></span> <span class=\"lower\">8 °C\
+                     <span class=\"cache\"> at 1,353 m</span></span></td>",
+                    "<td role=\"cell\" data-label=\"Gusts\"><span class=\"upper\">72 km/h\
+                     <span class=\"cache\"> at 2,455 m</span></span> \
+                     <strong class=\"alerte\">Strong wind</strong> <span class=\"lower\">56 km/h\
+                     <span class=\"cache\"> at 1,353 m</span></span></td>",
+                    "<p class=\"cumul\"><b>147 cm</b> in 7 days, including 46 cm on Monday.</p>",
+                    "<p class=\"note spaced\">Forecast from an Open-Meteo model at 2,455 m and at \
+                     1,353 m, not a measurement. The snow total and the “Strong wind” mark are \
+                     those of the top of the pistes. The freezing level is the one at noon.</p>",
+                ],
+            ),
+            (
+                Lang::Es,
+                [
+                    "<p class=\"note\">Previsión en la cota máxima (2455 m) y en la mínima \
+                     (1353 m) de las pistas</p>",
+                    "<p class=\"ends\"><span>Cota máxima <b>2455 m</b></span>\
+                     <span>Cota mínima <b>1353 m</b></span></p>",
+                    "<div><span>Espesor de nieve</span><p class=\"pair\"><b>18 cm\
+                     <span class=\"cache\"> a 2455 m</span></b><span class=\"lower\">1 cm\
+                     <span class=\"cache\"> a 1353 m</span></span></p></div>\
+                     <div><span>Nieve nueva del día</span><b>+0 cm</b></div>",
+                    "<caption>Previsión día a día, del jue 17 al mié 23<span class=\"ends\">\
+                     <span>Cota máxima <b>2455 m</b></span>\
+                     <span>Cota mínima <b>1353 m</b></span></span></caption>",
+                    "<td role=\"cell\" data-label=\"Máx.\"><span class=\"upper\">-1 °C\
+                     <span class=\"cache\"> a 2455 m</span></span> <span class=\"lower\">8 °C\
+                     <span class=\"cache\"> a 1353 m</span></span></td>",
+                    "<td role=\"cell\" data-label=\"Rachas\"><span class=\"upper\">72 km/h\
+                     <span class=\"cache\"> a 2455 m</span></span> \
+                     <strong class=\"alerte\">Viento fuerte</strong> <span class=\"lower\">56 km/h\
+                     <span class=\"cache\"> a 1353 m</span></span></td>",
+                    "<p class=\"cumul\"><b>147 cm</b> en 7 días, de ellos 46 cm el lunes.</p>",
+                    "<p class=\"note spaced\">Previsión de un modelo de Open-Meteo a 2455 m y a \
+                     1353 m, no una medición. El total de nieve y la mención «Viento fuerte» son \
+                     los de la cota máxima. La isoterma de 0 °C es la del mediodía.</p>",
+                ],
+            ),
+        ] {
+            let html = StationPage::new(lang, station, "", Some(&bulletin), None)
+                .render()
+                .expect("should write the page");
+            let page = without_icons(&html);
+
+            for text in expected {
+                assert!(page.contains(text), "{lang}: the page lacks: {text}");
+            }
+            assert_eq!(page.matches("<table").count(), 2, "{lang}");
+            assert_eq!(
+                page.matches("scope=\"row\"").count(),
+                14,
+                "{lang}: one row per day"
+            );
+            assert_eq!(
+                page.matches("scope=\"col\"").count(),
+                18,
+                "{lang}: both ends share the column of their measure"
+            );
+            assert_eq!(page.matches("class=\"ends\"").count(), 3, "{lang}");
+            assert!(!page.contains(" style="), "{lang}: a style attribute");
+            for placeholder in ["{altitude}", "{top}", "{bottom}", "{mark}", "{measures}"] {
+                assert!(!page.contains(placeholder), "{lang}: {placeholder} is left");
+            }
+            // A figure of one end is never text alone: the icon of its end is in front of it.
+            let symbols = symbol_names(&html);
+            let used = icon_names(&html);
+            for name in &used {
+                assert!(
+                    symbols.contains(name),
+                    "{lang}: no symbol for the icon {name}"
+                );
+            }
+            let count = |icon: &str| used.iter().filter(|name| *name == icon).count();
+            assert_eq!(
+                count("bas"),
+                count("sommet"),
+                "{lang}: every measure of the recorded answer holds both ends"
+            );
+            assert!(
+                count("bas") > 14 * 8,
+                "{lang}: {} figures at the bottom",
+                count("bas")
+            );
+            // Every figure of one end says its altitude in words after it. The three keys and
+            // the key figure of the header draw the icon of an end without these words.
+            let ends = Ends::new(lang, 2455, 1353);
+            for end in ends.both() {
+                assert_eq!(
+                    html.matches(&format!("<span class=\"cache\"> {}</span>", end.words))
+                        .count(),
+                    count(end.icon) - 4,
+                    "{lang}: a figure {} without its words",
+                    end.words
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn page_of_a_forecast_at_one_altitude_keeps_its_single_figures() {
+        let page = StationPage::new(
+            Lang::Fr,
+            three_stations()[1],
+            "",
+            Some(&gourette_detailed_bulletin()),
+            None,
+        )
+        .render()
+        .expect("should write the page");
+
+        assert!(page.contains("<p class=\"note\">Prévisions vers 1\u{202f}800 m</p>"));
+        assert!(
+            page.contains("Prévision d’un modèle Open-Meteo vers 1\u{202f}800 m, pas un relevé.")
+        );
+        for absent in [
+            "class=\"ends\"",
+            "class=\"pair\"",
+            "class=\"lower\"",
+            "class=\"upper\"",
+            "Même prévision",
+        ] {
+            assert!(!page.contains(absent), "the page holds: {absent}");
+        }
     }
 }
