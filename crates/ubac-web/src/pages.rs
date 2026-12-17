@@ -14,12 +14,14 @@
 mod about;
 mod country;
 mod frame;
+mod full_map;
 mod home;
 mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
 use crate::forecast::{Reponse, StationBulletin, page_bulletins, page_station_bulletin};
 use crate::i18n::Lang;
+use crate::security::AsksPosition;
 use crate::summary::{Summary, page_summary, summary_path};
 use crate::upstream::{Upstream, journal};
 use askama::Template;
@@ -342,6 +344,116 @@ pub(crate) async fn pays_jour(
         day: Some(&day),
     };
     country_response(&upstream, view, &uri, &headers).await
+}
+
+/// The map of every station in `lang`, for the measure and the day of `choice`. `origin` starts
+/// the canonical URL, /{lang}/map, the same for every view; empty, the URL is the path alone.
+/// Without `bulletins` (Open-Meteo did not answer) the page says so and still lists every
+/// station, with dashes. [`PageError::NotFound`] for a day the bulletins do not hold.
+pub(crate) fn page_map(
+    lang: Lang,
+    origin: &str,
+    choice: Choice,
+    bulletins: Option<&Reponse<'_>>,
+) -> Result<String, PageError> {
+    let page = full_map::MapPage::new(lang, &STATIONS, origin, choice, bulletins)
+        .ok_or(PageError::NotFound)?;
+    Ok(page.render()?)
+}
+
+/// The view of the map a path names: its language, and the measure and the day when the path
+/// holds them.
+struct MapView<'a> {
+    lang: &'a str,
+    measure: Option<&'a str>,
+    day: Option<&'a str>,
+}
+
+/// Answer of the map of every station for the view its path names. The page is written from
+/// the bulletins of /api/stations, as the home page is: one request to Open-Meteo for every
+/// hundred stations, and none while the Worker holds that answer.
+async fn map_response(
+    upstream: &Upstream,
+    view: MapView<'_>,
+    uri: &Uri,
+    headers: &HeaderMap,
+) -> Response {
+    let (Ok(lang), Some((choice, direct))) =
+        (language(view.lang), Choice::parse(view.measure, view.day))
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !direct {
+        // A view has one address, as on a country page: /fr/map/fresh leads to /fr/map.
+        let address = localized(lang, &choice.under(frame::MAP_PATH));
+        return cached(CACHE_DAY, Redirect::permanent(&address)).into_response();
+    }
+    let stations: Vec<&'static Station> = STATIONS.iter().collect();
+    let key = route_key(uri, "/api/stations");
+    let bulletins = page_bulletins(&upstream.forecast_endpoint, key.as_deref(), &stations)
+        .await
+        .inspect_err(|e| journal(&format!("map page: {e:#}")))
+        .ok();
+    let origin = origin(uri, headers).unwrap_or_default();
+    let page = page_map(lang, &origin, choice, bulletins.as_ref());
+    let written = page.is_ok();
+    let mut response = page_response(page, bulletins.is_some());
+    if written {
+        // The one page with a "near me" button: its answer alone lets the page ask for the
+        // position of the visitor.
+        response.extensions_mut().insert(AsksPosition);
+    }
+    response
+}
+
+/// The map of every station: /{lang}/map, fresh snow today.
+#[cfg_attr(target_arch = "wasm32", worker::send)]
+pub(crate) async fn full_map(
+    State(upstream): State<Upstream>,
+    Path(lang): Path<String>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let view = MapView {
+        lang: &lang,
+        measure: None,
+        day: None,
+    };
+    map_response(&upstream, view, &uri, &headers).await
+}
+
+/// The map for another measure, today: /{lang}/map/{measure}, such as /en/map/ground. The
+/// measure and the day are in the path, in the form of the country pages.
+#[cfg_attr(target_arch = "wasm32", worker::send)]
+pub(crate) async fn full_map_measure(
+    State(upstream): State<Upstream>,
+    Path((lang, measure)): Path<(String, String)>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let view = MapView {
+        lang: &lang,
+        measure: Some(&measure),
+        day: None,
+    };
+    map_response(&upstream, view, &uri, &headers).await
+}
+
+/// The map for a measure on another day: /{lang}/map/{measure}/{day}, the day being counted
+/// from today.
+#[cfg_attr(target_arch = "wasm32", worker::send)]
+pub(crate) async fn full_map_day(
+    State(upstream): State<Upstream>,
+    Path((lang, measure, day)): Path<(String, String, String)>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let view = MapView {
+        lang: &lang,
+        measure: Some(&measure),
+        day: Some(&day),
+    };
+    map_response(&upstream, view, &uri, &headers).await
 }
 
 /// The page of a station: /{lang}/resort/{slug}.

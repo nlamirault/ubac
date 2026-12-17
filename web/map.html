@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="{{ frame.lang }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111315">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>{{ t.full_map_title }}</title>
+<link rel="stylesheet" href="/maplibre-gl-4.7.1.css">
+<link rel="stylesheet" href="/style.css">
+<meta name="description" content="{{ t.full_map_description }}">
+<meta property="og:title" content="{{ t.full_map_title }}">
+<meta property="og:description" content="{{ t.full_map_description }}">
+{% include "head.html" %}
+<header class="bandeau court"><div class="page">
+<nav aria-label="{{ t.nav_label }}">
+<a class="logo" href="{{ frame.home }}"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
+<a href="{{ frame.map }}" aria-current="page"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.nav_all_map }}</a>
+<a href="#resorts">{{ t.nav_resorts }}</a>
+<a href="{{ frame.about }}">{{ t.nav_about }}</a>
+{% include "switch.html" %}
+<a class="appel" href="#resorts">{{ t.see_resorts }} ›</a>
+</nav>
+<h1 class="moyen">{{ t.full_map_heading }}</h1>
+<p class="chapeau">{% if let Some(views) = views %}{{ views.note }} {% endif %}{{ t.full_map_lead }}</p>
+{% if let Some(views) = views %}<div class="reglages">
+<div class="filtres" role="group" aria-label="{{ t.measure_label }}">{% for link in views.measures %}<a href="{{ link.href }}"{% if link.current %} aria-current="true"{% endif %}><svg class="icone" aria-hidden="true"><use href="#i-{{ link.icon }}"/></svg>{{ link.label }}</a>{% endfor %}</div>
+<div class="onglets" role="group" aria-label="{{ t.day_label }}">{% for link in views.days %}<a href="{{ link.href }}"{% if link.current %} aria-current="true"{% endif %}><span>{{ link.day }}</span><b>{{ link.value }}</b></a>{% endfor %}</div>
+</div>{% else %}{% include "error.html" %}{% endif %}
+</div></header>
+<main data-messages="{{ script_messages }}">
+<section id="map" class="plein" aria-label="{{ t.nav_map }}" hidden>
+<div class="cadre">
+<div class="carte" id="carte" data-icon="{{ measure_icon }}">{{ t.map_loading }}</div>
+<div class="outils"><button class="bouton clair" id="near" type="button" hidden><svg class="icone" aria-hidden="true"><use href="#i-position"/></svg>{{ t.near_me }}</button><button class="bouton clair" id="view" type="button" aria-pressed="false"><svg class="icone" aria-hidden="true"><use href="#i-relief"/></svg><span>{{ t.view_3d }}</span></button><p class="note" id="near-status" role="status"></p></div>
+<div class="apercu" id="card" role="dialog" aria-labelledby="card-name" tabindex="-1" hidden><button class="bouton" id="card-close" type="button"><svg class="icone" aria-hidden="true"><use href="#i-fermer"/></svg>{{ t.close }}</button><div id="card-body"></div></div>
+</div>
+<div class="page"><ul class="pilules spaced" aria-label="{{ t.scale_label }}"><li><svg class="icone" aria-hidden="true"><use href="#i-{{ measure_icon }}"/></svg>{{ measure }}</li>{% for step in scale %}<li><span class="point niveau-{{ step.level }}"></span>{{ step.label }}</li>{% endfor %}</ul></div>
+</section>
+<p class="page note spaced" id="map-message" role="status" hidden></p>
+<section id="resorts" class="page bloc">
+<div class="entete">
+<div><p class="surtitre">{{ t.catalogue_overline }}</p><h2 class="grand">{{ t.resorts_heading }}</h2></div>
+<p id="compte">{{ count }}</p>
+</div>
+<ol class="cartes" id="liste">
+{% for pin in pins %}<li data-lat="{{ pin.card.lat }}" data-lon="{{ pin.card.lon }}" data-value="{{ pin.card.marker }}" data-level="{{ pin.level }}"{% if let Some(amount) = pin.amount %} data-amount="{{ amount }}"{% endif %}><a class="station" href="{{ pin.card.href }}"><div class="haut"><b><svg class="icone" aria-hidden="true"><use href="#i-{{ measure_icon }}"/></svg>{{ pin.card.figure }}<small>{{ pin.card.unit }}</small></b><span>{% if let Some(icon) = pin.sky_icon %}<svg class="icone" aria-hidden="true"><use href="#i-{{ icon }}"/></svg>{% endif %}{{ pin.card.sky }}</span></div><div class="bas"><div><p class="surtitre">{{ pin.card.overline }}</p><h3>{{ pin.card.name }}</h3></div><div class="trio"><div><span><svg class="icone" aria-hidden="true"><use href="#i-{{ pin.other_icon }}"/></svg>{{ pin.card.other_name }}</span><b>{{ pin.card.other }}</b></div><div><span><svg class="icone" aria-hidden="true"><use href="#i-thermometre"/></svg>{{ t.temperatures_short }}</span><b>{{ pin.card.temperatures }}</b></div><div><span><svg class="icone" aria-hidden="true"><use href="#i-vent"/></svg>{{ t.wind }}</span><b>{{ pin.card.wind }}</b></div></div><span class="suite">{{ t.see_resort_and_runs }} ›</span></div></a></li>
+{% endfor %}</ol>
+<p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
+</section>
+</main>
+{% include "footer.html" %}
+<script src="/maplibre-gl-csp-4.7.1.js"></script>
+<script src="/common.js"></script>
+<script src="/map.js"></script>
+</html>

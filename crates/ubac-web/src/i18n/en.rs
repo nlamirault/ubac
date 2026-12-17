@@ -216,4 +216,23 @@ pub(super) const MESSAGES: Messages = Messages {
     about_mapterhorn_link: "the list of its sources",
     about_maptiler: "The satellite imagery of the “Satellite view” button on a resort map, when the site has a MapTiler key.",
     about_maptiler_logo: "and the MapTiler logo, both shown on the map with the imagery.",
+
+    // Full map: every entry of the page in this block.
+    nav_all_map: "Resort map",
+    open_full_map: "See every resort on the map",
+    full_map_title: "Ubac: the map of every ski resort",
+    full_map_description: "Every ski resort covered by Ubac on one map: the fresh snow or the snow depth of each resort, day by day over 7 days.",
+    full_map_heading: "Every resort, on one map.",
+    full_map_note: "{measure} of each resort, {day}.",
+    full_map_lead: "Click a resort to open its figures of the day and the link to its page.",
+    near_me: "Near me",
+    near_me_failed: "Position unavailable: the browser did not give it.",
+    your_position: "Your position",
+    close: "Close",
+    map_marker_label: "{name}, {value}",
+    map_cluster_label: "{count} resorts, up to {value}. Zoom in on this group.",
+    scale_label: "Colour of the markers",
+    scale_zero: "0 cm or no figure",
+    scale_range: "{min} to {max} cm",
+    scale_from: "{min} cm and more",
 };
