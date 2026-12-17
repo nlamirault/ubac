@@ -9,6 +9,7 @@ use super::milliers;
 use crate::domain::DomainSummary;
 use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay,
+    altitudes_of,
 };
 use crate::format::{
     SnowHeadline, date_time, known_sky, long_date, number, short_day, signed, sky_icon,
@@ -836,11 +837,11 @@ impl<'a> StationPage<'a> {
         let country = country_name(lang, &station.pays);
         let altitude = milliers(lang, station.alt);
         let path = format!("/resort/{}", station.slug);
-        // The altitudes of the forecast: those of the bulletin when there is one, and those the
-        // page would have asked for otherwise, so the notes never name another altitude than
+        // The altitudes of the forecast: those of the bulletin when there is one, and those a
+        // forecast pass asks for otherwise, so the notes never name another altitude than
         // the figures next to them.
         let altitudes = bulletin.map_or_else(
-            || Altitudes::with(station, domain),
+            || altitudes_of(station, domain),
             |bulletin| match &bulletin.lower {
                 Some(lower) => Altitudes::BottomAndTop {
                     bottom: lower.altitude_m,

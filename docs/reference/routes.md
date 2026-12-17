@@ -84,9 +84,9 @@ The files are compiled into the binary. A font the site does not hold is a `404`
 
 | Address                      | Answer                                                              | Asks                       |
 | ---------------------------- | ------------------------------------------------------------------- | -------------------------- |
-| `/api/stations`              | bulletin of every station, 7 days                                   | Open-Meteo                 |
-| `/api/stations/{code}`       | bulletin of the stations of a country                               | Open-Meteo                 |
-| `/api/forecast/{slug}`       | forecast of a station, 14 days                                      | Open-Meteo                 |
+| `/api/stations`              | bulletin of every station, 7 days                                   | the stored forecasts       |
+| `/api/stations/{code}`       | bulletin of the stations of a country                               | the stored forecasts       |
+| `/api/forecast/{slug}`       | forecast of a station, 14 days                                      | the stored forecasts       |
 | `/api/domain/{slug}`         | pistes and lifts of a station                                       | nothing, or the R2 bucket  |
 | `/api/summary/{slug}`        | Wikipedia introduction of a station, in French                      | Wikipedia                  |
 | `/api/summary/{slug}/{lang}` | Wikipedia introduction of a station, in `{lang}`                    | Wikipedia                  |
@@ -101,6 +101,7 @@ The shape of each JSON answer is in [API answers](api.md).
 | Station for which no Wikipedia finds an article           | `404`  |
 | Tile that does not exist at its zoom                      | `404`  |
 | The other service, or the R2 bucket, failed               | `502`  |
+| No forecast is stored yet, or not one the site reads      | `503`  |
 
 ## Addresses that redirect
 

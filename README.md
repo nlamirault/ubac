@@ -8,6 +8,7 @@ Ubac is a snow and weather bulletin for ski resorts, in French, English and Span
 ## Run locally
 
 ```sh
+make forecasts    # fetch the forecasts into .cache/forecasts, once before the first run
 make run          # native server, http://127.0.0.1:3000
 make worker-dev   # Cloudflare Worker, http://localhost:8787
 ```

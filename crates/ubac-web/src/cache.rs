@@ -16,25 +16,23 @@ use axum::{
 };
 use serde::Serialize;
 
-/// `Cache-Control` of the forecasts. Open-Meteo updates most of its models "Every hour" and the
-/// others every 3 to 12 hours (open-meteo.com/en/docs, "Data Sources", read on 2026-12-15): half
-/// an hour keeps a bulletin close to the latest run and well under the 10 000 calls a day of the
-/// free tier.
+/// `Cache-Control` of the forecast of a station, /api/forecast/{slug}. The answer is what the
+/// last forecast pass stored, and a pass runs three times a day: half an hour in a browser shows
+/// a new pass soon enough, and costs Open-Meteo nothing, since no route asks it.
 pub(crate) const CACHE_FORECAST: &str = "public, max-age=1800";
 
-/// `Cache-Control` of the bulletins of every station, /api/stations and /api/stations/{code}.
-/// One answer holds every station of the site, and Open-Meteo counts each location as a call:
-/// with the 244 stations of 2026-12-17, an hour is 5 856 calls a day at most, where the half
-/// hour of [`CACHE_FORECAST`] would be 11 712, above the 10 000 of the free tier.
+/// `Cache-Control` of the bulletins of every station, /api/stations and /api/stations/{code}:
+/// what the last forecast pass stored, as [`CACHE_FORECAST`]. One answer holds every station of
+/// the site: a browser keeps it an hour rather than download it again.
 pub(crate) const CACHE_BULLETINS: &str = "public, max-age=3600";
 
 /// `Cache-Control` of the pages, the style sheet, the shared script and the script of each page.
 /// They share one short lifetime because a page calls functions of the script: a fresh page must
-/// not run long with a stale script. A page also holds the figures of the forecast: five minutes
-/// in a browser, on top of the half hour of [`CACHE_FORECAST`] in the Worker, keep it close to
-/// the latest run. A station page prints the time its forecast was fetched, which is stored with
-/// the forecast: the time a visitor reads is true however old the page is, and is at most 35
-/// minutes old. A page that lacks a block because another service failed is sent with
+/// not run long with a stale script. A page also holds the figures of the forecast, read from
+/// what the last forecast pass stored: five minutes in a browser show a new pass soon after it
+/// ran. A station page prints the time its forecast was fetched, which the pass stored with the
+/// forecast: the time a visitor reads is true however old the page and the forecast are. A page
+/// that lacks a block because another service failed or no forecast is stored is sent with
 /// [`CACHE_NONE`] instead: the next request asks again.
 pub(crate) const CACHE_SITE: &str = "public, max-age=300";
 
@@ -81,17 +79,17 @@ pub(crate) async fn no_store_by_default(mut response: Response) -> Response {
 const CACHE_STATUS: &str = "x-ubac-cache";
 
 /// Key of a request in the cache of the Worker, when its answer is one the Worker stores: the
-/// forecasts and the summary of a station, the piste tiles and the map style, the routes that
-/// call another service. A station is named by its slug, in the path: nothing the answer depends
-/// on is in a query string. The pages and the embedded files are not stored, and so neither are
-/// the pistes of a station (/api/domain/), which the Worker reads from an embedded file. A
-/// page is written from the stored answers of these routes ([`stored_text`]), which costs little
-/// more than reading a stored page would, and it holds the origin of its request; the day and
-/// the measure of a country page are in its path, never in a query string.
+/// summary of a station, the piste tiles and the map style, the routes that call another
+/// service. A station is named by its slug, in the path: nothing the answer depends on is in a
+/// query string. The pages and the embedded files are not stored, and neither is what the
+/// Worker reads from an R2 bucket: the pistes of a station (/api/domain/) and the forecasts
+/// (/api/stations and /api/forecast/), which a scheduled pass fetched. A page is written from
+/// the stored summary ([`stored_text`]) and from the stored forecasts, which costs little more
+/// than reading a stored page would, and it holds the origin of its request; the day and the
+/// measure of a country page are in its path, never in a query string.
 ///
 /// The key is the public address without its query string. No route reads a query string, so
-/// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the Open-Meteo quota or the
-/// patience of Wikipedia. The key holds the host, so two domains of the Worker never share an
+/// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the patience of Wikipedia. The key holds the host, so two domains of the Worker never share an
 /// entry, and it never holds the Carto key, which only appears in the upstream URL of the map
 /// style.
 ///
@@ -120,10 +118,13 @@ pub(crate) fn cache_key(uri: &Uri) -> Option<String> {
 }
 
 /// The /api/ routes the Worker does not store: the pistes of a station, read from an embedded
-/// file, and the routes of before the English paths, which only redirect.
+/// file or from R2, the forecasts, read from R2, and the routes of before the English paths,
+/// which only redirect.
 #[cfg(any(target_arch = "wasm32", test))]
-const EMBEDDED_OR_MOVED: [&str; 4] = [
+const EMBEDDED_OR_MOVED: [&str; 6] = [
     "/api/domain/",
+    "/api/forecast/",
+    "/api/stations",
     "/api/meteo/",
     "/api/pistes/",
     "/api/resume/",
@@ -141,9 +142,9 @@ pub(crate) fn route_key(uri: &Uri, path: &str) -> Option<String> {
     ))
 }
 
-/// Body of the answer the Worker stores under `key`, if there is one. The pages read their data
-/// here: the forecasts and the summary they show are the stored answers of the /api/ routes, so a
-/// page view asks no other service while those answers are fresh. `None` without a key, on a
+/// Body of the answer the Worker stores under `key`, if there is one. A station page reads its
+/// summary here: it is the stored answer of the /api/summary/ route, so a page view does not ask
+/// Wikipedia while that answer is fresh. `None` without a key, on a
 /// miss and when the cache fails, which is logged: the caller then asks the service itself.
 #[cfg(target_arch = "wasm32")]
 pub(crate) async fn stored_text(key: Option<&str>) -> Option<String> {
@@ -258,9 +259,8 @@ fn cache_copy(headers: &HeaderMap, body: &[u8]) -> worker::Result<worker::Respon
 /// Answers through the cache of the Worker (`caches.default`), under `key`.
 ///
 /// The cache sits here, around the router, and not around each upstream call: one lookup answers
-/// the request without parsing a forecast again, the key is a public address (the upstream URL of
-/// the map style holds the Carto key), and a bulletin made of several Open-Meteo batches is stored
-/// whole or not at all.
+/// the request, and the key is a public address (the upstream URL of the map style holds the
+/// Carto key).
 ///
 /// Only a 200 is stored, for the lifetime its `Cache-Control` gives: `cache.put` follows the
 /// `max-age` of the answer it receives. The lookup uses the key alone, without the headers of the
@@ -349,8 +349,8 @@ mod cache_tests {
         (response.status(), value)
     }
 
-    // The pages share it too, when they hold their forecast: `router_tests` reads them with a
-    // stand-in for Open-Meteo.
+    // The pages share it too, when they hold their forecast: `router_tests` reads them with
+    // stored forecasts.
     #[tokio::test]
     async fn style_and_scripts_share_a_short_lifetime() {
         for path in ["/style.css", "/common.js", "/country.js", "/station.js"] {
@@ -511,9 +511,6 @@ mod cache_tests {
     #[test]
     fn worker_stores_the_routes_that_call_another_service() {
         for path in [
-            "/api/stations",
-            "/api/stations/fr",
-            "/api/forecast/gourette",
             "/api/summary/gourette",
             "/pistes/10/510/374",
             "/map/style.json",
@@ -532,6 +529,10 @@ mod cache_tests {
             "/fr/country/fr/ground/2",
             "/fr/resort/gourette",
             "/api/domain/gourette",
+            // The forecasts: a scheduled pass stored them in R2, and no route asks Open-Meteo.
+            "/api/stations",
+            "/api/stations/fr",
+            "/api/forecast/gourette",
             "/style.css",
             "/common.js",
             "/station.js",
@@ -614,10 +615,6 @@ mod cache_tests {
     #[test]
     fn cache_key_drops_the_query_string() {
         assert_eq!(
-            key("https://ubac.example/api/stations?n=1&key=secret"),
-            Some("https://ubac.example/api/stations".to_owned())
-        );
-        assert_eq!(
             key("https://ubac.example/map/style.json?key=secret"),
             Some("https://ubac.example/map/style.json".to_owned())
         );
@@ -629,30 +626,27 @@ mod cache_tests {
 
     #[test]
     fn two_stations_never_share_a_cache_entry() {
-        for route in ["/api/forecast/", "/api/summary/"] {
-            assert_ne!(
-                key(&format!("https://ubac.example{route}gourette")),
-                key(&format!("https://ubac.example{route}cauterets")),
-                "{route}"
-            );
-        }
+        assert_ne!(
+            key("https://ubac.example/api/summary/gourette"),
+            key("https://ubac.example/api/summary/cauterets")
+        );
     }
 
     #[test]
     fn cache_key_holds_the_host() {
         assert_ne!(
-            key("https://ubac.example/api/stations"),
-            key("https://other.example/api/stations")
+            key("https://ubac.example/map/style.json"),
+            key("https://other.example/map/style.json")
         );
         assert_ne!(
-            key("https://ubac.example/api/stations"),
-            key("http://ubac.example/api/stations")
+            key("https://ubac.example/map/style.json"),
+            key("http://ubac.example/map/style.json")
         );
     }
 
     #[test]
     fn a_uri_without_a_host_has_no_cache_key() {
-        assert_eq!(key("/api/stations"), None);
+        assert_eq!(key("/api/summary/gourette"), None);
     }
 
     // A page reads its data under the key the Worker gives to the answer of the /api/ route.
@@ -663,12 +657,7 @@ mod cache_tests {
             .expect("should parse the URI");
         let local: Uri = "/fr/country/fr".parse().expect("should parse the URI");
 
-        for route in [
-            "/api/stations",
-            "/api/stations/fr",
-            "/api/forecast/gourette",
-            "/api/summary/gourette",
-        ] {
+        for route in ["/api/summary/gourette", "/api/summary/gourette/en"] {
             assert_eq!(
                 route_key(&page, route),
                 key(&format!("https://ubac.example{route}")),
@@ -681,10 +670,10 @@ mod cache_tests {
             );
         }
         assert_ne!(
-            route_key(&page, "/api/stations"),
+            route_key(&page, "/api/summary/gourette"),
             route_key(
                 &"https://other.example/".parse().expect("should parse"),
-                "/api/stations"
+                "/api/summary/gourette"
             ),
             "two sites of the Worker never share an entry"
         );

@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The routes through `tower::ServiceExt::oneshot`, without a socket for the router itself. The
-//! routes that call Open-Meteo or Wikipedia ask a stand-in on a loopback port, which
+//! forecasts are read from what a test stored, as a forecast pass stores them: no route asks
+//! Open-Meteo. The routes that call Wikipedia or Carto ask a stand-in on a loopback port, which
 //! answers a recorded answer and keeps what each request asked: no test here reaches another
 //! host.
+use crate::ForecastFiles;
 use crate::cache::{
     CACHE_BULLETINS, CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK,
 };
-use crate::forecast::{Altitudes, FetchTime, page_station_bulletin, station_forecast};
+use crate::forecast::tests_support::{
+    BOTTOM_TOP, FETCHED_AT, GOURETTE_ENDS, ONE_STATION, STATION_DETAIL, bulletins_of_every_station,
+    files_with, json as stored_json, stored_files, stored_gourette,
+};
+use crate::forecast::{Altitudes, FetchTime, page_station_bulletin};
 use crate::pages::tests_support::without_icons;
 use crate::router_with;
 use crate::security::security_tests::{
@@ -22,102 +28,62 @@ use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::response::Response;
 use axum::routing::get;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
 use ubac_core::USER_AGENT;
 use ubac_core::stations::{FIRST_STATIONS, STATIONS, station_par_slug, stations_in_country};
-use ubac_core::status::Timestamp;
+use ubac_forecast::open_meteo::parse_forecasts;
+use ubac_forecast::{BULLETINS_KEY, StationWeather, station_key};
 
-/// Recorded answer for Gourette alone: a single object.
-const ONE_STATION: &str = include_str!("../tests/fixtures/open-meteo-one-station-arome.json");
+/// What a pass stores when Open-Meteo answers `forecast`, a recorded answer for one location,
+/// for every location it is asked: the bulletins of every station, and the detailed forecast of
+/// Gourette at both ends of its pistes.
+fn files_answering(forecast: &str) -> ForecastFiles {
+    let one = parse_forecasts(forecast, 1)
+        .expect("should read the answer")
+        .remove(0);
+    let gourette = station_par_slug("gourette").expect("should be a known station");
+    files_with(&StationWeather::at(
+        gourette,
+        GOURETTE_ENDS,
+        [one.clone(), one],
+        FETCHED_AT,
+    ))
+}
 
-/// Queries received by a stand-in for Open-Meteo, in the order of the requests.
+/// A store where each object of a pass holds something that is not a forecast, as after a
+/// deployment that changes the stored format.
+fn unreadable_files() -> ForecastFiles {
+    let not_a_forecast = "\"not a forecast\"".to_owned();
+    ForecastFiles::Memory(Arc::new(HashMap::from([
+        (BULLETINS_KEY.to_owned(), not_a_forecast.clone()),
+        (station_key("gourette"), not_a_forecast),
+    ])))
+}
+
+/// What a stand-in was asked, in the order of the requests.
 type Queries = Arc<Mutex<Vec<String>>>;
 
-/// Number of locations a forecast query asks for.
-/// How many requests the bulletins of `stations` stations take: Open-Meteo is asked a hundred
-/// locations at most at a time.
-const fn batches(stations: usize) -> usize {
-    stations.div_ceil(100)
-}
-
-/// Number of locations of all of `queries` together.
-fn all_locations(queries: &[String]) -> usize {
-    queries.iter().map(|query| locations(query)).sum()
-}
-
-fn locations(query: &str) -> usize {
-    query
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("latitude="))
-        .map_or(0, |latitudes| latitudes.split(',').count())
-}
-
-/// Serves a stand-in for the Open-Meteo forecast API on a free loopback port. It answers
-/// `status` and, as Open-Meteo does, one object for one location and a list for several, each
-/// forecast being `forecast`. Returns its endpoint and the queries it receives.
-async fn open_meteo_stand_in(status: StatusCode, forecast: &'static str) -> (String, Queries) {
-    forecast_stand_in(status, move |count| {
-        if count == 1 {
-            forecast.to_owned()
-        } else {
-            format!("[{}]", vec![forecast; count].join(","))
-        }
-    })
-    .await
-}
-
-/// Serves a stand-in for the Open-Meteo forecast API that answers `body` as it is, whatever
-/// the number of locations asked: a recorded answer for several locations, or an answer that
-/// does not hold the locations of the request.
-async fn open_meteo_answering(body: &'static str) -> (String, Queries) {
-    forecast_stand_in(StatusCode::OK, move |_| body.to_owned()).await
-}
-
-/// Serves a stand-in for the Open-Meteo forecast API on a free loopback port. It answers
-/// `status` with the body `body` gives for the number of locations of the query. Returns its
-/// endpoint and the queries it receives.
-async fn forecast_stand_in(
-    status: StatusCode,
-    body: impl Fn(usize) -> String + Clone + Send + Sync + 'static,
-) -> (String, Queries) {
-    let queries = Queries::default();
-    let received = Arc::clone(&queries);
-    let answer = move |RawQuery(query): RawQuery| {
-        let query = query.unwrap_or_default();
-        let body = body(locations(&query));
-        received
-            .lock()
-            .expect("should lock the queries")
-            .push(query);
-        async move { (status, body) }
-    };
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("should bind a free loopback port");
-    let address = listener
-        .local_addr()
-        .expect("should read the local address");
-    let stand_in = Router::new().route("/v1/forecast", get(answer));
-    tokio::spawn(async move { axum::serve(listener, stand_in).await });
-    (format!("http://{address}/v1/forecast"), queries)
+fn received(queries: &Queries) -> Vec<String> {
+    queries.lock().expect("should lock the queries").clone()
 }
 
 /// An address where nothing listens, for the services a test must not call: a call fails at
 /// once and never leaves the machine.
 const NOWHERE: &str = "http://127.0.0.1:1/not-called";
 
-/// No service at all: every one is at an address where nothing listens.
+/// No service at all: every one is at an address where nothing listens, and no forecast is
+/// stored.
 fn offline() -> Upstream {
     Upstream::offline()
 }
 
-/// The router with its forecasts asked at `forecasts` and its summaries at `summaries`, as a
-/// station page needs them.
-fn site_from(forecasts: &str, summaries: &str) -> Router {
+/// The router with its forecasts read from `forecasts` and its summaries asked at `summaries`,
+/// as a station page needs them.
+fn site_from(forecasts: &ForecastFiles, summaries: &str) -> Router {
     router_with(Upstream {
-        forecast_endpoint: forecasts.to_owned(),
+        forecasts: forecasts.clone(),
         wikipedia_endpoint: summaries.to_owned(),
         ..offline()
     })
@@ -131,10 +97,10 @@ async fn text(response: Response) -> String {
     String::from_utf8(bytes.to_vec()).expect("should be UTF-8")
 }
 
-/// The router with its forecasts asked at `endpoint`, and no other service.
-fn forecasts_from(endpoint: &str) -> Router {
+/// The router with its forecasts read from `files`, and no other service.
+fn forecasts_from(files: &ForecastFiles) -> Router {
     router_with(Upstream {
-        forecast_endpoint: endpoint.to_owned(),
+        forecasts: files.clone(),
         ..offline()
     })
 }
@@ -240,10 +206,6 @@ async fn json(response: Response) -> Value {
     serde_json::from_slice(&bytes).expect("should be JSON")
 }
 
-fn received(queries: &Queries) -> Vec<String> {
-    queries.lock().expect("should lock the queries").clone()
-}
-
 // The fonts are left out: `police_servie_en_woff2_avec_un_cache_long` reads the four of them.
 #[tokio::test]
 async fn static_routes_answer_with_their_content_type() {
@@ -294,10 +256,10 @@ async fn static_routes_answer_with_their_content_type() {
 }
 
 #[tokio::test]
-async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+async fn weather_of_a_known_slug_is_the_forecast_stored_for_its_station() {
+    let files = files_answering(ONE_STATION);
 
-    let response = answer(forecasts_from(&endpoint), "/api/forecast/gourette").await;
+    let response = answer(forecasts_from(&files), "/api/forecast/gourette").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -334,31 +296,16 @@ async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
             "the forecast is not the one Open-Meteo answered"
         );
     }
-    let queries = received(&queries);
-    assert_eq!(
-        queries.len(),
-        1,
-        "one request for one station, whatever its altitudes"
-    );
-    assert!(
-        queries[0]
-            .starts_with("latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455&"),
-        "the request is not for the two ends of Gourette: {}",
-        queries[0]
-    );
 }
 
-/// Real answer for Gourette to the station query, recorded on 2026-12-16.
-const STATION_DETAIL: &str = include_str!("../tests/fixtures/open-meteo-station-detail.json");
-
-// The station query is for /api/forecast/{slug} and the station page only: the bulletins keep the
-// request and the seven days they had.
+// The detailed forecast is for /api/forecast/{slug} and the station page only: the bulletins keep
+// the seven days they had.
 #[tokio::test]
 async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, STATION_DETAIL).await;
+    let files = files_answering(STATION_DETAIL);
 
-    let weather = json(answer(forecasts_from(&endpoint), "/api/forecast/gourette").await).await;
-    let bulletin = json(answer(forecasts_from(&endpoint), "/api/stations/fr").await).await;
+    let weather = json(answer(forecasts_from(&files), "/api/forecast/gourette").await).await;
+    let bulletin = json(answer(forecasts_from(&files), "/api/stations/fr").await).await;
 
     assert_eq!(weather["version"], 4);
     assert_eq!(
@@ -390,40 +337,13 @@ async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
         ],
         "the days of /api/stations changed shape"
     );
-    let queries = received(&queries);
-    let french = stations_in_country("fr").len();
-    assert_eq!(
-        queries.len(),
-        1 + batches(french),
-        "one request for the station, and one for every hundred stations of the country"
-    );
-    assert!(queries[0].ends_with(
-        "&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
-         &hourly=snow_depth,freezing_level_height\
-         &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
-         &forecast_days=14&timezone=auto"
-    ));
-    assert!(
-        queries[1].ends_with(
-            "&hourly=snow_depth\
-             &daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-             &forecast_days=7&timezone=auto"
-        ),
-        "the request of the bulletins changed: {}",
-        queries[1]
-    );
+    assert_eq!(bulletin["dates"].as_array().map(Vec::len), Some(7));
 }
 
-/// Real answer for Gourette to the station query for two locations, the bottom (1 353 m) and the
-/// top (2 455 m) of its pistes, recorded on 2026-12-17.
-const BOTTOM_TOP: &str = include_str!("../tests/fixtures/open-meteo-station-bottom-top.json");
-
-// Issue #65: the two ends of the pistes are two locations of one request, never two requests.
+// Issue #65: the page shows both ends of the pistes, from the one forecast stored for them.
 #[tokio::test]
-async fn station_page_asks_both_ends_of_its_pistes_in_one_request() {
-    let (endpoint, queries) = open_meteo_answering(BOTTOM_TOP).await;
-
-    let response = answer(forecasts_from(&endpoint), "/fr/resort/gourette").await;
+async fn station_page_shows_both_ends_of_its_pistes() {
+    let response = answer(forecasts_from(&stored_files()), "/fr/resort/gourette").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_security_headers(response.headers(), "/fr/resort/gourette");
@@ -446,33 +366,23 @@ async fn station_page_asks_both_ends_of_its_pistes_in_one_request() {
         );
     }
     assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
-    let queries = received(&queries);
-    assert_eq!(
-        queries.len(),
-        1,
-        "one request to Open-Meteo per station page, for both ends"
-    );
-    assert_eq!(locations(&queries[0]), 2);
-    assert!(
-        queries[0].starts_with(
-            "latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455&current="
-        ),
-        "{}",
-        queries[0]
-    );
 }
 
-// Open-Meteo answers one forecast where two locations were asked: the answer is refused, never
-// read as the forecast of one end or of both.
+// What is stored is not a forecast of the version of today, as between a deployment that
+// changes the stored format and the next pass: it is never read as a forecast.
 #[tokio::test]
-async fn answer_with_the_wrong_number_of_locations_is_no_forecast() {
-    let (endpoint, queries) = open_meteo_answering(STATION_DETAIL).await;
+async fn stored_forecast_of_another_version_is_no_forecast() {
+    let mut stored = stored_gourette(BOTTOM_TOP, GOURETTE_ENDS);
+    stored.version -= 1;
+    let files = files_with(&stored);
 
-    let api = answer(forecasts_from(&endpoint), "/api/forecast/gourette").await;
-    let page = answer(forecasts_from(&endpoint), "/fr/resort/gourette").await;
+    let api = answer(forecasts_from(&files), "/api/forecast/gourette").await;
+    let page = answer(forecasts_from(&files), "/fr/resort/gourette").await;
 
-    assert_eq!(api.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(api.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(header_value(&api, header::CACHE_CONTROL), Some(CACHE_NONE));
     assert_eq!(page.status(), StatusCode::OK);
+
     assert_eq!(
         header_value(&page, header::CACHE_CONTROL),
         Some(CACHE_NONE),
@@ -486,49 +396,35 @@ async fn answer_with_the_wrong_number_of_locations_is_no_forecast() {
         !page.contains("class=\"previsions\""),
         "a table is written from the single forecast"
     );
-    assert_eq!(
-        received(&queries).len(),
-        2,
-        "one request per route, no second try"
-    );
 }
 
-// A station whose domain file does not give both ends of its pistes: one location, at the
-// reference altitude of `stations.json`, as before the two altitudes.
+// A station whose domain file does not give both ends of its pistes: the pass stored one
+// forecast, at its reference altitude, and the route and the page hold that one.
 #[tokio::test]
-async fn station_without_both_ends_is_asked_once_at_its_reference_altitude() {
-    let (endpoint, queries) = open_meteo_answering(STATION_DETAIL).await;
-    let gourette = station_par_slug("gourette").expect("should be a known station");
-    let altitudes = Altitudes::new(gourette.alt, Some(1353), None);
+async fn station_stored_at_its_reference_altitude_has_one_level() {
+    let files = files_with(&stored_gourette(STATION_DETAIL, Altitudes::Reference(1800)));
 
-    let levels = station_forecast(&endpoint, gourette, altitudes, None)
-        .await
-        .expect("should read the single forecast");
+    let weather = json(answer(forecasts_from(&files), "/api/forecast/gourette").await).await;
+    let page = text(answer(forecasts_from(&files), "/fr/resort/gourette").await).await;
 
-    assert_eq!(altitudes, Altitudes::Reference(1800));
-    let levels = serde_json::to_value(&levels).expect("should serialize the forecasts");
+    let levels = &weather["levels"];
     assert_eq!(levels.as_array().map(Vec::len), Some(1));
     assert_eq!(levels[0]["level"], "reference");
     assert_eq!(levels[0]["altitude"], 1800);
     assert_eq!(levels[0]["meteo"]["current"]["wind_gusts_10m"], 58.7);
-    let queries = received(&queries);
-    assert_eq!(queries.len(), 1, "one request");
-    assert_eq!(
-        queries[0],
-        "latitude=42.958&longitude=-0.333&elevation=1800\
-         &current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
-         &hourly=snow_depth,freezing_level_height\
-         &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
-         &forecast_days=14&timezone=auto",
-        "the request of a station page before its two altitudes"
+    assert!(page.contains("<p class=\"surtitre\">En ce moment</p>"));
+    assert!(
+        !page.contains("<p class=\"ends\">"),
+        "two ends for one level"
     );
 }
 
 #[tokio::test]
-async fn station_page_asks_open_meteo_once_for_its_detailed_forecast() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, STATION_DETAIL).await;
+async fn station_page_is_written_from_its_detailed_forecast() {
+    let files = files_answering(STATION_DETAIL);
 
-    let page = text(answer(forecasts_from(&endpoint), "/fr/resort/gourette").await).await;
+    let page = text(answer(forecasts_from(&files), "/fr/resort/gourette").await).await;
+
     let page = without_icons(&page);
 
     for expected in [
@@ -544,95 +440,40 @@ async fn station_page_asks_open_meteo_once_for_its_detailed_forecast() {
         );
     }
     assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
-    assert_eq!(
-        received(&queries).len(),
-        1,
-        "one request to Open-Meteo per station page"
-    );
 }
 
-/// 2026-12-17T09:05:00Z: the time of the clock a test dates its fetch with. 10:05 at Gourette,
-/// whose recorded answers hold `"utc_offset_seconds":3600`.
-const FETCHED_AT: Timestamp = Timestamp(1_797_498_300_000);
-
-/// The clock of a test at the time of the fetch.
-fn clock_at_the_fetch() -> Timestamp {
-    FETCHED_AT
-}
-
-/// The clock of a test 25 minutes after [`FETCHED_AT`], while the forecast is still stored.
-fn clock_later() -> Timestamp {
-    Timestamp(FETCHED_AT.0 + 25 * 60 * 1000)
-}
-
-// Issue #64. The clocks are injected: no test waits. The store is the stand-in the tests have
-// for the cache of the Worker, under a key only this test uses.
+// Issue #64 and issue #100. The time of the fetch is stored with the forecast by the pass: a
+// page shows it whenever it is served, and a failed pass leaves the forecast of the pass before
+// with its own time.
 #[tokio::test]
-async fn stored_forecast_served_later_keeps_the_time_of_its_fetch() {
-    let (endpoint, queries) = open_meteo_answering(BOTTOM_TOP).await;
+async fn stored_forecast_keeps_the_time_of_its_fetch_whenever_it_is_served() {
+    let files = stored_files();
     let station = station_par_slug("gourette").expect("should be a known station");
-    let key = Some("test://served-later/api/forecast/gourette");
-    let fetched = Some(FetchTime {
-        at: FETCHED_AT,
-        utc_offset_seconds: 3600,
-    });
 
-    let first = page_station_bulletin(
-        &endpoint,
-        key,
-        station,
-        Altitudes::of(station),
-        clock_at_the_fetch,
-    )
-    .await
-    .expect("should fetch the forecast");
-    let later = page_station_bulletin(&endpoint, key, station, Altitudes::of(station), clock_later)
+    let first = page_station_bulletin(&files, station)
         .await
         .expect("should read the stored forecast");
-    // Without a key nothing is stored, as on the local server: the forecast is fetched again
-    // and dated by the clock of that fetch.
-    let again = page_station_bulletin(
-        &endpoint,
-        None,
-        station,
-        Altitudes::of(station),
-        clock_later,
-    )
-    .await
-    .expect("should fetch the forecast again");
+    let later = page_station_bulletin(&files, station)
+        .await
+        .expect("should read the stored forecast again");
 
-    assert_eq!(first.fetched, fetched);
     assert_eq!(
-        later.fetched, fetched,
-        "the stored forecast took the time it was served at"
-    );
-    assert_eq!(later.dates, first.dates);
-    assert_eq!(
-        again.fetched,
+        first.fetched,
         Some(FetchTime {
-            at: clock_later(),
+            at: FETCHED_AT,
             utc_offset_seconds: 3600,
         })
     );
-    assert_eq!(
-        received(&queries).len(),
-        2,
-        "the stored forecast was asked again"
-    );
+    assert_eq!(later.fetched, first.fetched);
+    assert_eq!(later.dates, first.dates);
 }
 
-// The page and /api/forecast/{slug} date the forecast with the clock of the router, in the zone
+// The page and /api/forecast/{slug} date the forecast with the time the pass stored, in the zone
 // the answer of Open-Meteo names.
 #[tokio::test]
 async fn station_page_and_its_forecast_route_carry_the_time_of_the_fetch() {
-    let (endpoint, _) = open_meteo_answering(BOTTOM_TOP).await;
-    let site = || {
-        router_with(Upstream {
-            forecast_endpoint: endpoint.clone(),
-            clock: clock_at_the_fetch,
-            ..offline()
-        })
-    };
+    let files = stored_files();
+    let site = || forecasts_from(&files);
 
     let weather = json(answer(site(), "/api/forecast/gourette").await).await;
     let pages = [
@@ -672,8 +513,8 @@ async fn station_page_without_its_forecast_shows_no_fetch_time() {
 }
 
 #[tokio::test]
-async fn unknown_slug_or_country_gives_404_without_an_upstream_call() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+async fn unknown_slug_or_country_gives_404_whatever_is_stored() {
+    let files = files_answering(ONE_STATION);
 
     for path in [
         "/api/forecast/unknown",
@@ -682,26 +523,25 @@ async fn unknown_slug_or_country_gives_404_without_an_upstream_call() {
         "/api/stations/zz",
         "/api/stations/france",
     ] {
-        let response = answer(forecasts_from(&endpoint), path).await;
+        for files in [&files, &ForecastFiles::Nowhere] {
+            let response = answer(forecasts_from(files), path).await;
 
-        assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
+        }
     }
-    assert!(
-        received(&queries).is_empty(),
-        "Open-Meteo was asked for something unknown"
-    );
 }
 
 #[tokio::test]
 async fn country_bulletin_holds_the_stations_of_its_country_only() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let files = files_answering(ONE_STATION);
+
     let spanish = stations_in_country("es");
     assert!(
         !spanish.is_empty() && spanish.len() < STATIONS.len(),
         "the test needs stations in Spain and elsewhere"
     );
 
-    let response = answer(forecasts_from(&endpoint), "/api/stations/ES").await;
+    let response = answer(forecasts_from(&files), "/api/stations/ES").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     let bulletin = json(response).await;
@@ -714,16 +554,13 @@ async fn country_bulletin_holds_the_stations_of_its_country_only() {
     let expected: Vec<&str> = spanish.iter().map(|station| station.nom.as_str()).collect();
     assert_eq!(names, expected);
     assert_eq!(bulletin["dates"].as_array().map(Vec::len), Some(7));
-    let queries = received(&queries);
-    assert_eq!(queries.len(), 1, "one request for the whole country");
-    assert_eq!(locations(&queries[0]), spanish.len());
 }
 
 #[tokio::test]
 async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let files = files_answering(ONE_STATION);
 
-    let response = answer(forecasts_from(&endpoint), "/api/stations").await;
+    let response = answer(forecasts_from(&files), "/api/stations").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -742,24 +579,20 @@ async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
         .map(|station| station.nom.as_str())
         .collect();
     assert_eq!(names, expected);
-    assert_eq!(received(&queries).len(), batches(STATIONS.len()));
 }
 
 #[tokio::test]
-async fn forecast_answers_carry_the_security_headers_on_success_and_on_failure() {
-    let (working, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
-    let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
-
-    for (endpoint, status) in [
-        (working, StatusCode::OK),
-        (failing, StatusCode::BAD_GATEWAY),
+async fn forecast_answers_carry_the_security_headers_with_and_without_a_forecast() {
+    for (files, status) in [
+        (files_answering(ONE_STATION), StatusCode::OK),
+        (ForecastFiles::Nowhere, StatusCode::SERVICE_UNAVAILABLE),
     ] {
         for path in [
             "/api/forecast/gourette",
             "/api/stations/fr",
             "/api/stations",
         ] {
-            let response = answer(forecasts_from(&endpoint), path).await;
+            let response = answer(forecasts_from(&files), path).await;
 
             assert_eq!(response.status(), status, "status of {path}");
             assert_security_headers(response.headers(), path);
@@ -767,22 +600,21 @@ async fn forecast_answers_carry_the_security_headers_on_success_and_on_failure()
     }
 }
 
+// Before the first pass, or when what is stored is not a forecast: the routes say that the
+// forecast is not there yet, and the answer is never kept. No route falls back on Open-Meteo.
 #[tokio::test]
-async fn upstream_failure_gives_a_502_that_is_never_stored() {
-    let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
-    let (unreadable, _) = open_meteo_stand_in(StatusCode::OK, "\"not a forecast\"").await;
-
-    for endpoint in [failing, unreadable] {
+async fn forecast_that_is_not_stored_gives_a_503_that_is_never_stored() {
+    for files in [ForecastFiles::Nowhere, unreadable_files()] {
         for path in [
             "/api/forecast/gourette",
             "/api/stations/fr",
             "/api/stations",
         ] {
-            let response = answer(forecasts_from(&endpoint), path).await;
+            let response = answer(forecasts_from(&files), path).await;
 
             assert_eq!(
                 response.status(),
-                StatusCode::BAD_GATEWAY,
+                StatusCode::SERVICE_UNAVAILABLE,
                 "status of {path}"
             );
             assert_eq!(
@@ -792,6 +624,29 @@ async fn upstream_failure_gives_a_502_that_is_never_stored() {
             );
         }
     }
+}
+
+// The stations of the site and those of the last pass differ after a deployment: the bulletins
+// of a station the pass did not know are days without a measure, never those of another station.
+#[tokio::test]
+async fn station_the_last_pass_did_not_know_has_days_without_a_measure() {
+    let mut stored = bulletins_of_every_station();
+    let left_out = stored.stations.remove(0).slug;
+    let files = ForecastFiles::Memory(Arc::new(HashMap::from([(
+        BULLETINS_KEY.to_owned(),
+        stored_json(&stored),
+    )])));
+
+    let bulletin = json(answer(forecasts_from(&files), "/api/stations").await).await;
+
+    let stations = bulletin["stations"]
+        .as_array()
+        .expect("should list the stations");
+    assert_eq!(stations.len(), STATIONS.len());
+    assert_eq!(stations[0]["slug"], json!(left_out));
+    assert_eq!(stations[0]["jours"].as_array().map(Vec::len), Some(7));
+    assert_eq!(stations[0]["jours"][0]["temp_max"], Value::Null);
+    assert_eq!(stations[1]["jours"][0]["temp_max"], 5.7);
 }
 
 // Issue #50: the pistes come from the domain files, written from the OpenSkiData dump before the
@@ -1062,14 +917,15 @@ async fn station_page_and_its_pistes_answer_when_wikipedia_fails() {
     }
 }
 
-// The pages below are written from the recorded answers: the stand-in for Open-Meteo answers the
-// forecast recorded for Gourette with the AROME model for every station it is asked about.
+// The pages below are written from the recorded answers: the store holds what a pass stores
+// when Open-Meteo answers the forecast recorded for Gourette with the AROME model for every
+// station.
 
 #[tokio::test]
 async fn home_page_is_written_with_the_forecast_of_every_station() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let files = files_answering(ONE_STATION);
 
-    let response = answer(forecasts_from(&endpoint), "/fr/").await;
+    let response = answer(forecasts_from(&files), "/fr/").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -1095,19 +951,12 @@ async fn home_page_is_written_with_the_forecast_of_every_station() {
         assert!(page.contains(&expected), "the home page lacks: {expected}");
     }
     assert!(!page.contains("<script"), "the home page needs no script");
-    let queries = received(&queries);
-    assert_eq!(
-        queries.len(),
-        batches(STATIONS.len()),
-        "one request for every hundred stations"
-    );
-    assert_eq!(all_locations(&queries), STATIONS.len());
 }
 
-// The About page is the same whatever the other services answer: it asks none of them.
+// The About page is the same whatever is stored and whatever the other services answer.
 #[tokio::test]
 async fn about_page_answers_without_a_call_to_another_service() {
-    let (forecasts, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let forecasts = files_answering(ONE_STATION);
     let (summaries, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
 
     let response = answer(site_from(&forecasts, &summaries), "/fr/about").await;
@@ -1140,13 +989,12 @@ async fn about_page_answers_without_a_call_to_another_service() {
         assert!(page.contains(expected), "the About page lacks: {expected}");
     }
     assert!(!page.contains("role=\"alert\""));
-    assert_eq!(received(&queries), Vec::<String>::new(), "Open-Meteo");
     assert!(calls_of(&calls).is_empty(), "Wikipedia");
 }
 
 #[tokio::test]
 async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let endpoint = files_answering(ONE_STATION);
     let spanish = stations_in_country("es");
 
     let response = answer(forecasts_from(&endpoint), "/fr/country/ES").await;
@@ -1187,20 +1035,12 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
             "the country page lacks: {expected}"
         );
     }
-    // The page shares the bulletins of every station with the home page and the map.
-    let queries = received(&queries);
-    assert_eq!(
-        queries.len(),
-        batches(STATIONS.len()),
-        "the request of the bulletins of every station"
-    );
-    assert_eq!(all_locations(&queries), STATIONS.len());
     assert!(spanish.len() < STATIONS.len());
 }
 
 #[tokio::test]
 async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
-    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let endpoint = files_answering(ONE_STATION);
 
     let default = text(answer(forecasts_from(&endpoint), "/fr/country/fr").await).await;
     let response = answer(forecasts_from(&endpoint), "/fr/country/fr/ground/2").await;
@@ -1233,7 +1073,7 @@ async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
 // A query string names no view: the page is the one of the path.
 #[tokio::test]
 async fn query_string_does_not_change_a_country_page() {
-    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let endpoint = files_answering(ONE_STATION);
 
     let plain = text(answer(forecasts_from(&endpoint), "/fr/country/fr").await).await;
     let with_query = text(
@@ -1250,7 +1090,7 @@ async fn query_string_does_not_change_a_country_page() {
 
 #[tokio::test]
 async fn other_writing_of_a_country_view_redirects_to_its_one_address() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let endpoint = files_answering(ONE_STATION);
 
     for (path, address) in [
         ("/fr/country/fr/fresh", "/fr/country/fr"),
@@ -1272,12 +1112,11 @@ async fn other_writing_of_a_country_view_redirects_to_its_one_address() {
             "{path}"
         );
     }
-    assert!(received(&queries).is_empty(), "a redirect asks no forecast");
 }
 
 #[tokio::test]
-async fn unknown_country_measure_or_day_gives_404_without_an_upstream_call() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+async fn unknown_country_measure_or_day_gives_404() {
+    let endpoint = files_answering(ONE_STATION);
 
     for path in [
         "/fr/country/zz",
@@ -1301,12 +1140,11 @@ async fn unknown_country_measure_or_day_gives_404_without_an_upstream_call() {
             "{path}"
         );
     }
-    assert!(received(&queries).is_empty(), "Open-Meteo was asked");
 }
 
 #[tokio::test]
 async fn station_page_is_written_with_its_forecast_and_its_summary() {
-    let (forecasts, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let forecasts = files_answering(ONE_STATION);
     let (summaries, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
 
     let response = answer(site_from(&forecasts, &summaries), "/fr/resort/gourette").await;
@@ -1338,21 +1176,6 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
         );
     }
     assert_eq!(page.matches("scope=\"row\"").count(), 7, "one row per day");
-    let queries = received(&queries);
-    assert_eq!(queries.len(), 1, "one request for one station");
-    assert!(
-        queries[0]
-            .starts_with("latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455&"),
-        "the request is not for the two ends of Gourette: {}",
-        queries[0]
-    );
-    assert!(
-        queries[0].ends_with("&forecast_days=14&timezone=auto")
-            && queries[0].contains("&current=temperature_2m,")
-            && queries[0].contains(",wind_gusts_10m_max,"),
-        "the page did not send the station query: {}",
-        queries[0]
-    );
     let calls = calls_of(&calls);
     assert_eq!(calls.len(), 1, "one request to Wikipedia");
     assert_eq!(calls[0].fields["gsrsearch"], "Gourette station de ski");
@@ -1361,7 +1184,7 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
 
 #[tokio::test]
 async fn station_without_an_article_has_a_whole_page_that_says_so() {
-    let (forecasts, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let forecasts = files_answering(ONE_STATION);
     let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_NO_RESULT).await;
 
     let response = answer(site_from(&forecasts, &summaries), "/fr/resort/gourette").await;
@@ -1377,14 +1200,13 @@ async fn station_without_an_article_has_a_whole_page_that_says_so() {
     assert!(page.contains("<div><span>Vent maximal</span><b>4 km/h</b></div>"));
 }
 
-// Open-Meteo down: every page still answers with its frame and says so, and is never kept.
+// No forecast stored, before the first pass or in a format the site does not read: every page
+// still answers with its frame and says so, and is never kept.
 #[tokio::test]
-async fn pages_answer_with_their_frame_when_open_meteo_fails() {
-    let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
-    let (unreadable, _) = open_meteo_stand_in(StatusCode::OK, "\"not a forecast\"").await;
+async fn pages_answer_with_their_frame_when_no_forecast_is_stored() {
     let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
 
-    for endpoint in [failing, unreadable, NOWHERE.to_owned()] {
+    for endpoint in [ForecastFiles::Nowhere, unreadable_files()] {
         for (path, kept) in [
             ("/fr/", "<h2 class=\"grand\">Choisir un pays.</h2>"),
             (
@@ -1427,7 +1249,7 @@ async fn pages_answer_with_their_frame_when_open_meteo_fails() {
 // unavailable, and is never kept.
 #[tokio::test]
 async fn station_page_keeps_its_forecast_when_wikipedia_fails() {
-    let (forecasts, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let forecasts = files_answering(ONE_STATION);
     let (failing, _) = wikipedia_stand_in(StatusCode::SERVICE_UNAVAILABLE, "").await;
     let (unreadable, _) = wikipedia_stand_in(StatusCode::OK, "<html>not JSON</html>").await;
 
@@ -1458,7 +1280,11 @@ async fn page_does_not_wait_long_for_a_service_that_hangs() {
     let endpoint = serve(hanging, "/").await;
     let started = std::time::Instant::now();
 
-    let response = answer(site_from(&endpoint, &endpoint), "/fr/resort/gourette").await;
+    let response = answer(
+        site_from(&ForecastFiles::Nowhere, &endpoint),
+        "/fr/resort/gourette",
+    )
+    .await;
 
     assert!(
         started.elapsed() < std::time::Duration::from_secs(8),
@@ -1692,10 +1518,15 @@ async fn every_old_address_redirects_for_good_to_its_address_of_today() {
     for (_, path, address) in OLD_ADDRESSES {
         assert_moved(path, address).await;
         // The address of today is a route of the site: it never redirects again, and it only
-        // fails for the service this router cannot reach.
+        // fails for the service this router cannot reach or the forecast it has not stored.
         let status = answer(router_with(offline()), address).await.status();
         assert!(
-            status == StatusCode::OK || status == StatusCode::BAD_GATEWAY,
+            [
+                StatusCode::OK,
+                StatusCode::BAD_GATEWAY,
+                StatusCode::SERVICE_UNAVAILABLE
+            ]
+            .contains(&status),
             "{path} leads to {address}, which answers {status}"
         );
     }
@@ -1982,7 +1813,7 @@ async fn every_page_names_its_language_and_the_same_page_in_the_others() {
 // The same page in two languages is two texts: nothing of one language is left in another.
 #[tokio::test]
 async fn pages_are_written_in_the_language_of_their_path() {
-    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let endpoint = files_answering(ONE_STATION);
 
     for (path, texts, absent) in [
         (
@@ -2199,7 +2030,7 @@ async fn station_page_shows_the_summary_of_its_language() {
             ],
         ),
     ] {
-        let page = text(answer(site_from(NOWHERE, &endpoint), path).await).await;
+        let page = text(answer(site_from(&ForecastFiles::Nowhere, &endpoint), path).await).await;
 
         for text in texts {
             assert!(page.contains(text), "{path} lacks: {text}");
@@ -2216,9 +2047,30 @@ async fn station_page_labels_a_summary_in_another_language() {
     static FRENCH_ONLY: [(&str, &str); 1] = [("fr", WIKIPEDIA_GOURETTE)];
     let (endpoint, asked) = wikipedias_stand_in(&FRENCH_ONLY).await;
 
-    let english = text(answer(site_from(NOWHERE, &endpoint), "/en/resort/gourette").await).await;
-    let spanish = text(answer(site_from(NOWHERE, &endpoint), "/es/resort/gourette").await).await;
-    let french = text(answer(site_from(NOWHERE, &endpoint), "/fr/resort/gourette").await).await;
+    let english = text(
+        answer(
+            site_from(&ForecastFiles::Nowhere, &endpoint),
+            "/en/resort/gourette",
+        )
+        .await,
+    )
+    .await;
+    let spanish = text(
+        answer(
+            site_from(&ForecastFiles::Nowhere, &endpoint),
+            "/es/resort/gourette",
+        )
+        .await,
+    )
+    .await;
+    let french = text(
+        answer(
+            site_from(&ForecastFiles::Nowhere, &endpoint),
+            "/fr/resort/gourette",
+        )
+        .await,
+    )
+    .await;
 
     for (page, texts) in [
         (
@@ -2265,7 +2117,11 @@ async fn station_page_labels_a_summary_in_another_language() {
 async fn failing_wikipedia_does_not_lead_to_another_language() {
     let (endpoint, calls) = wikipedia_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "").await;
 
-    let response = answer(site_from(NOWHERE, &endpoint), "/en/resort/gourette").await;
+    let response = answer(
+        site_from(&ForecastFiles::Nowhere, &endpoint),
+        "/en/resort/gourette",
+    )
+    .await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -2295,10 +2151,10 @@ async fn summary_of_another_host_than_the_wikipedia_asked_is_refused() {
 }
 
 // The map of every station is written from the bulletins of /api/stations, as the home page
-// is: one request to Open-Meteo for every station of every country, and no other.
+// is: one read of what the last pass stored.
 #[tokio::test]
-async fn map_page_is_written_with_the_forecast_of_every_station_in_one_request() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+async fn map_page_is_written_with_the_forecast_of_every_station() {
+    let endpoint = files_answering(ONE_STATION);
 
     let response = answer(forecasts_from(&endpoint), "/fr/map").await;
 
@@ -2346,20 +2202,13 @@ async fn map_page_is_written_with_the_forecast_of_every_station_in_one_request()
         countries.contains(&"FR") && countries.contains(&"ES"),
         "the list holds several countries"
     );
-    let queries = received(&queries);
-    assert_eq!(
-        queries.len(),
-        batches(STATIONS.len()),
-        "one request for every hundred stations"
-    );
-    assert_eq!(all_locations(&queries), STATIONS.len());
 }
 
 // The measure and the day are in the path, in the form of the country pages: a view is a page
 // of its own, with the one canonical URL of the map, and a query string names no view.
 #[tokio::test]
 async fn map_page_of_another_measure_and_day_is_a_page_of_its_own() {
-    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let endpoint = files_answering(ONE_STATION);
 
     let default = text(answer(forecasts_from(&endpoint), "/fr/map").await).await;
     let view = text(answer(forecasts_from(&endpoint), "/fr/map/ground/2").await).await;
@@ -2385,7 +2234,7 @@ async fn map_page_of_another_measure_and_day_is_a_page_of_its_own() {
 
 #[tokio::test]
 async fn other_writing_of_a_map_view_redirects_to_its_one_address() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let endpoint = files_answering(ONE_STATION);
 
     for (path, address) in [
         ("/fr/map/fresh", "/fr/map"),
@@ -2407,13 +2256,12 @@ async fn other_writing_of_a_map_view_redirects_to_its_one_address() {
         );
         assert_security_headers(response.headers(), path);
     }
-    assert!(received(&queries).is_empty(), "a redirect asks no forecast");
 }
 
 // The French word of the issue, /carte, was never an address: the page is /{lang}/map.
 #[tokio::test]
-async fn unknown_map_measure_day_or_language_gives_404_without_an_upstream_call() {
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+async fn unknown_map_measure_day_or_language_gives_404() {
+    let endpoint = files_answering(ONE_STATION);
 
     for path in [
         "/fr/map/wind",
@@ -2437,14 +2285,13 @@ async fn unknown_map_measure_day_or_language_gives_404_without_an_upstream_call(
         );
         assert_security_headers(response.headers(), path);
     }
-    assert!(received(&queries).is_empty(), "Open-Meteo was asked");
 }
 
-// Without Open-Meteo the map still lists every station as a link, says that the forecast is
-// unavailable, and is never kept.
+// Without a stored forecast the map still lists every station as a link, says that the forecast
+// is unavailable, and is never kept.
 #[tokio::test]
-async fn map_page_lists_every_station_when_open_meteo_fails() {
-    let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
+async fn map_page_lists_every_station_when_no_forecast_is_stored() {
+    let failing = ForecastFiles::Nowhere;
 
     for lang in ["fr", "en", "es"] {
         let path = format!("/{lang}/map/ground/3");
@@ -2553,30 +2400,38 @@ async fn domain_without_an_embedded_file_is_read_from_the_directory_given() {
     std::fs::remove_dir_all(&directory).expect("should remove the directory");
 }
 
-// A station of the catalogue has no embedded file either for its key figures: its page and its
-// forecast read the bottom and the top of its pistes from the file kept out of the binary.
-// Without that file the station is still a page, with a forecast at its reference altitude.
+// A station of the catalogue has no embedded file either for its key figures: its page reads
+// the bottom and the top of its pistes from the file kept out of the binary, and its forecast is
+// the one a pass stored at those altitudes. Without that file the station is still a page.
 #[tokio::test]
 async fn catalogue_station_reads_its_key_figures_from_the_directory_given() {
     let station = station_par_slug("abondance").expect("should be a station of the catalogue");
-    let directory = std::env::temp_dir().join(format!("ubac-key-figures-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("should create the directory");
+    let directory = tempfile::tempdir().expect("should create a directory");
     std::fs::write(
-        directory.join("abondance.json"),
+        directory.path().join("abondance.json"),
         r#"{"km":{"easy":5.5,"remontee":6.2},"bottom_m":920,"top_m":1689,"lifts":9,"ways":[]}"#,
     )
     .expect("should write the file");
-    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+    let forecasts = parse_forecasts(BOTTOM_TOP, 2).expect("should read the answer");
+    let ends = Altitudes::BottomAndTop {
+        bottom: 920,
+        top: 1689,
+    };
+    let stored = StationWeather::at(station, ends, forecasts, FETCHED_AT);
+    let files = ForecastFiles::Memory(Arc::new(HashMap::from([(
+        station_key("abondance"),
+        stored_json(&stored),
+    )])));
     let with_file = router_with(Upstream {
-        forecast_endpoint: endpoint.clone(),
-        domains: crate::DomainFiles::Directory(directory.clone()),
+        forecasts: files,
+        domains: crate::DomainFiles::Directory(directory.path().to_path_buf()),
         ..offline()
     });
 
     let page = answer(with_file.clone(), "/fr/resort/abondance").await;
     let forecast = answer(with_file, "/api/forecast/abondance").await;
     let bare_page = answer(router_with(offline()), "/fr/resort/abondance").await;
-    let bare_forecast = answer(forecasts_from(&endpoint), "/api/forecast/abondance").await;
+    let bare_forecast = answer(router_with(offline()), "/api/forecast/abondance").await;
 
     assert_eq!(page.status(), StatusCode::OK);
     assert_eq!(bare_page.status(), StatusCode::OK);
@@ -2585,20 +2440,12 @@ async fn catalogue_station_reads_its_key_figures_from_the_directory_given() {
         page.contains("920"),
         "the page lacks the bottom of the pistes"
     );
+    assert!(page.contains("1\u{202f}689 m"), "the top of the forecast");
     assert!(!bare_page.contains("920"), "a figure without a domain file");
     assert!(bare_page.contains("Abondance"));
     assert_eq!(forecast.status(), StatusCode::OK);
-    assert_eq!(bare_forecast.status(), StatusCode::OK);
-    let queries = received(&queries);
-    let elevations: Vec<&str> = queries
-        .iter()
-        .filter_map(|query| {
-            query
-                .split('&')
-                .find_map(|pair| pair.strip_prefix("elevation="))
-        })
-        .collect();
-    let reference = station.alt.to_string();
-    assert_eq!(elevations, ["920,1689", "920,1689", reference.as_str()]);
-    std::fs::remove_dir_all(&directory).expect("should remove the directory");
+    let forecast = json(forecast).await;
+    assert_eq!(forecast["levels"][0]["altitude"], 920);
+    assert_eq!(forecast["levels"][1]["altitude"], 1689);
+    assert_eq!(bare_forecast.status(), StatusCode::SERVICE_UNAVAILABLE);
 }

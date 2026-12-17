@@ -1,35 +1,39 @@
 // SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! The forecasts: the Open-Meteo types, the requests in batches, the bulletins and their routes.
-use crate::cache::{CACHE_BULLETINS, CACHE_FORECAST, Cached, cached, store_json, stored_text};
-use crate::domain::{DomainSummary, stored_summary};
-use crate::upstream::{CLIENT, Clock, Upstream, journal};
+//! The forecasts the site shows, and their routes.
+//!
+//! No page view and no route asks Open-Meteo. A pass of the crate `ubac-forecast` fetches the
+//! forecasts of every station on a schedule (the Cron Trigger of the Worker, `make forecasts`
+//! locally) and stores them: the bulletins of every station as one object, and the detailed
+//! forecast of each station as its own. This module reads what was stored, from where
+//! [`ForecastFiles`] says, and turns it into what a page shows. The cost at Open-Meteo is then
+//! the stations times the passes a day, whatever the traffic.
+//!
+//! What a pass could not fetch stays as the pass before stored it: a page then shows the older
+//! forecast, with the time it was fetched. Before the first pass there is no forecast at all:
+//! the pages keep their frame and say that the forecast is unavailable, and the routes answer
+//! 503.
+use crate::cache::{CACHE_BULLETINS, CACHE_FORECAST, Cached, cached};
+use crate::domain::DomainSummary;
+use crate::upstream::{Upstream, journal};
 use anyhow::{Context, Result};
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{StatusCode, header},
 };
-use core::time::Duration;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use std::collections::HashMap;
 use ubac_core::stations::{STATIONS, Station, station_par_slug, stations_in_country};
 use ubac_core::status::Timestamp;
-
-/// Prévision d'une station pour un jour. A measure that Open-Meteo did not give is `None`, written
-/// `null` in the JSON: the pages show a dash in its place.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-pub(crate) struct Jour {
-    /// Neige au sol à midi.
-    pub(crate) neige_cm: Option<f64>,
-    /// Chute de neige prévue dans la journée.
-    pub(crate) fraiche_cm: Option<f64>,
-    pub(crate) vent_kmh: Option<f64>,
-    pub(crate) temp_min: Option<f64>,
-    pub(crate) temp_max: Option<f64>,
-    /// Code météo WMO.
-    pub(crate) code: Option<u64>,
-}
+pub(crate) use ubac_forecast::Altitudes;
+pub(crate) use ubac_forecast::Jour;
+pub(crate) use ubac_forecast::open_meteo::FORECAST_DAYS;
+use ubac_forecast::open_meteo::{
+    Forecast, STATION_FORECAST_DAYS, freezing_level_at_noon, value_at,
+};
+use ubac_forecast::{BULLETINS_KEY, Bulletins, Level, LevelForecast, StationWeather, station_key};
 
 /// Bulletin d'une station : la station et ses prévisions, jour par jour.
 #[derive(Debug, Serialize)]
@@ -51,417 +55,184 @@ pub(crate) struct Reponse<'a> {
     pub(crate) stations: Vec<Bulletin<'a>>,
 }
 
-impl Reponse<'_> {
-    /// The bulletins of the stations of the country `code`, whatever its case, over the same
-    /// days: what a country page shows of the bulletins of every station.
-    pub(crate) fn in_country(mut self, code: &str) -> Self {
-        self.stations
-            .retain(|bulletin| bulletin.station.pays.eq_ignore_ascii_case(code));
-        self
-    }
-}
-
-/// Forecast of one location, as Open-Meteo answers it. Only the fields the site reads are kept.
-/// It is also what /api/forecast/{slug} sends to the station page, under `meteo`.
-#[derive(Debug, Deserialize, Serialize)]
-struct Forecast {
-    /// Offset of the time zone of the location from UTC at the time of the answer, in seconds,
-    /// east of Greenwich positive. The requests send `timezone=auto`, so it is the zone of the
-    /// place: the answer recorded on 2026-12-17 for Gourette holds `"utc_offset_seconds":3600`
-    /// next to `"timezone":"Europe/Paris"` and `"timezone_abbreviation":"GMT+1"`. The page
-    /// writes the time of the fetch with it, without a time zone database.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    utc_offset_seconds: Option<i32>,
-    /// Conditions at the time of the answer. Only the station query asks for them: the answer to
-    /// the query of the bulletins has none, and none is written back.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    current: Option<Current>,
-    hourly: Hourly,
-    daily: Daily,
-}
-
-/// Current conditions of a forecast, "based on 15-minutely weather model data"
-/// (open-meteo.com/en/docs, read on 2026-12-16). Every measure can be absent or `null`.
-#[derive(Debug, Deserialize, Serialize)]
-struct Current {
-    /// Air temperature at 2 m, in °C.
-    temperature_2m: Option<f64>,
-    /// WMO weather code.
-    weather_code: Option<u64>,
-    /// Wind speed at 10 m, in km/h.
-    wind_speed_10m: Option<f64>,
-    /// Wind gusts at 10 m, in km/h.
-    wind_gusts_10m: Option<f64>,
-    /// Altitude above sea level of the 0 °C level, in metres.
-    freezing_level_height: Option<f64>,
-}
-
-/// Hourly series of a forecast. A value can be `null` (seen on 2026-12-15 with
-/// `models=meteofrance_arome_france`, past the range of the model) and a whole series can be
-/// absent: both are read as missing values, never as an error.
-#[derive(Debug, Deserialize, Serialize)]
-struct Hourly {
-    /// Local timestamps, `YYYY-MM-DDTHH:MM`.
-    time: Vec<String>,
-    /// Snow depth, in metres.
-    #[serde(default)]
-    snow_depth: Vec<Option<f64>>,
-    /// Altitude above sea level of the 0 °C level, in metres. Open-Meteo has no daily form of
-    /// it: the day reads its 12:00 value, as it does for the snow depth.
-    #[serde(default)]
-    freezing_level_height: Vec<Option<f64>>,
-}
-
-/// Daily series of a forecast, with the same tolerance for missing values as [`Hourly`].
-#[derive(Debug, Deserialize, Serialize)]
-struct Daily {
-    /// Local days, `YYYY-MM-DD`.
-    time: Vec<String>,
-    /// WMO weather codes.
-    #[serde(default)]
-    weather_code: Vec<Option<u64>>,
-    /// Snowfall, in centimetres.
-    #[serde(default)]
-    snowfall_sum: Vec<Option<f64>>,
-    /// Wind speed, in km/h.
-    #[serde(default)]
-    wind_speed_10m_max: Vec<Option<f64>>,
-    /// Wind gusts, in km/h.
-    #[serde(default)]
-    wind_gusts_10m_max: Vec<Option<f64>>,
-    /// Temperatures, in °C.
-    #[serde(default)]
-    temperature_2m_min: Vec<Option<f64>>,
-    #[serde(default)]
-    temperature_2m_max: Vec<Option<f64>>,
-}
-
-/// Value of a series at `position`, if Open-Meteo gave one.
-fn value_at<T: Copy>(series: &[Option<T>], position: usize) -> Option<T> {
-    series.get(position).copied().flatten()
-}
-
-impl Forecast {
-    /// Forecast of the day `date` (`YYYY-MM-DD`), which sits at `position` in the daily series.
-    fn day(&self, date: &str, position: usize) -> Jour {
-        let daily = &self.daily;
-        Jour {
-            neige_cm: snow_depth_at_noon(&self.hourly, date).map(|metres| metres * 100.0),
-            fraiche_cm: value_at(&daily.snowfall_sum, position),
-            vent_kmh: value_at(&daily.wind_speed_10m_max, position),
-            temp_min: value_at(&daily.temperature_2m_min, position),
-            temp_max: value_at(&daily.temperature_2m_max, position),
-            code: value_at(&daily.weather_code, position),
-        }
-    }
-}
-
-/// Value of the hourly `series` at 12:00 local time on `date` (`YYYY-MM-DD`). The entry is found
-/// by its timestamp in `hourly.time`, never by its position: a day does not have to hold 24
-/// values. `None` when the day has no 12:00 entry or when the entry holds no number.
-fn value_at_noon(hourly: &Hourly, series: &[Option<f64>], date: &str) -> Option<f64> {
-    let noon = format!("{date}T12:00");
-    let position = hourly.time.iter().position(|time| *time == noon)?;
-    value_at(series, position)
-}
-
-/// Snow depth in metres at 12:00 local time on `date`, read by its timestamp.
-fn snow_depth_at_noon(hourly: &Hourly, date: &str) -> Option<f64> {
-    value_at_noon(hourly, &hourly.snow_depth, date)
-}
-
-/// Altitude in metres of the 0 °C level at 12:00 local time on `date`, read by its timestamp.
-fn freezing_level_at_noon(hourly: &Hourly, date: &str) -> Option<f64> {
-    value_at_noon(hourly, &hourly.freezing_level_height, date)
-}
-
-/// Why the body of an Open-Meteo answer could not be used.
-#[derive(Debug)]
-enum ForecastError {
-    /// The body is not the JSON of a forecast, or of a list of forecasts.
-    Json(serde_json::Error),
-    /// Open-Meteo did not answer with one forecast per requested location.
-    LocationCount { expected: usize, received: usize },
-}
-
-impl core::fmt::Display for ForecastError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Json(error) => write!(f, "unexpected Open-Meteo answer: {error}"),
-            Self::LocationCount { expected, received } => write!(
-                f,
-                "Open-Meteo answered for {received} locations out of {expected}"
-            ),
-        }
-    }
-}
-
-impl core::error::Error for ForecastError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Json(error) => Some(error),
-            Self::LocationCount { .. } => None,
-        }
-    }
-}
-
-impl From<serde_json::Error> for ForecastError {
-    fn from(error: serde_json::Error) -> Self {
-        Self::Json(error)
-    }
-}
-
-/// Reads the body of an Open-Meteo answer for `expected` locations, in the order of the request.
-/// Open-Meteo answers with one object for a single location and with a list of objects for
-/// several ("the JSON output changes to a list of structures", open-meteo.com/en/docs): both
-/// shapes are read. No network here: the function is tested on recorded answers.
-fn parse_forecasts(body: &str, expected: usize) -> Result<Vec<Forecast>, ForecastError> {
-    let forecasts: Vec<Forecast> = if body.trim_start().starts_with('[') {
-        serde_json::from_str(body)?
-    } else {
-        vec![serde_json::from_str(body)?]
-    };
-    if forecasts.len() == expected {
-        Ok(forecasts)
-    } else {
-        Err(ForecastError::LocationCount {
-            expected,
-            received: forecasts.len(),
-        })
-    }
-}
-
-/// Open-Meteo forecast endpoint. The router keeps it in its state, so a test can point the
-/// forecast routes at a local stand-in and never reach Open-Meteo.
-pub(crate) const FORECAST_ENDPOINT: &str = "https://api.open-meteo.com/v1/forecast";
-
-/// Number of days of a forecast, today included: the `forecast_days` of [`FORECAST_PARAMETERS`].
-/// A country page has one address per day, counted from today under this number.
-pub(crate) const FORECAST_DAYS: usize = 7;
-
-/// What the request of the bulletins asks for (the country pages, the home page and
-/// /api/stations): the series read into [`Jour`], over 7 days, each location in its own time zone.
-const FORECAST_PARAMETERS: &str = "hourly=snow_depth\
-    &daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-    &forecast_days=7&timezone=auto";
-
-/// Number of days of the forecast of a station page, today included: the `forecast_days` of
-/// [`STATION_PARAMETERS`]. Open-Meteo allows up to 16 (open-meteo.com/en/docs, read on
-/// 2026-12-16). The days past [`FORECAST_DAYS`] are shown apart, as less certain.
-const STATION_FORECAST_DAYS: usize = 14;
-
-/// What the request of a station page asks for: the series of the bulletins, with the current
-/// conditions, the gusts and the altitude of the 0 °C level, over 14 days. Names and units were
-/// read in the Open-Meteo documentation on 2026-12-16: `wind_gusts_10m` and `wind_gusts_10m_max`
-/// in km/h, `freezing_level_height` in metres above sea level, hourly only.
-///
-/// The request holds one location, or two for a station asked at both ends of its pistes: see
-/// [`Altitudes`]. The documentation names no variable that `elevation` adjusts ("the elevation
-/// used for statistical downscaling", which also "effects which grid-cell is selected", read on
-/// 2026-12-17). In the answer recorded that day for the bottom and the top of Gourette the two
-/// locations are two grid cells, and every series asked here differs between them.
-const STATION_PARAMETERS: &str = "current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
-    &hourly=snow_depth,freezing_level_height\
-    &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
-    &forecast_days=14&timezone=auto";
-
 /// Gusts above this speed, in km/h, make a day of strong wind: the page says that the lifts at
 /// the top may stop. A first value, to adjust with use.
 pub(crate) const STRONG_GUST_KMH: f64 = 60.0;
 
-/// Which of the two requests a forecast URL carries.
-#[derive(Clone, Copy, Debug)]
-enum Query {
-    /// The seven days of the bulletins, for any number of stations.
-    Bulletins,
-    /// The detailed forecast of one station page.
-    Station,
+/// Name of the R2 binding of the forecasts in `wrangler.jsonc`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) const BUCKET_BINDING: &str = "ubac_forecasts";
+
+/// Where the forecasts a pass stored are read from. A key of the pass names an object of the
+/// bucket or a file of the directory: `bulletins.json` and `stations/{slug}.json`.
+#[derive(Clone, Debug, Default)]
+pub enum ForecastFiles {
+    /// Nowhere: the site has no forecast. For the tests of the pages that need none.
+    #[default]
+    Nowhere,
+    /// The directory `make forecasts` writes, `.cache/forecasts`. For the local server.
+    #[cfg(not(target_arch = "wasm32"))]
+    Directory(std::path::PathBuf),
+    /// The R2 bucket bound to the Worker as `ubac_forecasts`, which the scheduled handler of
+    /// the Worker writes.
+    #[cfg(target_arch = "wasm32")]
+    Bucket(worker::Env),
+    /// What a test stored, by key.
+    #[cfg(test)]
+    Memory(std::sync::Arc<HashMap<String, String>>),
 }
 
-impl Query {
-    fn parameters(self) -> &'static str {
+/// Why a stored forecast could not be read from where it is kept.
+#[derive(Debug)]
+pub(crate) struct ForecastFileError(String);
+
+impl core::fmt::Display for ForecastFileError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl ForecastFiles {
+    /// The text stored under `key`, or `None` when nothing is. `key` is a key of a pass, made
+    /// of the slug of a known station: it names no file outside the directory.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[expect(
+        clippy::unused_async,
+        reason = "same signature as the Worker, which waits for R2"
+    )]
+    async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
         match self {
-            Self::Bulletins => FORECAST_PARAMETERS,
-            Self::Station => STATION_PARAMETERS,
+            Self::Nowhere => Ok(None),
+            Self::Directory(directory) => {
+                let path = directory.join(key);
+                match std::fs::read_to_string(&path) {
+                    Ok(text) => Ok(Some(text)),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(error) => Err(ForecastFileError(format!("{}: {error}", path.display()))),
+                }
+            }
+            #[cfg(test)]
+            Self::Memory(stored) => Ok(stored.get(key).cloned()),
+        }
+    }
+
+    /// The text stored under `key`, or `None` when nothing is.
+    #[cfg(target_arch = "wasm32")]
+    #[worker::send]
+    async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
+        let Self::Bucket(env) = self else {
+            return Ok(None);
+        };
+        let failed = |error: worker::Error| ForecastFileError(format!("R2 object {key}: {error}"));
+        let bucket = env.bucket(BUCKET_BINDING).map_err(failed)?;
+        let Some(object) = bucket.get(key).execute().await.map_err(failed)? else {
+            return Ok(None);
+        };
+        match object.body() {
+            Some(body) => body.text().await.map(Some).map_err(failed),
+            None => Ok(None),
         }
     }
 }
 
-/// Most locations sent to Open-Meteo in one request. Open-Meteo documents no maximum, but its
-/// front server refuses a long URL: on 2026-12-15 a request for 500 locations (a URL of about
-/// 7 kB) was answered and one for 1000 (about 14 kB) got `414 Request-URI Too Large`. With
-/// coordinates of three decimals a station takes under 30 characters of the URL, so 100 stations
-/// stay near 3 kB, well under that.
-const MAX_LOCATIONS_PER_REQUEST: usize = 100;
-
-/// One location of a forecast request: a point, and the elevation its forecast is asked for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Location {
-    lat: f64,
-    lon: f64,
-    /// Metres above sea level: the `elevation` Open-Meteo adapts the forecast to.
-    elevation: u32,
+/// Why a page or a route has no forecast to show.
+#[derive(Debug)]
+pub(crate) enum NoForecast {
+    /// The place the forecasts are kept in did not answer.
+    Files(ForecastFileError),
+    /// Nothing is stored under this key: no pass wrote it yet.
+    NotStored(String),
+    /// What is stored under this key is not a forecast this version of the site reads, as after
+    /// a deployment that changes the stored format and before the next pass.
+    Unreadable(String),
 }
 
-impl Location {
-    /// `station` at `elevation`.
-    const fn at(station: &Station, elevation: u32) -> Self {
-        Self {
-            lat: station.lat,
-            lon: station.lon,
-            elevation,
+impl core::fmt::Display for NoForecast {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Files(error) => write!(f, "{error}"),
+            Self::NotStored(key) => write!(f, "{key}: no forecast stored yet"),
+            Self::Unreadable(key) => write!(f, "{key}: not a forecast this site reads"),
         }
     }
+}
 
-    /// `station` at its reference altitude, the `alt` of `stations.json`.
-    const fn reference(station: &Station) -> Self {
-        Self::at(station, station.alt)
+impl core::error::Error for NoForecast {}
+
+impl NoForecast {
+    /// The status of a route that has no forecast to answer: 502 when the place they are kept
+    /// in failed, 503 while the forecast is waiting for a pass.
+    fn status(&self) -> StatusCode {
+        journal(&format!("forecast: {self}"));
+        match self {
+            Self::Files(_) => StatusCode::BAD_GATEWAY,
+            Self::NotStored(_) | Self::Unreadable(_) => StatusCode::SERVICE_UNAVAILABLE,
+        }
     }
 }
 
-/// URL of the forecast of `locations` at `endpoint` for `query`, the only place where the
-/// Open-Meteo query is written. Latitudes, longitudes and elevations are comma separated lists in
-/// the same order, one entry per location, and Open-Meteo answers in that order. The same point
-/// may be listed twice with two elevations: it is then two locations of the answer.
-fn forecast_url(endpoint: &str, locations: &[Location], query: Query) -> String {
-    let list =
-        |field: fn(&Location) -> String| locations.iter().map(field).collect::<Vec<_>>().join(",");
-    format!(
-        "{endpoint}?latitude={}&longitude={}&elevation={}&{}",
-        list(|location| location.lat.to_string()),
-        list(|location| location.lon.to_string()),
-        list(|location| location.elevation.to_string()),
-        query.parameters(),
-    )
+/// The text stored under `key` in `files`.
+async fn stored_text(files: &ForecastFiles, key: &str) -> Result<String, NoForecast> {
+    files
+        .read(key)
+        .await
+        .map_err(NoForecast::Files)?
+        .ok_or_else(|| NoForecast::NotStored(key.to_owned()))
 }
 
-/// How long a page waits for Open-Meteo, which answers a bulletin in well under a second: past
-/// that, the page leaves with its frame and says that the forecast is unavailable. The /api/
-/// routes keep the longer wait of the HTTP client and of the platform.
-const PAGE_FORECAST_TIMEOUT: Duration = Duration::from_secs(4);
-
-/// Body of the answer to a GET request, when its status is a success. `timeout` bounds the whole
-/// request; without it the request keeps the limit of the HTTP client.
-async fn body(url: String, timeout: Option<Duration>) -> Result<String> {
-    let request = CLIENT.get(url);
-    let request = match timeout {
-        Some(timeout) => request.timeout(timeout),
-        None => request,
-    };
-    Ok(request.send().await?.error_for_status()?.text().await?)
-}
-
-/// Forecasts of `stations`, in their order, asked at `endpoint` in requests of at most `size`
-/// locations.
-/// `fetch` answers the body of a URL: the network in the handlers, recorded answers in the tests.
-/// The requests run one after the other: this needs neither threads nor a runtime, so it works
-/// the same on the local server and on the Worker.
-async fn forecasts_in_batches<F, Fut>(
-    endpoint: &str,
-    stations: &[&Station],
-    size: usize,
-    fetch: F,
-) -> Result<Vec<Forecast>>
-where
-    F: Fn(String) -> Fut,
-    Fut: Future<Output = Result<String>>,
-{
-    let mut forecasts = Vec::with_capacity(stations.len());
-    for batch in stations.chunks(size.max(1)) {
-        let locations: Vec<Location> = batch
-            .iter()
-            .map(|station| Location::reference(station))
-            .collect();
-        let answer = fetch(forecast_url(endpoint, &locations, Query::Bulletins)).await?;
-        forecasts.extend(parse_forecasts(&answer, batch.len())?);
-    }
-    Ok(forecasts)
-}
-
-/// Forecasts of `stations`, in their order, from the Open-Meteo API at `endpoint`. Each request
-/// waits at most `timeout`, when there is one.
-async fn fetch_forecasts(
-    endpoint: &str,
-    stations: &[&Station],
-    timeout: Option<Duration>,
-) -> Result<Vec<Forecast>> {
-    let fetch = |url| body(url, timeout);
-    forecasts_in_batches(endpoint, stations, MAX_LOCATIONS_PER_REQUEST, fetch).await
-}
-
-/// Jours que toutes les stations ont en commun. Avec `timezone=auto`, Open-Meteo compte les jours
-/// de chaque station dans son propre fuseau : au même instant, le premier jour n'est pas le même
-/// partout. Rend ces dates et, pour chaque station, la position de la première dans ses jours.
-fn jours_communs(meteo: &[Forecast]) -> Result<(Vec<String>, Vec<usize>)> {
-    let dates: Vec<String> = meteo
-        .first()
-        .context("aucune station dans la réponse")?
-        .daily
-        .time
-        .iter()
-        .filter(|date| meteo.iter().all(|m| m.daily.time.contains(date)))
-        .cloned()
+/// The bulletins of `stations`, in their order, read from `stored`, the bulletins of a pass.
+/// A station is found by its slug, never by its position: the stations of the site and those
+/// of the last pass differ after a deployment that adds or removes one. A station the pass did
+/// not know has a day without a measure on every date, which the pages show as dashes, until
+/// the next pass. `None` when the pass knew none of `stations`.
+fn bulletins_of(stored: Bulletins, stations: &[&'static Station]) -> Option<Reponse<'static>> {
+    let days = stored.dates.len();
+    let mut by_slug: HashMap<String, Vec<Jour>> = stored
+        .stations
+        .into_iter()
+        .map(|station| (station.slug, station.jours))
         .collect();
-    let premiere = dates.first().context("aucun jour commun aux stations")?;
-    let debuts = meteo
-        .iter()
-        .map(|m| m.daily.time.iter().position(|date| date == premiere))
-        .collect::<Option<Vec<_>>>()
-        .context("premier jour absent d'une station")?;
-    Ok((dates, debuts))
-}
-
-/// Bulletins of `stations` from their `forecasts`, given in the same order. A measure that is
-/// missing for one station on one day is `None` in its bulletin: the other figures are kept.
-fn bulletins<'a>(stations: &[&'a Station], forecasts: &[Forecast]) -> Result<Reponse<'a>> {
-    anyhow::ensure!(
-        stations.len() == forecasts.len(),
-        "{} forecasts for {} stations",
-        forecasts.len(),
-        stations.len()
-    );
-    let (dates, debuts) = jours_communs(forecasts)?;
+    let mut known = 0_usize;
     let stations = stations
         .iter()
-        .zip(forecasts)
-        .zip(&debuts)
-        .map(|((station, forecast), debut)| Bulletin {
+        .map(|station| Bulletin {
             station,
-            jours: dates
-                .iter()
-                .enumerate()
-                .map(|(jour, date)| forecast.day(date, debut + jour))
-                .collect(),
+            jours: by_slug.remove(&station.slug).map_or_else(
+                || vec![Jour::default(); days],
+                |jours| {
+                    known += 1;
+                    jours
+                },
+            ),
         })
         .collect();
-    Ok(Reponse { dates, stations })
-}
-
-/// Prévisions sur 7 jours de `stations`. Deux stations de fuseaux éloignés n'ont que 6 jours en
-/// commun pendant une partie de la journée.
-async fn previsions<'a>(
-    endpoint: &str,
-    stations: &[&'a Station],
-    timeout: Option<Duration>,
-) -> Result<Reponse<'a>> {
-    bulletins(
+    (known > 0).then_some(Reponse {
+        dates: stored.dates,
         stations,
-        &fetch_forecasts(endpoint, stations, timeout).await?,
-    )
+    })
 }
 
-/// Bulletin of `stations` as an API answer; 502 when Open-Meteo cannot be read.
+/// Bulletins of `stations` for a page or a route, read from the bulletins the last pass stored
+/// in `files`: one read, and no call to Open-Meteo.
+pub(crate) async fn page_bulletins(
+    files: &ForecastFiles,
+    stations: &[&'static Station],
+) -> Result<Reponse<'static>, NoForecast> {
+    let text = stored_text(files, BULLETINS_KEY).await?;
+    Bulletins::read(&text)
+        .and_then(|stored| bulletins_of(stored, stations))
+        .ok_or_else(|| NoForecast::Unreadable(BULLETINS_KEY.to_owned()))
+}
+
+/// Bulletin of `stations` as an API answer.
 async fn bulletin_response(
-    endpoint: &str,
+    files: &ForecastFiles,
     stations: &[&'static Station],
 ) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
-    previsions(endpoint, stations, None)
+    page_bulletins(files, stations)
         .await
         .map(|bulletin| cached(CACHE_BULLETINS, Json(bulletin)))
-        .map_err(|e| {
-            journal(&format!("erreur : {e:#}"));
-            StatusCode::BAD_GATEWAY
-        })
+        .map_err(|error| error.status())
 }
 
 /// Bulletin de toutes les stations : /api/stations.
@@ -470,11 +241,11 @@ pub(crate) async fn api(
     State(upstream): State<Upstream>,
 ) -> Result<Cached<Json<Reponse<'static>>>, StatusCode> {
     let stations: Vec<&Station> = STATIONS.iter().collect();
-    bulletin_response(&upstream.forecast_endpoint, &stations).await
+    bulletin_response(&upstream.forecasts, &stations).await
 }
 
-/// Bulletin of the stations of one country: /api/stations/{code}. A country page asks for its own
-/// stations only. A country without a station answers 404, before any call to Open-Meteo.
+/// Bulletin of the stations of one country: /api/stations/{code}. A country without a station
+/// answers 404, before anything is read.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn api_country(
     State(upstream): State<Upstream>,
@@ -484,199 +255,66 @@ pub(crate) async fn api_country(
     if stations.is_empty() {
         return Err(StatusCode::NOT_FOUND);
     }
-    bulletin_response(&upstream.forecast_endpoint, &stations).await
+    bulletin_response(&upstream.forecasts, &stations).await
 }
 
-/// Smallest difference of altitude between the bottom and the top of the pistes, in metres, for
-/// which a station page asks a forecast at both: the difference must be greater. Under it the
-/// two forecasts would say nearly the same thing twice, and the page keeps the single forecast at
-/// the reference altitude. A first value, to adjust with use: on 2026-12-17 the eleven domain
-/// files span 624 m (La Pierre Saint-Martin) to 1 102 m (Gourette), so every station is above it.
-pub(crate) const MIN_ALTITUDE_SPAN_M: u32 = 200;
-
-/// Which altitude of a station a forecast is for.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Level {
-    /// The reference altitude of the station, the `alt` of `stations.json`.
-    Reference,
-    /// The lowest point of the pistes, the `bottom_m` of the domain file.
-    Bottom,
-    /// The highest point of the pistes, the `top_m` of the domain file.
-    Top,
+/// The altitudes the pass asks the forecast of `station` for, whose domain file says `domain`:
+/// both ends of its pistes, or its reference altitude for a station without a domain file.
+pub(crate) fn altitudes_of(station: &Station, domain: Option<&DomainSummary>) -> Altitudes {
+    Altitudes::new(
+        station.alt,
+        domain.and_then(|domain| domain.bottom_m),
+        domain.and_then(|domain| domain.top_m),
+    )
 }
 
-/// The altitudes a station page asks its forecast for, in metres.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Altitudes {
-    /// One forecast, at the reference altitude of the station.
-    Reference(u32),
-    /// Two forecasts of the same point: the bottom and the top of the pistes.
-    BottomAndTop { bottom: u32, top: u32 },
-}
-
-impl Altitudes {
-    /// The altitudes of a station whose reference altitude is `reference` and whose domain file
-    /// gives `bottom` and `top`. Both ends of the pistes when the file holds the two and they are
-    /// more than [`MIN_ALTITUDE_SPAN_M`] apart; the reference altitude otherwise, as for a
-    /// station without a domain file.
-    pub(crate) fn new(reference: u32, bottom: Option<i32>, top: Option<i32>) -> Self {
-        let metres = |altitude: Option<i32>| altitude.and_then(|metres| u32::try_from(metres).ok());
-        match (metres(bottom), metres(top)) {
-            (Some(bottom), Some(top))
-                if top
-                    .checked_sub(bottom)
-                    .is_some_and(|span| span > MIN_ALTITUDE_SPAN_M) =>
-            {
-                Self::BottomAndTop { bottom, top }
-            }
-            _ => Self::Reference(reference),
-        }
-    }
-
-    /// The altitudes of `station`, read from its embedded domain file.
-    #[cfg(test)]
-    pub(crate) fn of(station: &Station) -> Self {
-        Self::with(
-            station,
-            crate::domain::domain_summary(&station.slug).as_ref(),
-        )
-    }
-
-    /// The altitudes of `station`, whose domain file says `domain`.
-    pub(crate) fn with(station: &Station, domain: Option<&DomainSummary>) -> Self {
-        Self::new(
-            station.alt,
-            domain.and_then(|domain| domain.bottom_m),
-            domain.and_then(|domain| domain.top_m),
-        )
-    }
-
-    /// The locations of the request, in its order: the bottom before the top.
-    fn levels(self) -> Vec<(Level, u32)> {
-        match self {
-            Self::Reference(altitude) => vec![(Level::Reference, altitude)],
-            Self::BottomAndTop { bottom, top } => vec![(Level::Bottom, bottom), (Level::Top, top)],
-        }
+/// The forecast the last pass stored for `station` in `files`, with its text.
+async fn stored_weather(
+    files: &ForecastFiles,
+    station: &Station,
+) -> Result<(String, StationWeather), NoForecast> {
+    let key = station_key(&station.slug);
+    let text = stored_text(files, &key).await?;
+    match StationWeather::read(&text) {
+        Some(weather) => Ok((text, weather)),
+        None => Err(NoForecast::Unreadable(key)),
     }
 }
 
-/// The forecast of a station at one altitude, as /api/forecast/{slug} answers it.
-#[derive(Debug, Deserialize, Serialize)]
-pub(crate) struct LevelForecast {
-    level: Level,
-    /// The altitude the forecast was asked for, in metres.
-    altitude: u32,
-    meteo: Forecast,
-}
+/// The JSON text of a stored forecast, sent as it is.
+type WeatherJson = ([(header::HeaderName, &'static str); 1], String);
 
-/// Version of the answer of /api/forecast/{slug}, which is also what the Worker stores for a station
-/// page. It changes with the shape of the answer: a stored answer of another version is asked
-/// again, never read as this one. Version 3 holds `levels`, one forecast per altitude asked (the
-/// bottom and the top of the pistes, or the reference altitude alone), in place of the single
-/// `meteo` of version 2, which held 14 days, the current conditions, the gusts and the 0 °C
-/// level at the reference altitude; the answers before version 2 had no version. Version 4 holds
-/// `fetched_at`, the time the forecasts were received, and the `utc_offset_seconds` of each
-/// forecast: a stored answer of version 3 says neither, and is asked again rather than shown
-/// without its date for the half hour it has left.
-const STATION_WEATHER_VERSION: u32 = 4;
-
-/// Answer of /api/forecast/{slug}: the station and its forecasts, one per altitude.
-#[derive(Debug, Serialize)]
-pub(crate) struct StationWeather<'a> {
-    version: u32,
-    nom: &'a str,
-    pays: &'a str,
-    lat: f64,
-    lon: f64,
-    /// The reference altitude of the station, whatever the altitudes of `levels`.
-    alt: u32,
-    /// When the forecasts were received from Open-Meteo. The Worker stores the answer with it,
-    /// so a page written from the stored answer shows the time of the fetch, not its own.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    fetched_at: Option<Timestamp>,
-    levels: Vec<LevelForecast>,
-}
-
-/// Météo détaillée d'une station, pour sa fiche : /api/forecast/{slug}.
+/// Météo détaillée d'une station, pour sa fiche : /api/forecast/{slug}. The answer is the
+/// object the last pass stored for the station, sent as it is once it was read as a forecast of
+/// the version of today.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn meteo(
     State(upstream): State<Upstream>,
     Path(slug): Path<String>,
-) -> Result<Cached<Json<StationWeather<'static>>>, StatusCode> {
+) -> Result<Cached<WeatherJson>, StatusCode> {
     let station = station_par_slug(&slug).ok_or(StatusCode::NOT_FOUND)?;
-    // A forecast at the wrong altitudes would be kept half an hour: without the domain file,
-    // the route says that it could not answer.
-    let domain = stored_summary(&upstream.domains, &station.slug)
+    let (text, _) = stored_weather(&upstream.forecasts, station)
         .await
-        .map_err(|error| {
-            journal(&format!("domain file of {}: {error}", station.slug));
-            StatusCode::BAD_GATEWAY
-        })?;
-    let levels = station_forecast(
-        &upstream.forecast_endpoint,
-        station,
-        Altitudes::with(station, domain.as_ref()),
-        None,
-    )
-    .await
-    .map_err(|e| {
-        journal(&format!("météo {} : {e:#}", station.nom));
-        StatusCode::BAD_GATEWAY
-    })?;
-    // The clock is read once the answer is there: the time is the one of the fetch.
-    let fetched_at = (upstream.clock)();
+        .map_err(|error| error.status())?;
     Ok(cached(
         CACHE_FORECAST,
-        Json(StationWeather::new(station, levels, Some(fetched_at))),
+        ([(header::CONTENT_TYPE, "application/json")], text),
     ))
 }
 
-impl<'a> StationWeather<'a> {
-    /// The answer for `station`, whose forecasts `levels` were received at `fetched_at`.
-    fn new(
-        station: &'a Station,
-        levels: Vec<LevelForecast>,
-        fetched_at: Option<Timestamp>,
-    ) -> Self {
-        Self {
-            version: STATION_WEATHER_VERSION,
-            nom: &station.nom,
-            pays: &station.pays,
-            lat: station.lat,
-            lon: station.lon,
-            alt: station.alt,
-            fetched_at,
-            levels,
-        }
-    }
-}
-
-/// Detailed forecasts of one station at `altitudes`, from the Open-Meteo API at `endpoint`: one
-/// request, the one of [`Query::Station`], whose locations are the same point at each altitude.
-/// An answer that does not hold one forecast per altitude is an error, never read as fewer.
-pub(crate) async fn station_forecast(
-    endpoint: &str,
-    station: &Station,
-    altitudes: Altitudes,
-    timeout: Option<Duration>,
-) -> Result<Vec<LevelForecast>> {
-    let levels = altitudes.levels();
-    let locations: Vec<Location> = levels
-        .iter()
-        .map(|(_, altitude)| Location::at(station, *altitude))
-        .collect();
-    let answer = body(forecast_url(endpoint, &locations, Query::Station), timeout).await?;
-    let forecasts = parse_forecasts(&answer, levels.len())?;
-    Ok(levels
-        .into_iter()
-        .zip(forecasts)
-        .map(|((level, altitude), meteo)| LevelForecast {
-            level,
-            altitude,
-            meteo,
-        })
-        .collect())
+/// Detailed bulletin of `station` over its own days, for its page, read from the forecast the
+/// last pass stored in `files`: one read, and no call to Open-Meteo. The bulletin is dated by
+/// the fetch of its forecast, which the pass stored with it: the page shows the time of the
+/// fetch, whatever the time it is served at.
+pub(crate) async fn page_station_bulletin(
+    files: &ForecastFiles,
+    station: &'static Station,
+) -> Result<StationBulletin, NoForecast> {
+    let (_, weather) = stored_weather(files, station).await?;
+    StationBulletin::new(&weather.levels, weather.fetched_at).map_err(|error| {
+        journal(&format!("forecast of {}: {error:#}", station.slug));
+        NoForecast::Unreadable(station_key(&station.slug))
+    })
 }
 
 /// The conditions at a station when Open-Meteo answered. A measure it did not give is `None`.
@@ -879,138 +517,15 @@ impl StationBulletin {
     }
 }
 
-/// What a page reads back from a stored answer of /api/stations: the days, and the forecasts of
-/// each station by its slug. The name, the country and the place of a station are read from
-/// `stations.json`, never from the stored answer.
-#[derive(Debug, Deserialize)]
-struct StoredBulletins {
-    dates: Vec<String>,
-    stations: Vec<StoredBulletin>,
-}
-
-#[derive(Debug, Deserialize)]
-struct StoredBulletin {
-    slug: String,
-    jours: Vec<Jour>,
-}
-
-/// The bulletins of `stations` read from `text`, a stored answer of /api/stations or of
-/// /api/stations/{code}. `None` when the text is not such an answer or is not about these
-/// stations in this order, as after a deployment that adds a station: the answer is then asked
-/// again. What is read keeps the promise of [`Reponse`]: one forecast per station and per day.
-fn stored_bulletins(text: &str, stations: &[&'static Station]) -> Option<Reponse<'static>> {
-    let stored: StoredBulletins = serde_json::from_str(text).ok()?;
-    let days = stored.dates.len();
-    let sound = days > 0
-        && !stations.is_empty()
-        && stored.stations.len() == stations.len()
-        && stored
-            .stations
-            .iter()
-            .zip(stations)
-            .all(|(bulletin, station)| {
-                bulletin.slug == station.slug && bulletin.jours.len() == days
-            });
-    sound.then(|| Reponse {
-        dates: stored.dates,
-        stations: stored
-            .stations
-            .into_iter()
-            .zip(stations)
-            .map(|(bulletin, station)| Bulletin {
-                station,
-                jours: bulletin.jours,
-            })
-            .collect(),
-    })
-}
-
-/// Bulletins of `stations` for a page. `key` is the address of the /api/ route that answers the
-/// same bulletins: the page reads what the Worker stored for that route, and on a miss asks
-/// Open-Meteo and stores the answer under that key, for the route as for the next page. A page
-/// view therefore costs a cache lookup, and Open-Meteo is asked once per hour whoever asks
-/// first. Nothing is stored when Open-Meteo fails. Without a key (the local server) every call
-/// asks Open-Meteo.
-pub(crate) async fn page_bulletins(
-    endpoint: &str,
-    key: Option<&str>,
-    stations: &[&'static Station],
-) -> Result<Reponse<'static>> {
-    if let Some(text) = stored_text(key).await
-        && let Some(bulletins) = stored_bulletins(&text, stations)
-    {
-        return Ok(bulletins);
-    }
-    let bulletins = previsions(endpoint, stations, Some(PAGE_FORECAST_TIMEOUT)).await?;
-    store_json(key, CACHE_BULLETINS, &bulletins).await;
-    Ok(bulletins)
-}
-
-/// What a page reads back from a stored answer of /api/forecast/{slug}: its version, its
-/// forecasts and the time they were received.
-#[derive(Debug, Deserialize)]
-struct StoredWeather {
-    version: u32,
-    /// `None` for an answer stored without it: the page then shows no date.
-    #[serde(default)]
-    fetched_at: Option<Timestamp>,
-    levels: Vec<LevelForecast>,
-}
-
-/// The forecasts read from `text`, a stored answer of /api/forecast/{slug}, for a station asked
-/// at `altitudes`. `None` when the text is not such an answer, is one of another
-/// [`STATION_WEATHER_VERSION`] (as the single forecasts stored before a deployment), or is not
-/// about these altitudes in this order (as after a deployment that changes a domain file): the
-/// forecast is then asked again. What is read holds the time of its fetch as it was stored.
-fn stored_forecast(text: &str, altitudes: Altitudes) -> Option<StoredWeather> {
-    let stored: StoredWeather = serde_json::from_str(text).ok()?;
-    let asked = altitudes.levels();
-    let sound = stored.version == STATION_WEATHER_VERSION
-        && stored.levels.len() == asked.len()
-        && stored
-            .levels
-            .iter()
-            .zip(&asked)
-            .all(|(forecast, asked)| (forecast.level, forecast.altitude) == *asked);
-    sound.then_some(stored)
-}
-
-/// Detailed bulletin of one station at `altitudes` over its own days, for its page. `key` is the address of
-/// /api/forecast/{slug}, read and written as [`page_bulletins`] does: a page view costs at most one
-/// request to Open-Meteo, whether the station is asked at one altitude or at two.
-///
-/// The bulletin is dated by the fetch of its forecast. `now` is read only when Open-Meteo has
-/// just answered, and that time is stored with the forecast: a page written later from the
-/// stored answer shows the time of the fetch, whatever the time it is served at.
-pub(crate) async fn page_station_bulletin(
-    endpoint: &str,
-    key: Option<&str>,
-    station: &'static Station,
-    altitudes: Altitudes,
-    now: Clock,
-) -> Result<StationBulletin> {
-    let stored = match stored_text(key).await {
-        Some(text) => stored_forecast(&text, altitudes),
-        None => None,
-    };
-    let (levels, fetched_at) = match stored {
-        Some(stored) => (stored.levels, stored.fetched_at),
-        None => {
-            let levels =
-                station_forecast(endpoint, station, altitudes, Some(PAGE_FORECAST_TIMEOUT)).await?;
-            let weather = StationWeather::new(station, levels, Some(now()));
-            store_json(key, CACHE_FORECAST, &weather).await;
-            (weather.levels, weather.fetched_at)
-        }
-    };
-    StationBulletin::new(&levels, fetched_at)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Bulletin, Forecast, jours_communs};
-    use serde_json::json;
+    use super::{Bulletin, ForecastFiles, Jour, NoForecast, bulletins_of, page_bulletins};
+    use crate::forecast::tests_support::{stored_bulletins, three_stations};
+    use axum::http::StatusCode;
+    use std::collections::HashMap;
+    use std::sync::Arc;
     use ubac_core::stations::station_par_slug;
+    use ubac_forecast::BULLETINS_KEY;
 
     #[test]
     fn bulletin_garde_la_forme_json_de_l_api() {
@@ -1027,50 +542,83 @@ mod tests {
         );
     }
 
-    /// Réponse d'Open-Meteo pour une station, réduite à ses jours.
-    fn jours(dates: &[&str]) -> Forecast {
-        serde_json::from_value(json!({"hourly": {"time": []}, "daily": {"time": dates}}))
-            .expect("should read the test forecast")
-    }
-
+    // The stations of the site and those of the last pass differ after a deployment: a station
+    // is found by its slug, and one the pass did not know waits for the next pass with dashes.
     #[test]
-    fn jours_communs_garde_tout_dans_un_meme_fuseau() {
-        let meteo = [
-            jours(&["2026-12-14", "2026-12-15", "2026-12-16"]),
-            jours(&["2026-12-14", "2026-12-15", "2026-12-16"]),
-        ];
+    fn stored_bulletins_are_read_by_slug_whatever_the_stations_of_the_pass() {
+        let known = three_stations();
+        let cauterets = station_par_slug("cauterets").expect("should be a known station");
+        let asked = [known[2], cauterets, known[0]];
 
-        let (dates, debuts) = jours_communs(&meteo).expect("should find the common days");
+        let read = bulletins_of(stored_bulletins(), &asked).expect("should read the bulletins");
 
-        assert_eq!(dates, ["2026-12-14", "2026-12-15", "2026-12-16"]);
-        assert_eq!(debuts, [0, 0]);
-    }
-
-    #[test]
-    fn jours_communs_aligne_deux_fuseaux_decales_d_un_jour() {
-        // Vers 17 h UTC, Tokyo est déjà au lendemain de Paris.
-        let meteo = [
-            jours(&["2026-12-14", "2026-12-15", "2026-12-16"]),
-            jours(&["2026-12-15", "2026-12-16", "2026-12-17"]),
-        ];
-
-        let (dates, debuts) = jours_communs(&meteo).expect("should find the common days");
-
-        assert_eq!(dates, ["2026-12-15", "2026-12-16"]);
-        assert_eq!(debuts, [1, 0], "chaque station part de son propre jour");
-    }
-
-    #[test]
-    fn jours_communs_refuse_une_reponse_sans_jour_commun() {
-        assert!(jours_communs(&[]).is_err(), "aucune station");
-        assert!(
-            jours_communs(&[jours(&["2026-12-14"]), jours(&[])]).is_err(),
-            "station sans jour"
+        assert_eq!(read.dates.len(), 7);
+        let slugs: Vec<&str> = read
+            .stations
+            .iter()
+            .map(|bulletin| bulletin.station.slug.as_str())
+            .collect();
+        assert_eq!(
+            slugs,
+            ["baqueira-beret", "cauterets", "la-pierre-saint-martin"]
+        );
+        assert_eq!(read.stations[2].jours[0].vent_kmh, Some(24.6));
+        assert_eq!(read.stations[0].jours[2].vent_kmh, Some(15.7));
+        assert_eq!(
+            read.stations[1].jours,
+            vec![Jour::default(); 7],
+            "a station the pass did not know has no measure, and every day"
         );
         assert!(
-            jours_communs(&[jours(&["2026-12-14"]), jours(&["2026-12-16"])]).is_err(),
-            "aucun jour commun"
+            bulletins_of(stored_bulletins(), &[cauterets]).is_none(),
+            "the pass knew none of these stations"
         );
+        assert!(bulletins_of(stored_bulletins(), &[]).is_none());
+    }
+
+    #[tokio::test]
+    async fn bulletins_that_are_not_stored_or_not_read_are_no_forecast() {
+        let stations = three_stations();
+        let unreadable = ForecastFiles::Memory(Arc::new(HashMap::from([(
+            BULLETINS_KEY.to_owned(),
+            "<html>".to_owned(),
+        )])));
+
+        let nowhere = page_bulletins(&ForecastFiles::Nowhere, &stations).await;
+        let unreadable = page_bulletins(&unreadable, &stations).await;
+
+        let nowhere = nowhere.expect_err("should have no forecast");
+        let unreadable = unreadable.expect_err("should have no forecast");
+        assert!(matches!(nowhere, NoForecast::NotStored(_)));
+        assert!(matches!(unreadable, NoForecast::Unreadable(_)));
+        assert_eq!(
+            nowhere.to_string(),
+            "bulletins.json: no forecast stored yet"
+        );
+        assert_eq!(nowhere.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(unreadable.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn directory_is_read_as_the_pass_wrote_it_and_a_failure_is_a_502() {
+        let directory = tempfile::tempdir().expect("should create a directory");
+        let files = ForecastFiles::Directory(directory.path().to_path_buf());
+        let stored = serde_json::to_string(&stored_bulletins()).expect("should serialize them");
+
+        let before = page_bulletins(&files, &three_stations()).await;
+        std::fs::write(directory.path().join(BULLETINS_KEY), stored)
+            .expect("should write the bulletins");
+        let after = page_bulletins(&files, &three_stations()).await;
+        // A directory where the file is expected: the read fails, and is not "nothing stored".
+        std::fs::remove_file(directory.path().join(BULLETINS_KEY)).expect("should remove it");
+        std::fs::create_dir(directory.path().join(BULLETINS_KEY)).expect("should create it");
+        let failed = page_bulletins(&files, &three_stations()).await;
+
+        assert!(matches!(before, Err(NoForecast::NotStored(_))));
+        assert_eq!(after.expect("should read the bulletins").stations.len(), 3);
+        let failed = failed.expect_err("should fail to read");
+        assert!(matches!(failed, NoForecast::Files(_)), "{failed}");
+        assert_eq!(failed.status(), StatusCode::BAD_GATEWAY);
     }
 }
 
@@ -1078,9 +626,15 @@ mod tests {
 #[cfg(test)]
 pub(crate) mod tests_support {
     use super::{
-        Altitudes, Bulletin, Jour, Reponse, StationBulletin, StationDay, bulletins, parse_forecasts,
+        Bulletin, ForecastFiles, Jour, Reponse, StationBulletin, StationDay,
+        bulletins_of as bulletins_read_from,
     };
-    use ubac_core::stations::{Station, station_par_slug};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use ubac_core::stations::{STATIONS, Station, station_par_slug};
+    use ubac_core::status::Timestamp;
+    use ubac_forecast::open_meteo::parse_forecasts;
+    use ubac_forecast::{Altitudes, BULLETINS_KEY, Bulletins, StationWeather, station_key};
 
     /// The reference altitude of Gourette, the station of the answers recorded for one altitude.
     pub(crate) const GOURETTE_REFERENCE_M: u32 = 1800;
@@ -1092,6 +646,25 @@ pub(crate) mod tests_support {
         top: 2455,
     };
 
+    /// 2026-12-17T09:05:00Z: when the forecasts of a test were fetched. 10:05 at Gourette, in
+    /// the `utc_offset_seconds` of 3600 of the recorded answers.
+    pub(crate) const FETCHED_AT: Timestamp = Timestamp(1_797_498_300_000);
+
+    /// Recorded answer to the query of the bulletins for Gourette alone.
+    pub(crate) const ONE_STATION: &str =
+        include_str!("../../ubac-forecast/tests/fixtures/open-meteo-one-station-arome.json");
+
+    /// Real answer for Gourette to the station query, recorded on 2026-12-16: a single object
+    /// with `current`, 14 days, the gusts and the 0 °C level, without a gap.
+    pub(crate) const STATION_DETAIL: &str =
+        include_str!("../../ubac-forecast/tests/fixtures/open-meteo-station-detail.json");
+
+    /// Real answer for Gourette to the station query for two locations, the same point at the
+    /// bottom (1 353 m) and at the top (2 455 m) of its pistes, recorded on 2026-12-17: a list
+    /// of two forecasts, in the order of the request, each with `current` and 14 days.
+    pub(crate) const BOTTOM_TOP: &str =
+        include_str!("../../ubac-forecast/tests/fixtures/open-meteo-station-bottom-top.json");
+
     /// La Pierre Saint-Martin, Gourette and Baqueira Beret: the stations of the recorded answers,
     /// in the order of the request.
     pub(crate) fn three_stations() -> Vec<&'static Station> {
@@ -1101,11 +674,59 @@ pub(crate) mod tests_support {
             .collect()
     }
 
+    /// What a pass stores for the three stations, from the answer recorded on 2026-12-15.
+    pub(crate) fn stored_bulletins() -> Bulletins {
+        let text =
+            include_str!("../../ubac-forecast/tests/fixtures/open-meteo-three-stations.json");
+        let forecasts = parse_forecasts(text, 3).expect("should read the answer");
+        Bulletins::new(&three_stations(), &forecasts, FETCHED_AT)
+            .expect("should build the bulletins")
+    }
+
     /// The bulletins of the three stations, from the answer recorded on 2026-12-15.
     pub(crate) fn three_bulletins() -> Reponse<'static> {
-        let text = include_str!("../tests/fixtures/open-meteo-three-stations.json");
-        let forecasts = parse_forecasts(text, 3).expect("should read the answer");
-        bulletins(&three_stations(), &forecasts).expect("should build the bulletins")
+        bulletins_read_from(stored_bulletins(), &three_stations())
+            .expect("should read the bulletins")
+    }
+
+    /// What a pass stores when Open-Meteo answers the forecast of [`ONE_STATION`] for every
+    /// station of the site: the bulletins of them all.
+    pub(crate) fn bulletins_of_every_station() -> Bulletins {
+        let forecast = parse_forecasts(ONE_STATION, 1).expect("should read the answer");
+        let stations: Vec<&Station> = STATIONS.iter().collect();
+        let forecasts = vec![forecast[0].clone(); stations.len()];
+        Bulletins::new(&stations, &forecasts, FETCHED_AT).expect("should build the bulletins")
+    }
+
+    /// What a pass stores for Gourette from `answer`, a recorded answer to the station query
+    /// asked at `altitudes`.
+    pub(crate) fn stored_gourette(answer: &str, altitudes: Altitudes) -> StationWeather {
+        let forecasts =
+            parse_forecasts(answer, altitudes.levels().len()).expect("should read the answer");
+        let gourette = station_par_slug("gourette").expect("should be a known station");
+        StationWeather::at(gourette, altitudes, forecasts, FETCHED_AT)
+    }
+
+    /// The forecasts a pass stored: the bulletins of every station, and for Gourette the
+    /// detailed forecast `weather`.
+    pub(crate) fn files_with(weather: &StationWeather) -> ForecastFiles {
+        ForecastFiles::Memory(Arc::new(HashMap::from([
+            (
+                BULLETINS_KEY.to_owned(),
+                json(&bulletins_of_every_station()),
+            ),
+            (station_key("gourette"), json(weather)),
+        ])))
+    }
+
+    /// The forecasts of a pass, with Gourette asked at both ends of its pistes.
+    pub(crate) fn stored_files() -> ForecastFiles {
+        files_with(&stored_gourette(BOTTOM_TOP, GOURETTE_ENDS))
+    }
+
+    /// The JSON text of a stored value.
+    pub(crate) fn json<T: serde::Serialize>(value: &T) -> String {
+        serde_json::to_string(value).expect("should serialize the stored value")
     }
 
     /// The detailed bulletin read from `text`, the recorded answer for one station at its
@@ -1119,7 +740,8 @@ pub(crate) mod tests_support {
     /// The bulletin of Gourette from the answer to the station query recorded on 2026-12-17 for
     /// two locations, the bottom (1 353 m) and the top (2 455 m) of its pistes, in that order.
     pub(crate) fn gourette_bottom_top_bulletin() -> StationBulletin {
-        let text = include_str!("../tests/fixtures/open-meteo-station-bottom-top.json");
+        let text =
+            include_str!("../../ubac-forecast/tests/fixtures/open-meteo-station-bottom-top.json");
         let forecasts = parse_forecasts(text, 2).expect("should read the answer");
         StationBulletin::from_forecasts(&forecasts[1], 2455, Some((&forecasts[0], 1353)))
             .expect("should build the bulletin")
@@ -1130,7 +752,7 @@ pub(crate) mod tests_support {
     /// measures only the station query asks for.
     pub(crate) fn gourette_bulletin() -> StationBulletin {
         station_bulletin(include_str!(
-            "../tests/fixtures/open-meteo-one-station-arome.json"
+            "../../ubac-forecast/tests/fixtures/open-meteo-one-station-arome.json"
         ))
     }
 
@@ -1138,7 +760,7 @@ pub(crate) mod tests_support {
     /// 14 days and every measure.
     pub(crate) fn gourette_detailed_bulletin() -> StationBulletin {
         station_bulletin(include_str!(
-            "../tests/fixtures/open-meteo-station-detail.json"
+            "../../ubac-forecast/tests/fixtures/open-meteo-station-detail.json"
         ))
     }
 
@@ -1199,47 +821,22 @@ pub(crate) mod tests_support {
     }
 }
 
-/// Offline tests of the Open-Meteo reading, on answers recorded on 2026-12-15 with the URL of
-/// `forecast_url`, for La Pierre Saint-Martin, Gourette and Baqueira Beret, in that order.
+/// Offline tests of what a station page reads from a forecast, on answers recorded with the
+/// URL of `forecast_url`. The reading of Open-Meteo itself is tested in `ubac-forecast`.
 #[cfg(test)]
 mod forecast_tests {
-    use super::tests_support::{GOURETTE_ENDS, GOURETTE_REFERENCE_M};
-    use super::{
-        Altitudes, FORECAST_DAYS, FORECAST_ENDPOINT, FORECAST_PARAMETERS, FetchTime, Forecast,
-        ForecastError, Hourly, Jour, Level, LevelForecast, Location, MAX_LOCATIONS_PER_REQUEST,
-        MIN_ALTITUDE_SPAN_M, Query, STATION_FORECAST_DAYS, STATION_PARAMETERS,
-        STATION_WEATHER_VERSION, STRONG_GUST_KMH, StationBulletin, StationWeather, WeekSnow,
-        bulletins, forecast_url, forecasts_in_batches, freezing_level_at_noon, parse_forecasts,
-        snow_depth_at_noon, stored_bulletins, stored_forecast,
+    use super::tests_support::{
+        BOTTOM_TOP, FETCHED_AT, GOURETTE_ENDS, GOURETTE_REFERENCE_M,
+        ONE_STATION as ONE_STATION_AROME, STATION_DETAIL, stored_gourette,
     };
-    use anyhow::Result;
+    use super::{
+        FetchTime, STATION_FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, WeekSnow, altitudes_of,
+    };
+    use crate::domain::domain_summary;
     use serde_json::{Value, json};
-    use std::cell::RefCell;
-    use ubac_core::stations::{FIRST_STATIONS, Station, lire_stations, station_par_slug};
-    use ubac_core::status::Timestamp;
-
-    /// Synthetic answers whose local days have 24, 23 and 25 hours. See its `description`.
-    const DST: &str = include_str!("../tests/fixtures/open-meteo-dst.json");
-    /// Recorded answer for the three stations: a list of three forecasts, without a gap.
-    const THREE_STATIONS: &str = include_str!("../tests/fixtures/open-meteo-three-stations.json");
-    /// The answer above, edited by hand for Gourette: on 2026-12-17 `snowfall_sum`, `weather_code`
-    /// and the 12:00 `snow_depth` are `null`, and the whole `wind_speed_10m_max` series is absent.
-    const THREE_STATIONS_GAPS: &str =
-        include_str!("../tests/fixtures/open-meteo-three-stations-gaps.json");
-    /// Recorded answer for La Pierre Saint-Martin and Gourette only.
-    const TWO_STATIONS: &str = include_str!("../tests/fixtures/open-meteo-two-stations.json");
-    /// Recorded answer for Gourette alone, with `&models=meteofrance_arome_france` added: a single
-    /// object, not a list, whose series hold real `null` values past the range of the model.
-    const ONE_STATION_AROME: &str =
-        include_str!("../tests/fixtures/open-meteo-one-station-arome.json");
-
-    /// The three stations of the recorded answers, in the order of the request.
-    fn three_stations() -> Vec<&'static Station> {
-        super::tests_support::three_stations()
-    }
-
-    /// The altitudes of a station asked at the reference altitude of Gourette.
-    const REFERENCE: Altitudes = Altitudes::Reference(GOURETTE_REFERENCE_M);
+    use ubac_core::stations::{FIRST_STATIONS, station_par_slug};
+    use ubac_forecast::open_meteo::{Forecast, parse_forecasts};
+    use ubac_forecast::{Altitudes, Level, LevelForecast};
 
     /// `forecast` as the forecast of a station at the reference altitude of Gourette.
     fn at_reference(forecast: Forecast) -> Vec<LevelForecast> {
@@ -1259,367 +856,6 @@ mod forecast_tests {
             .expect("should hold a forecast")
     }
 
-    #[test]
-    fn forecast_request_asks_for_the_days_the_pages_link_to() {
-        assert!(FORECAST_PARAMETERS.contains(&format!("&forecast_days={FORECAST_DAYS}&")));
-    }
-
-    #[test]
-    fn stored_answer_of_the_route_is_read_back_as_the_same_bulletins() {
-        let stations = three_stations();
-        let forecasts = parse_forecasts(THREE_STATIONS_GAPS, 3).expect("should read the answer");
-        let answer = bulletins(&stations, &forecasts).expect("should build the bulletins");
-        let stored = serde_json::to_string(&answer).expect("should serialize the answer");
-
-        let read = stored_bulletins(&stored, &stations).expect("should read the stored answer");
-
-        assert_eq!(read.dates, answer.dates);
-        assert_eq!(read.stations.len(), 3);
-        // A figure may come back one unit in the last place away (serde_json reads floats fast
-        // rather than exactly): the texts of the pages, rounded to a whole number, are the same.
-        let text = |day: &Jour| {
-            let figures = [
-                day.neige_cm,
-                day.fraiche_cm,
-                day.vent_kmh,
-                day.temp_min,
-                day.temp_max,
-            ];
-            (
-                figures.map(|figure| figure.map(|f| format!("{f:.6}"))),
-                day.code,
-            )
-        };
-        for (read, written) in read.stations.iter().zip(&answer.stations) {
-            assert_eq!(read.station.slug, written.station.slug);
-            let read: Vec<_> = read.jours.iter().map(text).collect();
-            let written: Vec<_> = written.jours.iter().map(text).collect();
-            assert_eq!(read, written, "missing values included");
-        }
-    }
-
-    #[test]
-    fn stored_answer_about_other_stations_is_not_read() {
-        let stations = three_stations();
-        let forecasts = parse_forecasts(THREE_STATIONS, 3).expect("should read the answer");
-        let answer = bulletins(&stations, &forecasts).expect("should build the bulletins");
-        let stored = serde_json::to_string(&answer).expect("should serialize the answer");
-        let reordered = [stations[1], stations[0], stations[2]];
-        let mut short: Value = serde_json::from_str(&stored).expect("should be JSON");
-        short["stations"][1]["jours"]
-            .as_array_mut()
-            .expect("should list the days")
-            .pop();
-
-        assert!(stored_bulletins(&stored, &stations).is_some());
-        assert!(
-            stored_bulletins(&stored, &stations[..2]).is_none(),
-            "a station was removed"
-        );
-        assert!(
-            stored_bulletins(&stored, &reordered).is_none(),
-            "another order"
-        );
-        assert!(stored_bulletins(&stored, &[]).is_none());
-        assert!(
-            stored_bulletins(&short.to_string(), &stations).is_none(),
-            "a station lacks a day"
-        );
-        for text in ["", "{}", "[]", "<html>", r#"{"dates": [], "stations": []}"#] {
-            assert!(stored_bulletins(text, &stations).is_none(), "{text:?}");
-        }
-    }
-
-    #[test]
-    fn stored_weather_of_a_station_gives_its_forecast_back() {
-        let forecast = only_forecast(ONE_STATION_AROME);
-        let station = three_stations()[1];
-        let days = forecast.daily.time.clone();
-        let stored =
-            serde_json::to_string(&StationWeather::new(station, at_reference(forecast), None))
-                .expect("should serialize the answer");
-
-        let read = stored_forecast(&stored, REFERENCE).expect("should read it back");
-
-        assert_eq!(read.levels.len(), 1);
-        assert_eq!(read.levels[0].meteo.daily.time, days);
-        assert_eq!(read.levels[0].meteo.daily.temperature_2m_max[0], Some(5.7));
-        assert_eq!(
-            read.fetched_at, None,
-            "stored without the time of its fetch"
-        );
-    }
-
-    fn hourly(value: Value) -> Hourly {
-        serde_json::from_value(value).expect("should read the hourly series")
-    }
-
-    /// Noon snow depth of every day of one answer of the daylight saving fixture.
-    fn noon_depths(answer: &str) -> Vec<(String, Option<f64>)> {
-        let fixture: Value = serde_json::from_str(DST).expect("should parse the fixture");
-        let forecast: Forecast =
-            serde_json::from_value(fixture[answer].clone()).expect("should read the answer");
-        forecast
-            .daily
-            .time
-            .iter()
-            .map(|date| (date.clone(), snow_depth_at_noon(&forecast.hourly, date)))
-            .collect()
-    }
-
-    #[test]
-    fn noon_depth_is_read_on_and_after_a_23_hour_day() {
-        let depths = noon_depths("spring_forward");
-
-        assert_eq!(
-            depths,
-            [
-                ("2026-03-28".to_owned(), Some(0.12)),
-                ("2026-03-29".to_owned(), Some(0.35)),
-                ("2026-03-30".to_owned(), Some(0.59)),
-            ],
-            "a fixed index would read 0.36 and 0.60, the 13:00 values"
-        );
-    }
-
-    #[test]
-    fn noon_depth_is_read_on_and_after_a_25_hour_day() {
-        let depths = noon_depths("fall_back");
-
-        assert_eq!(
-            depths,
-            [
-                ("2026-10-24".to_owned(), Some(0.12)),
-                ("2026-10-25".to_owned(), Some(0.37)),
-                ("2026-10-26".to_owned(), Some(0.61)),
-            ],
-            "a fixed index would read 0.36 and 0.60, the 11:00 values"
-        );
-    }
-
-    #[test]
-    fn a_day_without_a_noon_entry_has_no_depth() {
-        let series = hourly(
-            json!({"time": ["2026-03-28T11:00", "2026-03-28T13:00"], "snow_depth": [0.1, 0.2]}),
-        );
-
-        assert_eq!(snow_depth_at_noon(&series, "2026-03-28"), None);
-    }
-
-    #[test]
-    fn a_null_or_absent_depth_is_a_missing_value() {
-        let null = hourly(json!({"time": ["2026-03-28T12:00"], "snow_depth": [null]}));
-        let short =
-            hourly(json!({"time": ["2026-03-28T11:00", "2026-03-28T12:00"], "snow_depth": [0.1]}));
-        let absent = hourly(json!({"time": ["2026-03-28T12:00"]}));
-
-        assert_eq!(snow_depth_at_noon(&null, "2026-03-28"), None);
-        assert_eq!(snow_depth_at_noon(&short, "2026-03-28"), None);
-        assert_eq!(snow_depth_at_noon(&absent, "2026-03-28"), None);
-    }
-
-    #[test]
-    fn recorded_answer_gives_one_bulletin_per_station_in_order() {
-        let stations = three_stations();
-        let forecasts = parse_forecasts(THREE_STATIONS, 3).expect("should read the answer");
-
-        let answer = bulletins(&stations, &forecasts).expect("should build the bulletins");
-
-        assert_eq!(answer.dates.len(), 7);
-        assert_eq!(answer.dates[0], "2026-12-15");
-        let names: Vec<&str> = answer
-            .stations
-            .iter()
-            .map(|b| b.station.nom.as_str())
-            .collect();
-        assert_eq!(
-            names,
-            ["La Pierre Saint-Martin", "Gourette", "Baqueira Beret"]
-        );
-        for bulletin in &answer.stations {
-            assert_eq!(bulletin.jours.len(), 7, "{}", bulletin.station.nom);
-        }
-        let today = &answer.stations[0].jours[0];
-        assert_eq!(
-            today.neige_cm,
-            Some(0.03 * 100.0),
-            "metres become centimetres"
-        );
-        assert_eq!(today.fraiche_cm, Some(0.0));
-        assert_eq!(today.vent_kmh, Some(24.6));
-        assert_eq!(today.temp_min, Some(0.4));
-        assert_eq!(today.temp_max, Some(6.0));
-        assert_eq!(today.code, Some(3));
-        assert_eq!(answer.stations[2].jours[2].vent_kmh, Some(15.7));
-        let json = serde_json::to_string(&answer).expect("should serialize the answer");
-        assert!(!json.contains("null"), "a complete answer holds no null");
-    }
-
-    #[test]
-    fn a_gap_for_one_station_does_not_fail_the_answer() {
-        let stations = three_stations();
-        let forecasts = parse_forecasts(THREE_STATIONS_GAPS, 3).expect("should read the answer");
-        let complete = parse_forecasts(THREE_STATIONS, 3).expect("should read the answer");
-
-        let answer = bulletins(&stations, &forecasts).expect("should build the bulletins");
-
-        let expected = bulletins(&stations, &complete).expect("should build the bulletins");
-        assert_eq!(answer.dates, expected.dates);
-        let gourette = &answer.stations[1].jours;
-        assert_eq!(answer.dates[2], "2026-12-17");
-        assert_eq!(gourette[2].neige_cm, None, "null hourly value");
-        assert_eq!(gourette[2].fraiche_cm, None, "null daily value");
-        assert_eq!(gourette[2].code, None, "null weather code");
-        assert_eq!(gourette[2].temp_min, Some(-3.6), "the other measures stay");
-        assert_eq!(
-            gourette[3].fraiche_cm,
-            expected.stations[1].jours[3].fraiche_cm
-        );
-        assert!(
-            gourette.iter().all(|day| day.vent_kmh.is_none()),
-            "an absent series is missing on every day"
-        );
-        for other in [0, 2] {
-            assert_eq!(
-                answer.stations[other].jours, expected.stations[other].jours,
-                "the other stations keep every figure"
-            );
-        }
-    }
-
-    #[test]
-    fn a_missing_measure_is_written_as_null() {
-        let stations = three_stations();
-        let forecasts = parse_forecasts(THREE_STATIONS_GAPS, 3).expect("should read the answer");
-
-        let answer = bulletins(&stations, &forecasts).expect("should build the bulletins");
-
-        let json = serde_json::to_value(&answer).expect("should serialize the answer");
-        let day = &json["stations"][1]["jours"][2];
-        assert_eq!(json["stations"][1]["slug"], "gourette");
-        assert_eq!(
-            day,
-            &json!({
-                "neige_cm": null, "fraiche_cm": null, "vent_kmh": null,
-                "temp_min": -3.6, "temp_max": 3.2, "code": null
-            }),
-            "the keys stay, the missing values are null"
-        );
-    }
-
-    #[test]
-    fn single_location_answer_is_an_object_with_real_nulls() {
-        let forecasts = parse_forecasts(ONE_STATION_AROME, 1).expect("should read the answer");
-
-        let forecast = &forecasts[0];
-        let today = forecast.day(&forecast.daily.time[0], 0);
-        let later = forecast.day(&forecast.daily.time[3], 3);
-
-        assert_eq!(forecast.daily.time.len(), 7);
-        assert_eq!(today.neige_cm, None, "this model gives no snow depth");
-        assert_eq!(today.temp_max, Some(5.7));
-        assert_eq!(today.code, Some(3));
-        assert_eq!(later.temp_max, None, "past the range of the model");
-        assert_eq!(later.code, None);
-        let sent = serde_json::to_value(forecast).expect("should serialize the forecast");
-        assert_eq!(sent["daily"]["temperature_2m_max"][3], Value::Null);
-        assert_eq!(sent["hourly"]["time"][12], "2026-12-15T12:00");
-    }
-
-    #[test]
-    fn wrong_number_of_stations_is_an_error() {
-        let two_for_three = parse_forecasts(TWO_STATIONS, 3);
-        let three_for_two = parse_forecasts(THREE_STATIONS, 2);
-        let one_for_two = parse_forecasts(ONE_STATION_AROME, 2);
-
-        assert!(matches!(
-            two_for_three,
-            Err(ForecastError::LocationCount {
-                expected: 3,
-                received: 2
-            })
-        ));
-        assert!(matches!(
-            three_for_two,
-            Err(ForecastError::LocationCount {
-                expected: 2,
-                received: 3
-            })
-        ));
-        assert!(matches!(
-            one_for_two,
-            Err(ForecastError::LocationCount {
-                expected: 2,
-                received: 1
-            })
-        ));
-        assert_eq!(
-            two_for_three
-                .expect_err("should refuse the answer")
-                .to_string(),
-            "Open-Meteo answered for 2 locations out of 3"
-        );
-    }
-
-    #[test]
-    fn bulletins_refuse_forecasts_that_do_not_match_the_stations() {
-        let stations = three_stations();
-        let forecasts = parse_forecasts(TWO_STATIONS, 2).expect("should read the answer");
-
-        assert!(bulletins(&stations, &forecasts).is_err());
-    }
-
-    #[test]
-    fn an_answer_that_is_not_a_forecast_is_an_error() {
-        // What Open-Meteo answers, with a 400 status, to lists of different lengths.
-        let refusal = r#"{"reason":"Parameter 'latitude' and 'longitude' must have the same number of elements","error":true}"#;
-        let without_days = r#"{"hourly": {"time": []}, "daily": {}}"#;
-
-        for body in [refusal, without_days, "", "<html>414</html>", "[1]"] {
-            assert!(
-                matches!(parse_forecasts(body, 1), Err(ForecastError::Json(_))),
-                "body {body:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn forecast_url_is_the_recorded_request() {
-        let gourette = station_par_slug("gourette").expect("should be a known station");
-
-        let three: Vec<Location> = three_stations()
-            .into_iter()
-            .map(Location::reference)
-            .collect();
-
-        let one = forecast_url(
-            FORECAST_ENDPOINT,
-            &[Location::reference(gourette)],
-            Query::Bulletins,
-        );
-        let three = forecast_url(FORECAST_ENDPOINT, &three, Query::Bulletins);
-
-        assert_eq!(
-            one,
-            "https://api.open-meteo.com/v1/forecast?latitude=42.958&longitude=-0.333&elevation=1800\
-             &hourly=snow_depth\
-             &daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-             &forecast_days=7&timezone=auto"
-        );
-        assert!(
-            three.contains(
-                "?latitude=42.978,42.958,42.699&longitude=-0.75,-0.333,0.935\
-                 &elevation=1850,1800,2000&hourly="
-            ),
-            "{three}"
-        );
-    }
-
-    /// Real answer for Gourette to the station query, recorded on 2026-12-16 with one request to
-    /// the URL of `forecast_url` and the User-Agent of the site: a single object with `current`,
-    /// 14 days, the gusts and the 0 °C level, without a gap.
-    const STATION_DETAIL: &str = include_str!("../tests/fixtures/open-meteo-station-detail.json");
-
     /// The recorded answer to the station query, as JSON a test can edit.
     fn station_detail() -> Value {
         serde_json::from_str(STATION_DETAIL).expect("should parse the fixture")
@@ -1629,38 +865,6 @@ mod forecast_tests {
     fn station_bulletin(answer: &Value) -> StationBulletin {
         StationBulletin::new(&at_reference(only_forecast(&answer.to_string())), None)
             .expect("should build the bulletin")
-    }
-
-    #[test]
-    fn station_request_is_the_recorded_one_and_leaves_the_bulletins_alone() {
-        let gourette = station_par_slug("gourette").expect("should be a known station");
-
-        let url = forecast_url(
-            FORECAST_ENDPOINT,
-            &[Location::reference(gourette)],
-            Query::Station,
-        );
-
-        assert_eq!(
-            url,
-            "https://api.open-meteo.com/v1/forecast?latitude=42.958&longitude=-0.333&elevation=1800\
-             &current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
-             &hourly=snow_depth,freezing_level_height\
-             &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
-             &forecast_days=14&timezone=auto"
-        );
-        assert!(STATION_PARAMETERS.contains(&format!("&forecast_days={STATION_FORECAST_DAYS}&")));
-        for extra in [
-            "current=",
-            "wind_gusts",
-            "freezing_level",
-            "forecast_days=14",
-        ] {
-            assert!(
-                !FORECAST_PARAMETERS.contains(extra),
-                "the request of the bulletins asks for {extra}"
-            );
-        }
     }
 
     #[test]
@@ -1696,22 +900,6 @@ mod forecast_tests {
                 .all(|day| day.gusts_kmh.is_some() && day.freezing_level_m.is_some()),
             "the recorded answer has no gap"
         );
-    }
-
-    #[test]
-    fn freezing_level_of_a_day_is_read_at_noon_by_its_timestamp() {
-        let series = hourly(json!({
-            "time": ["2026-03-28T11:00", "2026-03-28T12:00", "2026-03-29T13:00"],
-            "freezing_level_height": [1500.0, 1650.0, 1800.0]
-        }));
-
-        assert_eq!(freezing_level_at_noon(&series, "2026-03-28"), Some(1650.0));
-        assert_eq!(
-            freezing_level_at_noon(&series, "2026-03-29"),
-            None,
-            "no 12:00 entry"
-        );
-        assert_eq!(snow_depth_at_noon(&series, "2026-03-28"), None);
     }
 
     #[test]
@@ -1850,178 +1038,31 @@ mod forecast_tests {
         assert_eq!(marked, [false, true, false, false, false]);
     }
 
-    #[test]
-    fn stored_station_weather_carries_its_version_and_every_measure() {
-        let levels = at_reference(only_forecast(STATION_DETAIL));
-        let expected = StationBulletin::new(&levels, None).expect("should build the bulletin");
-        let stored = serde_json::to_value(StationWeather::new(three_stations()[1], levels, None))
-            .expect("should serialize the answer");
-
-        let read = stored_forecast(&stored.to_string(), REFERENCE).expect("should read it back");
-
-        assert_eq!(stored["version"], STATION_WEATHER_VERSION);
-        assert_eq!(stored["alt"], 1800);
-        assert_eq!(stored["levels"][0]["level"], "reference");
-        assert_eq!(stored["levels"][0]["altitude"], 1800);
-        assert_eq!(
-            stored["levels"][0]["meteo"]["current"]["freezing_level_height"],
-            2770.0
-        );
-        assert_eq!(stored.get("meteo"), None, "the key of version 2");
-        let read =
-            StationBulletin::new(&read.levels, read.fetched_at).expect("should build the bulletin");
-        assert_eq!(read.dates, expected.dates);
-        assert_eq!(read.current, expected.current);
-        assert_eq!(read.days[0].gusts_kmh, expected.days[0].gusts_kmh);
-        assert_eq!(read.days[13].freezing_level_m, Some(2760.0));
-    }
-
-    #[test]
-    fn stored_weather_of_another_version_is_not_read() {
-        let forecast = only_forecast(ONE_STATION_AROME);
-        let current = serde_json::to_value(StationWeather::new(
-            three_stations()[1],
-            at_reference(forecast),
-            None,
-        ))
-        .expect("should serialize the answer");
-        // What the site stored before any version: the same answer without one.
-        let mut before = current.clone();
-        before
-            .as_object_mut()
-            .expect("should be an object")
-            .remove("version");
-        let mut other = current.clone();
-        other["version"] = json!(STATION_WEATHER_VERSION + 1);
-        // What version 2 stored: one forecast under `meteo`, at the reference altitude.
-        let version_2 = json!({
-            "version": 2, "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333,
-            "alt": 1800, "meteo": current["levels"][0]["meteo"]
-        });
-        // The shape of version 2 under the number of this one: the number alone is not trusted.
-        let mut relabelled = version_2.clone();
-        relabelled["version"] = json!(STATION_WEATHER_VERSION);
-        // What version 3 stored: the same levels, without the time of their fetch.
-        let mut version_3 = current.clone();
-        version_3["version"] = json!(3);
-
-        assert_eq!(STATION_WEATHER_VERSION, 4);
-        assert!(
-            stored_forecast(&version_3.to_string(), REFERENCE).is_none(),
-            "a forecast stored before the deployment would be shown without its date"
-        );
-        assert!(stored_forecast(&current.to_string(), REFERENCE).is_some());
-        assert!(
-            stored_forecast(&before.to_string(), REFERENCE).is_none(),
-            "a 7-day answer stored before the version would be read as 14 days"
-        );
-        assert!(stored_forecast(&other.to_string(), REFERENCE).is_none());
-        assert!(
-            stored_forecast(&version_2.to_string(), REFERENCE).is_none(),
-            "a single forecast stored before the deployment would be read as the new value"
-        );
-        assert!(stored_forecast(&relabelled.to_string(), REFERENCE).is_none());
-        for text in ["", "{}", "[]", "<html>", r#"{"version": 4}"#] {
-            assert!(stored_forecast(text, REFERENCE).is_none(), "{text:?}");
-        }
-    }
-
-    /// Real answer for Gourette to the station query for two locations, the same point at the
-    /// bottom (1 353 m) and at the top (2 455 m) of its pistes, recorded on 2026-12-17 with one
-    /// request to the URL of `forecast_url` and the User-Agent of the site: a list of two
-    /// forecasts, in the order of the request, each with `current` and 14 days, without a gap.
-    const BOTTOM_TOP: &str = include_str!("../tests/fixtures/open-meteo-station-bottom-top.json");
-
     /// The recorded answer for two locations as the forecasts of the two ends of Gourette.
     fn bottom_top_levels() -> Vec<LevelForecast> {
-        let forecasts = parse_forecasts(BOTTOM_TOP, 2).expect("should read the answer");
-        [(Level::Bottom, 1353), (Level::Top, 2455)]
-            .into_iter()
-            .zip(forecasts)
-            .map(|((level, altitude), meteo)| LevelForecast {
-                level,
-                altitude,
-                meteo,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn altitudes_are_both_ends_of_the_pistes_above_the_threshold() {
-        assert_eq!(MIN_ALTITUDE_SPAN_M, 200);
-        assert_eq!(Altitudes::new(1800, Some(1353), Some(2455)), GOURETTE_ENDS);
-        assert_eq!(
-            Altitudes::new(1800, Some(1500), Some(1701)),
-            Altitudes::BottomAndTop {
-                bottom: 1500,
-                top: 1701
-            },
-            "one metre above the threshold"
-        );
-        assert_eq!(
-            GOURETTE_ENDS.levels(),
-            [(Level::Bottom, 1353), (Level::Top, 2455)],
-            "the order of the request"
-        );
-    }
-
-    #[test]
-    fn altitudes_fall_back_to_the_reference_altitude() {
-        for (bottom, top, why) in [
-            (None, None, "no domain file, or one without altitudes"),
-            (Some(1353), None, "no top"),
-            (None, Some(2455), "no bottom"),
-            (Some(1500), Some(1700), "exactly the threshold"),
-            (Some(1500), Some(1500), "a flat domain"),
-            (Some(2455), Some(1353), "the ends the wrong way round"),
-            (Some(-20), Some(900), "a bottom under the sea"),
-        ] {
-            assert_eq!(
-                Altitudes::new(1800, bottom, top),
-                Altitudes::Reference(1800),
-                "{why}"
-            );
-        }
-        assert_eq!(REFERENCE.levels(), [(Level::Reference, 1800)]);
+        stored_gourette(BOTTOM_TOP, GOURETTE_ENDS).levels
     }
 
     // The stations that keep one altitude are named in the summary of the change: on the embedded
-    // domain files of 2026-12-17, none. A station of a catalogue has no embedded file: its page
-    // reads its altitudes from the file kept out of the binary.
+    // domain files of 2026-12-17, none. A station of a catalogue has no embedded file: the
+    // pass reads its altitudes from the file kept out of the binary.
     #[test]
     fn every_station_with_an_embedded_domain_is_asked_at_both_ends_of_its_pistes() {
+        let altitudes = |station| altitudes_of(station, domain_summary(&station.slug).as_ref());
         let single: Vec<&str> = FIRST_STATIONS
             .iter()
-            .filter(|station| matches!(Altitudes::of(station), Altitudes::Reference(_)))
+            .filter(|station| matches!(altitudes(station), Altitudes::Reference(_)))
             .map(|station| station.slug.as_str())
             .collect();
 
         assert_eq!(single, Vec::<&str>::new());
         let gourette = station_par_slug("gourette").expect("should be a known station");
-        assert_eq!(Altitudes::of(gourette), GOURETTE_ENDS);
-    }
-
-    #[test]
-    fn station_request_for_both_ends_is_the_recorded_one() {
-        let gourette = station_par_slug("gourette").expect("should be a known station");
-        let locations: Vec<Location> = GOURETTE_ENDS
-            .levels()
-            .into_iter()
-            .map(|(_, altitude)| Location::at(gourette, altitude))
-            .collect();
-
-        let url = forecast_url(FORECAST_ENDPOINT, &locations, Query::Station);
-
+        assert_eq!(altitudes(gourette), GOURETTE_ENDS);
         assert_eq!(
-            url,
-            "https://api.open-meteo.com/v1/forecast?latitude=42.958,42.958\
-             &longitude=-0.333,-0.333&elevation=1353,2455\
-             &current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
-             &hourly=snow_depth,freezing_level_height\
-             &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
-             &forecast_days=14&timezone=auto"
+            altitudes_of(gourette, None),
+            Altitudes::Reference(GOURETTE_REFERENCE_M),
+            "a station without a domain file"
         );
-        assert!(locations.len() <= MAX_LOCATIONS_PER_REQUEST);
     }
 
     #[test]
@@ -2072,48 +1113,10 @@ mod forecast_tests {
         assert_eq!(bottom.freezing_level_m, Some(1920.0));
     }
 
-    // What the recorded answer says of each measure the page shows. The documentation of
-    // Open-Meteo (open-meteo.com/en/docs, read on 2026-12-17) names no variable: `elevation` is
-    // "used for statistical downscaling", and the elevation "effects which grid-cell is
-    // selected". The answer shows the second effect: its two locations are two grid cells
-    // (longitudes -0.34 and -0.32), so every measure differs, the wind and the 0 °C level too.
+    // The 0 °C level is the one measure that stops differing between the two ends of the
+    // recorded answer: from the eighth day on, the two locations hold the same value at noon.
     #[test]
-    fn every_measure_of_the_recorded_answer_differs_between_the_two_ends() {
-        let answer: Value = serde_json::from_str(BOTTOM_TOP).expect("should parse the fixture");
-        let (bottom, top) = (&answer[0], &answer[1]);
-
-        assert_eq!(bottom["elevation"], 1353.0);
-        assert_eq!(top["elevation"], 2455.0);
-        assert_ne!(bottom["longitude"], top["longitude"], "two grid cells");
-        assert_eq!(bottom["daily"]["time"], top["daily"]["time"]);
-        assert_eq!(bottom["hourly"]["time"], top["hourly"]["time"]);
-        for series in [
-            "weather_code",
-            "snowfall_sum",
-            "wind_speed_10m_max",
-            "wind_gusts_10m_max",
-            "temperature_2m_min",
-            "temperature_2m_max",
-        ] {
-            assert_ne!(bottom["daily"][series], top["daily"][series], "{series}");
-        }
-        for series in ["snow_depth", "freezing_level_height"] {
-            assert_ne!(bottom["hourly"][series], top["hourly"][series], "{series}");
-        }
-        for measure in [
-            "temperature_2m",
-            "weather_code",
-            "wind_speed_10m",
-            "wind_gusts_10m",
-            "freezing_level_height",
-        ] {
-            assert_ne!(
-                bottom["current"][measure], top["current"][measure],
-                "{measure}"
-            );
-        }
-        // The 0 °C level is the one measure that stops differing: from the eighth day on, the
-        // two locations hold the same value at noon.
+    fn freezing_level_of_the_two_ends_differs_over_the_first_week_only() {
         let bulletin = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
         let lower = bulletin.lower.as_ref().expect("should hold the bottom");
         let same: Vec<bool> = bulletin
@@ -2183,114 +1186,19 @@ mod forecast_tests {
         assert!(bulletin.current.is_some());
     }
 
-    #[test]
-    fn answer_with_the_wrong_number_of_locations_is_no_station_forecast() {
-        let one_for_two = parse_forecasts(STATION_DETAIL, GOURETTE_ENDS.levels().len());
-        let two_for_one = parse_forecasts(BOTTOM_TOP, REFERENCE.levels().len());
-
-        assert!(matches!(
-            one_for_two,
-            Err(ForecastError::LocationCount {
-                expected: 2,
-                received: 1
-            })
-        ));
-        assert!(matches!(
-            two_for_one,
-            Err(ForecastError::LocationCount {
-                expected: 1,
-                received: 2
-            })
-        ));
-    }
-
-    #[test]
-    fn stored_weather_of_two_altitudes_is_read_back_for_these_altitudes_only() {
-        let expected = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
-        let stored = serde_json::to_value(StationWeather::new(
-            three_stations()[1],
-            bottom_top_levels(),
-            None,
-        ))
-        .expect("should serialize the answer");
-        let text = stored.to_string();
-
-        let read = stored_forecast(&text, GOURETTE_ENDS).expect("should read it back");
-
-        assert_eq!(stored["version"], 4);
-        assert_eq!(stored["alt"], 1800, "the reference altitude stays");
-        assert_eq!(stored["levels"][0]["level"], "bottom");
-        assert_eq!(stored["levels"][0]["altitude"], 1353);
-        assert_eq!(stored["levels"][1]["level"], "top");
-        assert_eq!(stored["levels"][1]["altitude"], 2455);
-        assert_eq!(
-            stored["levels"][1]["meteo"]["current"]["temperature_2m"],
-            -3.5
-        );
-        let read =
-            StationBulletin::new(&read.levels, read.fetched_at).expect("should build the bulletin");
-        assert_eq!(read.altitude_m, 2455);
-        assert_eq!(read.dates, expected.dates);
-        assert_eq!(read.current, expected.current);
-        assert_eq!(
-            read.lower
-                .as_ref()
-                .map(|lower| (lower.altitude_m, lower.current.clone())),
-            expected
-                .lower
-                .as_ref()
-                .map(|lower| (lower.altitude_m, lower.current.clone()))
-        );
-        assert!(
-            stored_forecast(&text, REFERENCE).is_none(),
-            "two forecasts are not the one of the reference altitude"
-        );
-        assert!(
-            stored_forecast(
-                &text,
-                Altitudes::BottomAndTop {
-                    bottom: 1353,
-                    top: 2500
-                }
-            )
-            .is_none(),
-            "the domain file changed since the answer was stored"
-        );
-        let single = serde_json::to_string(&StationWeather::new(
-            three_stations()[1],
-            at_reference(only_forecast(STATION_DETAIL)),
-            None,
-        ))
-        .expect("should serialize the answer");
-        assert!(
-            stored_forecast(&single, GOURETTE_ENDS).is_none(),
-            "one forecast is not the two of the ends of the pistes"
-        );
-    }
-
     // Issue #64. The answer recorded on 2026-12-17 for the two ends of Gourette holds
     // `"utc_offset_seconds":3600`. The time is 2026-12-17T09:05:00Z, 10:05 at the station.
     #[test]
-    fn stored_weather_keeps_the_time_of_its_fetch_and_the_offset_of_the_station() {
-        let fetched_at = Timestamp(1_797_498_300_000);
-        let stored = serde_json::to_value(StationWeather::new(
-            three_stations()[1],
-            bottom_top_levels(),
-            Some(fetched_at),
-        ))
-        .expect("should serialize the answer");
+    fn bulletin_of_a_stored_forecast_keeps_the_time_of_its_fetch_and_the_offset_of_the_station() {
+        let stored = stored_gourette(BOTTOM_TOP, GOURETTE_ENDS);
 
-        let read = stored_forecast(&stored.to_string(), GOURETTE_ENDS).expect("should read it");
-        let bulletin =
-            StationBulletin::new(&read.levels, read.fetched_at).expect("should build the bulletin");
+        let bulletin = StationBulletin::new(&stored.levels, stored.fetched_at)
+            .expect("should build the bulletin");
 
-        assert_eq!(stored["fetched_at"], json!(1_797_498_300_000_u64));
-        assert_eq!(stored["levels"][1]["meteo"]["utc_offset_seconds"], 3600);
-        assert_eq!(read.fetched_at, Some(fetched_at));
         assert_eq!(
             bulletin.fetched,
             Some(FetchTime {
-                at: fetched_at,
+                at: FETCHED_AT,
                 utc_offset_seconds: 3600
             })
         );
@@ -2300,151 +1208,16 @@ mod forecast_tests {
     // without the offset of the station would have to be written in a guessed zone.
     #[test]
     fn bulletin_without_the_time_of_its_fetch_or_without_its_offset_is_not_dated() {
-        let fetched_at = Some(Timestamp(1_797_498_300_000));
         let mut without_offset = bottom_top_levels();
         for level in &mut without_offset {
             level.meteo.utc_offset_seconds = None;
         }
 
         let undated = StationBulletin::new(&bottom_top_levels(), None).expect("should build it");
-        let unplaced = StationBulletin::new(&without_offset, fetched_at).expect("should build it");
-        let stored = serde_json::to_value(StationWeather::new(
-            three_stations()[1],
-            without_offset,
-            None,
-        ))
-        .expect("should serialize the answer");
+        let unplaced =
+            StationBulletin::new(&without_offset, Some(FETCHED_AT)).expect("should build it");
 
         assert_eq!(undated.fetched, None);
         assert_eq!(unplaced.fetched, None);
-        assert_eq!(stored.get("fetched_at"), None, "never a null");
-        assert_eq!(
-            stored["levels"][0]["meteo"].get("utc_offset_seconds"),
-            None,
-            "never a null"
-        );
-    }
-
-    /// As many made-up stations as asked, each at its own latitude.
-    fn many_stations(count: usize) -> Vec<Station> {
-        let stations: Vec<Value> = (0..count)
-            .map(|n| {
-                json!({
-                    "slug": format!("s{n}"), "nom": format!("S{n}"), "pays": "FR",
-                    "lat": -89.0 + n as f64 / 8.0, "lon": -179.125, "alt": 8848
-                })
-            })
-            .collect();
-        lire_stations(&Value::from(stations).to_string()).expect("should read the stations")
-    }
-
-    /// Values of a comma separated parameter of a forecast URL.
-    fn parameter(url: &str, name: &str) -> Vec<String> {
-        let url = reqwest::Url::parse(url).expect("should be a URL");
-        let (_, value) = url
-            .query_pairs()
-            .find(|(key, _)| key == name)
-            .expect("should hold the parameter");
-        value.split(',').map(str::to_owned).collect()
-    }
-
-    #[tokio::test]
-    async fn no_request_holds_more_than_the_maximum_of_locations() {
-        let owned = many_stations(2 * MAX_LOCATIONS_PER_REQUEST + 50);
-        let stations: Vec<&Station> = owned.iter().collect();
-        let urls = RefCell::new(Vec::new());
-        // Answers a made-up list with one empty forecast per location of the URL.
-        let fetch = |url: String| {
-            let forecast = json!({"hourly": {"time": []}, "daily": {"time": []}});
-            let answer = vec![forecast; parameter(&url, "latitude").len()];
-            urls.borrow_mut().push(url);
-            async move { Result::<String>::Ok(Value::from(answer).to_string()) }
-        };
-
-        let forecasts = forecasts_in_batches(
-            FORECAST_ENDPOINT,
-            &stations,
-            MAX_LOCATIONS_PER_REQUEST,
-            fetch,
-        )
-        .await
-        .expect("should read every batch");
-
-        assert_eq!(MAX_LOCATIONS_PER_REQUEST, 100);
-        assert_eq!(forecasts.len(), 250);
-        let urls = urls.into_inner();
-        let latitudes: Vec<Vec<String>> =
-            urls.iter().map(|url| parameter(url, "latitude")).collect();
-        let sizes: Vec<usize> = latitudes.iter().map(Vec::len).collect();
-        assert_eq!(sizes, [100, 100, 50]);
-        let expected: Vec<String> = owned.iter().map(|s| s.lat.to_string()).collect();
-        assert_eq!(latitudes.concat(), expected, "every station once, in order");
-        for url in &urls {
-            assert_eq!(
-                parameter(url, "longitude").len(),
-                parameter(url, "elevation").len()
-            );
-            assert!(url.len() < 4000, "URL of {} characters", url.len());
-        }
-    }
-
-    #[tokio::test]
-    async fn batches_are_requested_in_turn_and_joined_in_station_order() {
-        let known = three_stations();
-        // Five stations in batches of three: the three recorded ones, then the first two again.
-        let stations = [known[0], known[1], known[2], known[0], known[1]];
-        let urls = RefCell::new(Vec::new());
-        let fetch = |url: String| {
-            let body = if parameter(&url, "latitude").len() == 3 {
-                THREE_STATIONS
-            } else {
-                TWO_STATIONS
-            };
-            urls.borrow_mut().push(url);
-            async move { Result::<String>::Ok(body.to_owned()) }
-        };
-
-        let forecasts = forecasts_in_batches(FORECAST_ENDPOINT, &stations, 3, fetch)
-            .await
-            .expect("should read both batches");
-
-        let urls = urls.into_inner();
-        assert_eq!(urls.len(), 2, "one request per batch");
-        assert_eq!(
-            parameter(&urls[0], "latitude"),
-            ["42.978", "42.958", "42.699"]
-        );
-        assert_eq!(parameter(&urls[1], "latitude"), ["42.978", "42.958"]);
-        assert_eq!(parameter(&urls[1], "elevation"), ["1850", "1800"]);
-        let winds: Vec<Option<f64>> = forecasts
-            .iter()
-            .map(|forecast| forecast.daily.wind_speed_10m_max[0])
-            .collect();
-        assert_eq!(
-            winds,
-            [Some(24.6), Some(5.0), Some(10.7), Some(24.6), Some(5.0)],
-            "the forecasts follow the stations"
-        );
-        let answer = bulletins(&stations, &forecasts).expect("should build the bulletins");
-        assert_eq!(answer.stations.len(), 5);
-    }
-
-    #[tokio::test]
-    async fn a_failed_batch_fails_the_whole_request() {
-        let stations = three_stations();
-        let fetch = |url: String| async move {
-            if parameter(&url, "latitude").len() == 2 {
-                Ok(TWO_STATIONS.to_owned())
-            } else {
-                Err(anyhow::anyhow!("no network in tests"))
-            }
-        };
-
-        let forecasts = forecasts_in_batches(FORECAST_ENDPOINT, &stations, 2, fetch).await;
-
-        assert!(
-            forecasts.is_err(),
-            "a partial list would shift the stations"
-        );
     }
 }

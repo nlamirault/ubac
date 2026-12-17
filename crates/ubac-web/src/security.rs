@@ -87,8 +87,8 @@ fn content_security_policy() -> String {
         // `data:`: the icons of the MapLibre style sheet. `blob:`: MapLibre turns a fetched tile
         // into an image through a `blob:` URL where `createImageBitmap` is missing.
         format!("img-src 'self' data: blob: {map} {MAPTILER_LOGO} {MAPTOOLKIT_LOGO}"),
-        // The forecasts, the pistes and the summary of a station come from the site, which asks
-        // Open-Meteo and Wikipedia itself: the browser only fetches the map elsewhere.
+        // The forecasts, the pistes and the summary of a station come from the site, which reads
+        // the stored forecasts and asks Wikipedia itself: the browser only fetches the map elsewhere.
         format!("connect-src 'self' {map} {documents}"),
         "font-src 'self'".to_owned(),
         "worker-src 'self'".to_owned(),

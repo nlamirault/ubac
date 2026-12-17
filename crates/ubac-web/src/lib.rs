@@ -4,7 +4,8 @@
 //! Ubac : stations de ski, cartes des pistes et bulletin neige à partir de données ouvertes.
 //!
 //! Le même routeur sert deux cibles : le binaire local (`src/main.rs`) et le Worker Cloudflare,
-//! compilé en WebAssembly (point d'entrée `fetch` dans `src/worker.rs`).
+//! compilé en WebAssembly (point d'entrée `fetch` dans `src/worker.rs`). The Worker also has a
+//! `scheduled` entry point, which fetches the forecasts the routes read.
 //!
 //! This file holds the router, the only public item of the crate besides its offline twin for the
 //! tests.
@@ -34,6 +35,7 @@ use crate::assets::{
 use crate::cache::no_store_by_default;
 pub use crate::domain::DomainFiles;
 use crate::domain::ski_domain;
+pub use crate::forecast::ForecastFiles;
 use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
 use crate::pages::{
@@ -47,7 +49,8 @@ use crate::upstream::{Upstream, journal};
 use axum::{Router, routing::get};
 use std::sync::Once;
 
-/// Routes of the site. `keys` come from `CARTO_KEY` and `MAPTILER_KEY`: environment variables
+/// Routes of the site, without a stored forecast and with the embedded domain files alone:
+/// see [`router_with_files`]. `keys` come from `CARTO_KEY` and `MAPTILER_KEY`: environment variables
 /// locally, Worker secrets on Cloudflare. Both are optional and only the /map/style.json relay
 /// uses them. The Carto key never leaves the server; the MapTiler key is written into the style,
 /// because the browser loads the satellite tiles with it.
@@ -55,18 +58,20 @@ pub fn routeur(keys: &Keys) -> Router {
     router_with(Upstream::public(keys))
 }
 
-/// The routes of [`routeur`], where a station without an embedded domain file has its domain
-/// read from `domains`: the R2 bucket of the Worker, or a directory for the local server.
-pub fn router_with_domains(keys: &Keys, domains: DomainFiles) -> Router {
+/// The routes of [`routeur`], which read what is kept out of the binary from an R2 bucket of
+/// the Worker, or from a directory for the local server: `domains` holds the domain file of a
+/// station without an embedded one, and `forecasts` what the last forecast pass stored.
+pub fn router_with_files(keys: &Keys, domains: DomainFiles, forecasts: ForecastFiles) -> Router {
     router_with(Upstream {
         domains,
+        forecasts,
         ..Upstream::public(keys)
     })
 }
 
-/// The routes of [`routeur`] with every other service at an address where nothing listens: a
-/// page is then written without its forecast, and no request leaves the machine. For the tests
-/// of `tests/`, which read the pages and must not reach Open-Meteo or Wikipedia.
+/// The routes of [`routeur`] with every other service at an address where nothing listens and
+/// no stored forecast: a page is then written without its forecast, and no request leaves the
+/// machine. For the tests of `tests/`, which read the pages and must not reach Wikipedia.
 #[doc(hidden)]
 pub fn offline_router() -> Router {
     router_with(Upstream::offline())

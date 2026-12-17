@@ -5,7 +5,7 @@ why one key is kept secret and the other is not, and what the security headers p
 
 ## What the browser may call
 
-The server asks Open-Meteo and Wikipedia itself, and writes their answers into the page. The browser never calls
+The server reads the stored forecasts and asks Wikipedia itself, and writes them into the page. The browser never calls
 them. The Content-Security-Policy therefore names neither, and it did not change when the site gained two
 languages.
 
