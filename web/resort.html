@@ -25,7 +25,8 @@
 <div>
 <a class="retour" href="{{ country_href }}">← {{ back }}</a>
 <h1 class="mot">{{ name }}</h1>
-<ul class="pilules"><li>{{ country }}</li><li>{{ t.pyrenees }}</li><li>{{ forecast_around }}</li></ul>
+{% if !key_figures.is_empty() %}<dl class="reperes">{% for figure in key_figures %}<div><dt><svg class="icone" aria-hidden="true"><use href="#i-{{ figure.icon }}"/></svg>{{ figure.label }}</dt><dd>{{ figure.value }}</dd></div>{% endfor %}</dl>
+{% endif %}<p class="note">{{ forecast_around }}</p>
 </div>
 <div class="fiche large">
 <p class="surtitre">{{ t.bulletin_today }}</p>

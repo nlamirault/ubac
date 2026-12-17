@@ -54,6 +54,11 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .stats b{display:block;font-size:26px;font-weight:800;line-height:1.2;white-space:nowrap}
 .stats div:nth-child(2) b{color:var(--accent)}
 .stats span{font-size:12px;color:var(--clair)}
+/* Key figures of a resort, in the band under its name: bottom and top of the pistes, kilometres of pistes, lifts. Each figure stands above its legend, which the markup writes first, as a term before its value. A figure the domain file lacks has no place here: the others close the gap. */
+.reperes{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:20px 36px;margin:0}
+.reperes div{display:flex;flex-direction:column-reverse;gap:6px;min-width:0}
+.reperes dt{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--clair)}
+.reperes dd{margin:0;font:800 clamp(30px,3.6vw,44px)/1 var(--titre);letter-spacing:-.03em;white-space:nowrap}
 .fiche{flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:16px;padding:24px;border-radius:16px;background:var(--nuit2);border:1px solid var(--filet);box-shadow:0 24px 48px #0007}
 .fiche .surtitre{color:var(--accent)}
 .fiche .jour{font-size:20px;font-weight:700}
@@ -204,6 +209,8 @@ footer a{color:#fff}
 .panneau{padding:20px}
 .stats{gap:12px}
 .stats b{font-size:22px}
+/* Two figures per line: the two altitudes, then the pistes and the lifts. */
+.reperes{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;width:100%}
 /* The forecast table becomes one card per day: each cell is a line, its column header written in front of it. */
 .tableau{overflow:visible;background:none;border:0;border-radius:0;box-shadow:none}
 .previsions,.previsions caption,.previsions tbody,.previsions tr,.previsions th,.previsions td{display:block}
