@@ -1,6 +1,6 @@
 # MapLibre GL JS
 
-The map library of the country and station pages, served by the site itself. The files are embedded in the binary with
+The map library of the country pages, the station pages and the map of every station, served by the site itself. The files are embedded in the binary with
 `include_str!` (`crates/ubac-web/src/assets.rs`). The browser calls no CDN, and the Content-Security-Policy of the site allows scripts and
 style sheets from the site alone.
 

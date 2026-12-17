@@ -101,6 +101,12 @@ pub(crate) async fn country_script() -> Text {
     script(CACHE_SITE, include_str!("../../../web/country.js"))
 }
 
+/// Script of the map of every station: its markers, their groups, the card of a station and the
+/// position of the visitor.
+pub(crate) async fn map_script() -> Text {
+    script(CACHE_SITE, include_str!("../../../web/map.js"))
+}
+
 /// Script of a station page: its map, the 3D view and the pistes.
 pub(crate) async fn station_script() -> Text {
     script(CACHE_SITE, include_str!("../../../web/station.js"))

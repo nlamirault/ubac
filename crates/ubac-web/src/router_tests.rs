@@ -8,7 +8,9 @@
 use crate::cache::{CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK};
 use crate::pages::tests_support::without_icons;
 use crate::router_with;
-use crate::security::security_tests::assert_security_headers;
+use crate::security::security_tests::{
+    assert_security_headers, assert_security_headers_with_position,
+};
 use crate::upstream::Upstream;
 use axum::Router;
 use axum::body::Body;
@@ -230,6 +232,10 @@ async fn static_routes_answer_with_their_content_type() {
         ("/common.js", "text/javascript; charset=utf-8"),
         ("/country.js", "text/javascript; charset=utf-8"),
         ("/station.js", "text/javascript; charset=utf-8"),
+        ("/map.js", "text/javascript; charset=utf-8"),
+        ("/fr/map", html),
+        ("/en/map/ground", html),
+        ("/es/map/fresh/3", html),
         (
             "/maplibre-gl-csp-4.7.1.js",
             "text/javascript; charset=utf-8",
@@ -1581,6 +1587,8 @@ async fn every_page_names_its_language_and_the_same_page_in_the_others() {
         ("/about", "/about", "/fr/about"),
         ("/country/fr", "/country/fr", "/fr/country/fr"),
         ("/country/es/ground/2", "/country/es", "/fr/country/es"),
+        ("/map", "/map", "/fr/map"),
+        ("/map/ground/2", "/map", "/fr/map"),
         (
             "/resort/gourette",
             "/resort/gourette",
@@ -1725,6 +1733,44 @@ async fn pages_are_written_in_the_language_of_their_path() {
             "/es/about",
             vec!["<title>Ubac: acerca de, las fuentes de datos</title>"],
             vec!["À propos", "About"],
+        ),
+        (
+            "/fr/map",
+            vec![
+                "<title>Ubac : la carte de toutes les stations de ski</title>",
+                "<h1 class=\"moyen\">Toutes les stations, sur une carte.</h1>",
+                "Neige fraîche de chaque station, mardi.",
+                "<a class=\"station\" href=\"/fr/resort/gourette\">",
+                "Près de moi</button>",
+                "Fermer</button>",
+            ],
+            vec!["Every resort", "Todas las"],
+        ),
+        (
+            "/en/map/ground",
+            vec![
+                "<title>Ubac: the map of every ski resort</title>",
+                "<h1 class=\"moyen\">Every resort, on one map.</h1>",
+                "Snow depth of each resort, Tuesday.",
+                "<a class=\"station\" href=\"/en/resort/gourette\">",
+                "<a href=\"/en/map/ground/1\">",
+                "Near me</button>",
+                "Close</button>",
+                "Tue 15",
+            ],
+            vec!["Toutes les stations", "Neige", "mar. 15"],
+        ),
+        (
+            "/es/map/fresh/1",
+            vec![
+                "<title>Ubac: el mapa de todas las estaciones de esquí</title>",
+                "<h1 class=\"moyen\">Todas las estaciones, en un mapa.</h1>",
+                "<a class=\"station\" href=\"/es/resort/gourette\">",
+                "<a href=\"/es/map/ground/1\">",
+                "Cerca de mí</button>",
+                "Cerrar</button>",
+            ],
+            vec!["Toutes les stations", "Every resort", "Near me"],
         ),
     ] {
         let response = answer(forecasts_from(&endpoint), path).await;
@@ -1937,4 +1983,234 @@ async fn summary_of_another_host_than_the_wikipedia_asked_is_refused() {
     // The stand-in gives the French article to every language: only the French request keeps it.
     assert_eq!(summary["lang"], "fr");
     assert_eq!(summary["url"], "https://fr.wikipedia.org/wiki/Gourette");
+}
+
+// The map of every station is written from the bulletins of /api/stations, as the home page
+// is: one request to Open-Meteo for every station of every country, and no other.
+#[tokio::test]
+async fn map_page_is_written_with_the_forecast_of_every_station_in_one_request() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    let response = answer(forecasts_from(&endpoint), "/fr/map").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CONTENT_TYPE),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_SITE),
+        "the map is kept like a country page"
+    );
+    assert_security_headers_with_position(response.headers(), "/fr/map");
+    let page = text(response).await;
+    for expected in [
+        "<link rel=\"canonical\" href=\"http://ubac.example/fr/map\">".to_owned(),
+        "<meta property=\"og:title\" content=\"Ubac : la carte de toutes les stations de ski\">"
+            .to_owned(),
+        "<a href=\"/fr/map\" aria-current=\"true\"><svg class=\"icone\" aria-hidden=\"true\">\
+         <use href=\"#i-flocon\"/></svg>Neige fraîche</a>"
+            .to_owned(),
+        "<a href=\"/fr/map\" aria-current=\"true\"><span>mar. 15</span><b>+0 cm</b></a>\
+         <a href=\"/fr/map/fresh/1\"><span>mer. 16</span>"
+            .to_owned(),
+        format!(
+            "<p id=\"compte\">{} stations, triées par neige fraîche, mardi</p>",
+            STATIONS.len()
+        ),
+        "<script src=\"/map.js\"></script>".to_owned(),
+    ] {
+        assert!(page.contains(&expected), "the map page lacks: {expected}");
+    }
+    assert_eq!(
+        page.matches("<li data-lat=").count(),
+        STATIONS.len(),
+        "one item per station, whatever its country"
+    );
+    for station in STATIONS.iter() {
+        let link = format!("<a class=\"station\" href=\"/fr/resort/{}\">", station.slug);
+        assert!(page.contains(&link), "the map page lacks: {link}");
+    }
+    let countries: Vec<&str> = STATIONS.iter().map(|s| s.pays.as_str()).collect();
+    assert!(
+        countries.contains(&"FR") && countries.contains(&"ES"),
+        "the list holds several countries"
+    );
+    let queries = received(&queries);
+    assert_eq!(queries.len(), 1, "one request for every station");
+    assert_eq!(locations(&queries[0]), STATIONS.len());
+}
+
+// The measure and the day are in the path, in the form of the country pages: a view is a page
+// of its own, with the one canonical URL of the map, and a query string names no view.
+#[tokio::test]
+async fn map_page_of_another_measure_and_day_is_a_page_of_its_own() {
+    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    let default = text(answer(forecasts_from(&endpoint), "/fr/map").await).await;
+    let view = text(answer(forecasts_from(&endpoint), "/fr/map/ground/2").await).await;
+    let with_query =
+        text(answer(forecasts_from(&endpoint), "/fr/map?measure=ground&day=2").await).await;
+
+    for expected in [
+        "<link rel=\"canonical\" href=\"http://ubac.example/fr/map\">",
+        "<a href=\"/fr/map/fresh/2\">",
+        "<a href=\"/fr/map/ground/2\" aria-current=\"true\"><span>jeu. 17</span>",
+        "Neige au sol de chaque station, jeudi.",
+        "data-icon=\"sol\"",
+        "<a href=\"/en/map/ground/2\" lang=\"en\" hreflang=\"en\">",
+    ] {
+        assert!(
+            view.contains(expected),
+            "/fr/map/ground/2 lacks: {expected}"
+        );
+    }
+    assert_ne!(view, default);
+    assert_eq!(with_query, default, "a query string changed the map");
+}
+
+#[tokio::test]
+async fn other_writing_of_a_map_view_redirects_to_its_one_address() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    for (path, address) in [
+        ("/fr/map/fresh", "/fr/map"),
+        ("/en/map/fresh/0", "/en/map"),
+        ("/es/map/ground/0", "/es/map/ground"),
+    ] {
+        let response = answer(forecasts_from(&endpoint), path).await;
+
+        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{path}");
+        assert_eq!(
+            header_value(&response, header::LOCATION),
+            Some(address),
+            "{path}"
+        );
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_DAY),
+            "{path}"
+        );
+        assert_security_headers(response.headers(), path);
+    }
+    assert!(received(&queries).is_empty(), "a redirect asks no forecast");
+}
+
+// The French word of the issue, /carte, was never an address: the page is /{lang}/map.
+#[tokio::test]
+async fn unknown_map_measure_day_or_language_gives_404_without_an_upstream_call() {
+    let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    for path in [
+        "/fr/map/wind",
+        "/fr/map/Ground",
+        "/fr/map/ground/7",
+        "/fr/map/ground/01",
+        "/fr/map/ground/demain",
+        "/fr/map/ground/1/2",
+        "/de/map",
+        "/map",
+        "/carte",
+        "/fr/carte",
+    ] {
+        let response = answer(forecasts_from(&endpoint), path).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_NONE),
+            "{path}"
+        );
+        assert_security_headers(response.headers(), path);
+    }
+    assert!(received(&queries).is_empty(), "Open-Meteo was asked");
+}
+
+// Without Open-Meteo the map still lists every station as a link, says that the forecast is
+// unavailable, and is never kept.
+#[tokio::test]
+async fn map_page_lists_every_station_when_open_meteo_fails() {
+    let (failing, _) = open_meteo_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "{}").await;
+
+    for lang in ["fr", "en", "es"] {
+        let path = format!("/{lang}/map/ground/3");
+        let response = answer(forecasts_from(&failing), &path).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_NONE),
+            "a map without its forecast is kept: {path}"
+        );
+        assert_security_headers_with_position(response.headers(), &path);
+        let page = text(response).await;
+        assert!(page.contains("<div role=\"alert\">"), "{path}");
+        assert!(!page.contains("class=\"reglages\""), "{path}");
+        assert_eq!(
+            page.matches("<li data-lat=").count(),
+            STATIONS.len(),
+            "{path}"
+        );
+        assert_eq!(page.matches("data-value=\"– cm\"").count(), STATIONS.len());
+        for station in STATIONS.iter() {
+            let link = format!(
+                "<a class=\"station\" href=\"/{lang}/resort/{}\">",
+                station.slug
+            );
+            assert!(page.contains(&link), "{path} lacks: {link}");
+        }
+    }
+}
+
+// The map is one click away from the home page, a country page and a resort page, in the
+// language of each; a country page leads to the view it shows.
+#[tokio::test]
+async fn home_country_and_resort_pages_link_to_the_map() {
+    const ICON: &str = "<svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-carte\"/></svg>";
+
+    for (path, links) in [
+        (
+            "/fr/",
+            vec![
+                format!("<a href=\"/fr/map\">{ICON}Carte des stations</a>"),
+                format!(
+                    "<a class=\"bouton clair\" href=\"/fr/map\">{ICON}\
+                     Voir toutes les stations sur la carte</a>"
+                ),
+            ],
+        ),
+        (
+            "/en/country/fr",
+            vec![
+                format!("<a href=\"/en/map\">{ICON}Resort map</a>"),
+                format!(
+                    "<a class=\"bouton\" href=\"/en/map\">{ICON}See every resort on the map ›</a>"
+                ),
+            ],
+        ),
+        (
+            "/es/country/es/ground/2",
+            vec![
+                format!("<a href=\"/es/map/ground/2\">{ICON}Mapa de estaciones</a>"),
+                format!(
+                    "<a class=\"bouton\" href=\"/es/map/ground/2\">{ICON}\
+                     Ver todas las estaciones en el mapa ›</a>"
+                ),
+            ],
+        ),
+        (
+            "/en/resort/gourette",
+            vec![format!("<a href=\"/en/map\">{ICON}Resort map</a>")],
+        ),
+    ] {
+        let response = answer(router_with(offline()), path).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_security_headers(response.headers(), path);
+        let page = text(response).await;
+
+        for link in links {
+            assert!(page.contains(&link), "{path} lacks: {link}");
+        }
+    }
 }

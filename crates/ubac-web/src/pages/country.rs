@@ -3,7 +3,7 @@
 
 //! The page of a country: its bulletin for one measure on one day, the stations sorted by that
 //! measure, and the links to the other measures and days.
-use super::frame::{Frame, localized};
+use super::frame::{Frame, MAP_PATH, localized};
 use super::home::{Tag, country_codes};
 use super::milliers;
 use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse};
@@ -25,7 +25,7 @@ pub(crate) enum Measure {
 }
 
 impl Measure {
-    const ALL: [Self; 2] = [Self::Fresh, Self::Ground];
+    pub(super) const ALL: [Self; 2] = [Self::Fresh, Self::Ground];
 
     /// Name of the measure in the path of a country page, the same in every language.
     fn segment(self) -> &'static str {
@@ -44,10 +44,19 @@ impl Measure {
         }
     }
 
-    fn name(self, t: &Messages) -> &'static str {
+    pub(super) fn name(self, t: &Messages) -> &'static str {
         match self {
             Self::Fresh => t.fresh_snow,
             Self::Ground => t.snow_on_ground,
+        }
+    }
+
+    /// Name of the icon of the measure: the `<symbol>` of `web/icons.html` whose id is `i-` and
+    /// this name.
+    pub(super) fn icon(self) -> &'static str {
+        match self {
+            Self::Fresh => "flocon",
+            Self::Ground => "sol",
         }
     }
 
@@ -59,7 +68,7 @@ impl Measure {
         }
     }
 
-    fn of(self, day: &Jour) -> Option<f64> {
+    pub(super) fn of(self, day: &Jour) -> Option<f64> {
         match self {
             Self::Fresh => day.fraiche_cm,
             Self::Ground => day.neige_cm,
@@ -67,7 +76,7 @@ impl Measure {
     }
 
     /// The measure of `day` with its sign and its unit, such as `+12 cm`.
-    fn value(self, lang: Lang, day: &Jour) -> String {
+    pub(super) fn value(self, lang: Lang, day: &Jour) -> String {
         format!("{} cm", signed(lang, self.sign(), self.of(day)))
     }
 }
@@ -94,8 +103,15 @@ impl Choice {
     /// /country/fr/ground or /country/fr/fresh/2. The choice is in the path, never in a query
     /// string: a cache that drops the query string cannot mix two views.
     pub(crate) fn suffix(self, code: &str) -> String {
+        self.under(&format!("/country/{code}"))
+    }
+
+    /// Path of the view after the language, under the page at `base`: `/map` gives /map,
+    /// /map/ground or /map/fresh/2. The country pages and the full map write a view the same
+    /// way.
+    pub(crate) fn under(self, base: &str) -> String {
         let (measure, day) = self.segments();
-        let mut path = format!("/country/{code}");
+        let mut path = base.to_owned();
         if let Some(measure) = measure {
             path.push('/');
             path.push_str(measure);
@@ -169,32 +185,32 @@ struct Link<'a> {
 
 /// The link to a day: its short name and the leading value of the measure on that day.
 #[derive(Debug, PartialEq)]
-struct DayLink {
-    href: String,
-    day: String,
-    value: String,
-    current: bool,
+pub(super) struct DayLink {
+    pub(super) href: String,
+    pub(super) day: String,
+    pub(super) value: String,
+    pub(super) current: bool,
 }
 
 /// The card of a station in the list, and what the script needs to put it on the map.
 #[derive(Debug, PartialEq)]
-struct Card<'a> {
-    href: String,
-    lat: f64,
-    lon: f64,
-    name: &'a str,
+pub(super) struct Card<'a> {
+    pub(super) href: String,
+    pub(super) lat: f64,
+    pub(super) lon: f64,
+    pub(super) name: &'a str,
     /// The chosen measure, with its sign: the large figure of the card.
-    figure: String,
-    unit: &'static str,
+    pub(super) figure: String,
+    pub(super) unit: &'static str,
     /// The chosen measure with its sign and its unit: the text of the marker on the map.
-    marker: String,
-    sky: &'static str,
+    pub(super) marker: String,
+    pub(super) sky: &'static str,
     /// Country and altitude, above the name.
-    overline: String,
-    other_name: &'static str,
-    other: String,
-    temperatures: String,
-    wind: String,
+    pub(super) overline: String,
+    pub(super) other_name: &'static str,
+    pub(super) other: String,
+    pub(super) temperatures: String,
+    pub(super) wind: String,
 }
 
 /// The figures and lists of a country page, when Open-Meteo answered.
@@ -235,13 +251,15 @@ pub(super) struct CountryPage<'a> {
     script_messages: String,
     countries: Vec<Link<'a>>,
     measure: &'static str,
+    /// Address of the map of every station, for the measure and the day of this page.
+    full_map: String,
     /// `None` when there is no forecast: the page says so and keeps its dashes.
     figures: Option<Figures<'a>>,
 }
 
 /// The station that leads on `day` for `measure`: the first of the highest values. A station
 /// without the value never leads one that has it.
-fn leader<'a, 'b>(
+pub(super) fn leader<'a, 'b>(
     stations: &'a [Bulletin<'b>],
     day: usize,
     measure: Measure,
@@ -305,7 +323,7 @@ fn detail(lang: Lang, measure: Measure, station: &Station, day: &Jour) -> String
 impl<'a> Card<'a> {
     /// The card of `station` on `day`: the chosen measure in large, the other measure, the wind
     /// and the temperatures under it.
-    fn new(lang: Lang, station: &'a Station, day: &Jour, measure: Measure) -> Self {
+    pub(super) fn new(lang: Lang, station: &'a Station, day: &Jour, measure: Measure) -> Self {
         let t = messages(lang);
         let (unit, other_name, other) = match measure {
             Measure::Fresh => (
@@ -500,6 +518,7 @@ impl<'a> CountryPage<'a> {
                 })
                 .collect(),
             measure: choice.measure.name(t),
+            full_map: localized(lang, &choice.under(MAP_PATH)),
             figures,
         })
     }

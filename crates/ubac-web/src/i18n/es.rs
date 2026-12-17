@@ -217,4 +217,23 @@ pub(super) const MESSAGES: Messages = Messages {
     about_mapterhorn_link: "la lista de sus fuentes",
     about_maptiler: "Las imágenes de satélite del botón «Vista satélite» del mapa de una estación, cuando el sitio dispone de una clave de MapTiler.",
     about_maptiler_logo: "y el logotipo de MapTiler, mostrados en el mapa junto con las imágenes.",
+
+    // Full map: every entry of the page in this block.
+    nav_all_map: "Mapa de estaciones",
+    open_full_map: "Ver todas las estaciones en el mapa",
+    full_map_title: "Ubac: el mapa de todas las estaciones de esquí",
+    full_map_description: "Todas las estaciones de esquí que sigue Ubac en un solo mapa: la nieve fresca o la nieve en el suelo de cada estación, día a día durante 7 días.",
+    full_map_heading: "Todas las estaciones, en un mapa.",
+    full_map_note: "{measure} de cada estación, {day}.",
+    full_map_lead: "Un clic en una estación abre sus cifras del día y el enlace a su ficha.",
+    near_me: "Cerca de mí",
+    near_me_failed: "Ubicación no disponible: el navegador no la ha dado.",
+    your_position: "Tu ubicación",
+    close: "Cerrar",
+    map_marker_label: "{name}, {value}",
+    map_cluster_label: "{count} estaciones, hasta {value}. Acercar este grupo.",
+    scale_label: "Color de los marcadores",
+    scale_zero: "0 cm o sin dato",
+    scale_range: "de {min} a {max} cm",
+    scale_from: "{min} cm o más",
 };

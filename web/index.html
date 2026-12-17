@@ -15,6 +15,7 @@
 <a class="logo" href="{{ frame.home }}"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
 <a href="#countries">{{ t.nav_countries }}</a>
 <a href="#features">{{ t.nav_features }}</a>
+<a href="{{ frame.map }}"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.nav_all_map }}</a>
 <a href="{{ frame.about }}">{{ t.nav_about }}</a>
 {% include "switch.html" %}
 <a class="appel" href="#countries">{{ t.choose_country }} ›</a>
@@ -27,6 +28,7 @@
 <div class="actions">
 <a class="bouton rouge" href="#countries">{{ t.choose_country }}</a>
 <a class="bouton clair" href="#features">{{ t.nav_features }}</a>
+<a class="bouton clair" href="{{ frame.map }}"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.open_full_map }}</a>
 </div>
 <div class="stats">
 <div><b>{{ highest_ground }}</b><span>{{ t.stat_highest_ground }}</span></div>

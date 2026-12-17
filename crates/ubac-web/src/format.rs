@@ -15,7 +15,7 @@ pub(crate) const MISSING: &str = "–";
 
 /// Nearest integer of `value`, a half going up: 2.5 gives 3 and -2.5 gives -2, as `Math.round`
 /// does. `f64::round` sends a half away from zero and would give -3.
-fn rounded(value: f64) -> i64 {
+pub(crate) fn rounded(value: f64) -> i64 {
     let floor = value.floor();
     let nearest = if value - floor >= 0.5 {
         floor + 1.0

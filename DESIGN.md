@@ -217,6 +217,18 @@ components:
   map-marker-hover:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
+  map-marker-level-0:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.primary}"
+  map-marker-level-1:
+    backgroundColor: "{colors.text-on-dark-muted}"
+    textColor: "{colors.primary}"
+  map-marker-level-2:
+    backgroundColor: "{colors.surface-dark}"
+    textColor: "{colors.on-primary}"
+  map-marker-level-3:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
   station-row:
     backgroundColor: "{colors.background}"
     textColor: "{colors.text}"
@@ -622,15 +634,22 @@ another site.
 | `bas`, `sommet`                                             | Bottom and top of the pistes                   |
 | `piste`, `remontee`                                         | Kilometres of pistes, number of lifts          |
 | `langue`                                                    | The language switch of the footer (a globe)    |
+| `carte`                                                     | The link to the map of every station           |
+| `position`                                                  | The "Près de moi" button of that map           |
+| `fermer`                                                    | The button that closes the card of a station   |
+| `relief`                                                    | The 3D view button of that map                 |
 
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
 - **Sizes**: 18px in a tile legend, in the legend of a key figure and above a column header, 26px for the sky of a day in the table, 14px in the
   "Vent fort" mark, 0.62em before the figure of the week snow headline (the only icon in `#B3261E`).
 - **Always with its words.** Every icon is `aria-hidden` and sits next to the label or the value it illustrates
-  ("Nuages", "Rafales"). An icon is never the only signal and never a control.
+  ("Nuages", "Rafales"). An icon is never the only signal, and a control is never an icon alone: a link or a
+  button that has a symbol shows it in front of its words ("Carte des stations", "Près de moi", "Fermer").
 - **Where**: the key figures of the ski domain, the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the
-  snow headline, the strong-wind mark, and the language switch of the footer of every page. The home page and the
+  snow headline, the strong-wind mark, and the language switch of the footer of every page. The link to the map of
+  every station carries `carte` wherever it stands (navigation, home page, country page). On that map, the measure
+  toggle, the markers, the legend and the cards of the list carry the icon of their measure. The home page and the
   country pages have no other icon yet.
 
 ### Current conditions (`.tuiles.calme`)
@@ -690,6 +709,58 @@ A MapLibre map in a block with a 28px radius, `height:min(70vh,560px)`, min 360p
 it is a `#F0F1F3` block with a centered sentence in `#555B63`. Station markers (`.marque`) are pills: `#111315`, white
 800 15px text, 2px white border, shadow. Hover: `#FF4D4F` background with `#111315` text. A marker shows the selected
 measure for the selected day.
+
+### Full map (`.plein`, `/{lang}/map`)
+
+One map of every station, whatever its country. The page is the map: a short band (`.bandeau.court`, no diagonal,
+24px below) holds the navigation, the `h1` in `headline-md`, one sentence, the measure toggle and the day tabs, and
+the map takes the rest of the first screen, full-bleed, without radius or border
+(`height:max(420px,100dvh - band)`; the script measures the band into `--bande`). The list of the stations follows,
+as the cards of a country page, each with its country in its overline. The map section is `hidden` in the HTML and
+shown by the script: without JavaScript or WebGL the page is its controls and its list, and says so in one sentence
+when the map fails.
+
+The measure and the day are links, in the path as on a country page (`/map`, `/map/ground`, `/map/fresh/2`). The
+script keeps the place the map shows after the `#` of the address (`#map=zoom/lat/lon`) and adds it to those links
+and to the language switch, so a view can be shared and another day opens on the same place.
+
+**Markers.** A marker is a `<button class="marque">`: the icon of the measure, then the value with its sign and its
+unit ("+12 cm"), written by the server. Its ground follows the value on one scale of four steps, which uses the
+palette and no new colour: the more snow, the stronger the ground, and the accent is kept for the most.
+
+| Level | Class       | Ground                          | Text      | Fresh snow of the day | Snow on the ground |
+| ----- | ----------- | ------------------------------- | --------- | --------------------- | ------------------ |
+| 0     | `.niveau-0` | `#FFFFFF`, 2px `#D3D6DA` border | `#111315` | 0 cm, or no figure    | 0 cm, or no figure |
+| 1     | `.niveau-1` | `#D0D4D9`                       | `#111315` | 1 to 9 cm             | 1 to 49 cm         |
+| 2     | `.niveau-2` | `#25292E`                       | `#FFFFFF` | 10 to 29 cm           | 50 to 99 cm        |
+| 3     | `.niveau-3` | `#FF4D4F`                       | `#111315` | 30 cm and more        | 100 cm and more    |
+
+The steps are `FRESH_STEPS` and `GROUND_STEPS` in `crates/ubac-web/src/pages/full_map.rs`, on the rounded figure the
+marker shows. Contrast: 18.6:1, 12.5:1, 14.6:1 and 5.7:1. The colour is never the only signal: the number is on
+every marker, a missing figure is an en dash ("– cm"), and the legend under the map (`.pilules`, a 12px `.point`
+with a 1px `#555B63` border per level) writes the amounts of each level. Hover keeps the ground and turns the border
+`#111315`. The markers of a country map keep their single dark ground.
+
+**Groups.** At low zoom MapLibre groups nearby stations (a clustered GeoJSON source, 60px radius, up to zoom 9); each
+group is drawn as a DOM marker too (`.marque.groupe`): the number of its stations in a `#111315` disc, then the
+highest value among them, on the ground of that value. Its accessible name says both ("4 stations, jusqu’à +12 cm.
+Zoomer sur ce groupe."). A click zooms to where the group splits.
+
+**Card of a station (`.apercu`).** A click on a marker opens, over the bottom left of the map, a copy of the card of
+the station from the list: name, country and altitude, the figures of the day and the link to its page, under a
+"Fermer" button. It is a non-modal `role="dialog"` named by the station: it takes the focus when it opens, Escape, the
+button or a click on the map closes it, and the focus goes back to the marker. On a phone it takes the width of the
+map.
+
+**Near me (`#near`).** A light button over the top left of the map, with the `position` icon. The browser is asked
+for the position only on a click. The map then flies there and shows an accent dot with a white ring (`.ici`); a
+refusal is one sentence next to the button. The page is the only one whose `Permissions-Policy` allows the
+position, and only for the site itself.
+
+**3D view (`#view`).** Next to it, the toggle of a station map: the `relief` icon, "Vue 3D" then "Vue à plat",
+`aria-pressed`. It adds the terrain and tilts the camera to 60°; the markers follow the ground.
+
+These elements sit on map tiles of unknown colour, so they carry a shadow, as the markers do.
 
 ### Notes and footer
 

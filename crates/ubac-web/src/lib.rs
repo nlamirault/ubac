@@ -28,14 +28,17 @@ mod worker;
 mod router_tests;
 
 use crate::assets::{
-    common_script, country_script, favicon, logo, maplibre_script, maplibre_style, maplibre_worker,
-    police, station_script, style,
+    common_script, country_script, favicon, logo, map_script, maplibre_script, maplibre_style,
+    maplibre_worker, police, station_script, style,
 };
 use crate::cache::no_store_by_default;
 use crate::domain::ski_domain;
 use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
-use crate::pages::{about, accueil, fiche, language_root, pays, pays_jour, pays_mesure, root};
+use crate::pages::{
+    about, accueil, fiche, full_map, full_map_day, full_map_measure, language_root, pays,
+    pays_jour, pays_mesure, root,
+};
 use crate::security::security_headers;
 use crate::summary::{summary, summary_in};
 pub use crate::upstream::Keys;
@@ -90,10 +93,14 @@ fn router_with(upstream: Upstream) -> Router {
         .route("/{lang}/country/{code}/{measure}", get(pays_mesure))
         .route("/{lang}/country/{code}/{measure}/{day}", get(pays_jour))
         .route("/{lang}/resort/{slug}", get(fiche))
+        .route("/{lang}/map", get(full_map))
+        .route("/{lang}/map/{measure}", get(full_map_measure))
+        .route("/{lang}/map/{measure}/{day}", get(full_map_day))
         .route("/style.css", get(style))
         .route("/common.js", get(common_script))
         .route("/country.js", get(country_script))
         .route("/station.js", get(station_script))
+        .route("/map.js", get(map_script))
         .route("/maplibre-gl-csp-4.7.1.js", get(maplibre_script))
         .route("/maplibre-gl-csp-worker-4.7.1.js", get(maplibre_worker))
         .route("/maplibre-gl-4.7.1.css", get(maplibre_style))

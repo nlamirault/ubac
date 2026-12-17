@@ -216,4 +216,23 @@ pub(super) const MESSAGES: Messages = Messages {
     about_mapterhorn_link: "la liste de ses sources",
     about_maptiler: "L’imagerie satellite du bouton « Vue satellite » de la carte d’une station, quand le site dispose d’une clé MapTiler.",
     about_maptiler_logo: "et le logo MapTiler, affichés sur la carte avec l’imagerie.",
+
+    // Full map: every entry of the page in this block.
+    nav_all_map: "Carte des stations",
+    open_full_map: "Voir toutes les stations sur la carte",
+    full_map_title: "Ubac : la carte de toutes les stations de ski",
+    full_map_description: "Toutes les stations de ski suivies par Ubac sur une seule carte : neige fraîche ou neige au sol de chaque station, jour par jour sur 7 jours.",
+    full_map_heading: "Toutes les stations, sur une carte.",
+    full_map_note: "{measure} de chaque station, {day}.",
+    full_map_lead: "Un clic sur une station ouvre ses chiffres du jour et le lien vers sa fiche.",
+    near_me: "Près de moi",
+    near_me_failed: "Position indisponible : le navigateur ne l’a pas donnée.",
+    your_position: "Votre position",
+    close: "Fermer",
+    map_marker_label: "{name}, {value}",
+    map_cluster_label: "{count} stations, jusqu’à {value}. Zoomer sur ce groupe.",
+    scale_label: "Couleur des marqueurs",
+    scale_zero: "0 cm ou sans chiffre",
+    scale_range: "{min} à {max} cm",
+    scale_from: "{min} cm et plus",
 };
