@@ -12,9 +12,10 @@ q.oninput = () => {
   const mot = q.value.trim().toLowerCase();
   let n = 0;
   for (const {li, nom} of cartes) n += !(li.hidden = !nom.toLowerCase().includes(mot));
-  const s = n > 1 ? 's' : '';
-  compte.textContent = n ? `${n} station${s}, triée${s} par ${compte.dataset.tri}`
-    : 'Aucune station ne correspond à cette recherche.';
+  // The plural rule of the language: French counts zero in the singular, the others do not.
+  const one = new Intl.PluralRules(LANG).select(n) === 'one';
+  compte.textContent = n ? fill(one ? T.count_one : T.count_other, {count: n, sorted: compte.dataset.sorted})
+    : T.no_match;
 };
 
 // Carte du pays : un marqueur par station, avec la valeur écrite sur sa carte. Without a card
@@ -31,5 +32,5 @@ if (cartes.length) {
         .setLngLat(position).addTo(carte);
     }
     carte.fitBounds(limites, {padding: 70, maxZoom: 11, animate: false});
-  } catch { $('#carte').textContent = 'La carte ne fonctionne pas sur ce navigateur.'; }
+  } catch { $('#carte').textContent = T.map_unsupported; }
 }

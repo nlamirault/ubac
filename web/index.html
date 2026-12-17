@@ -1,90 +1,73 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{ frame.lang }}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111315">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<title>Ubac : toutes les stations de ski, piste par piste</title>
+<title>{{ t.home_title }}</title>
 <link rel="stylesheet" href="/style.css">
-<meta name="description" content="Ubac réunit les stations de ski, leurs prévisions de neige sur 7 jours et leurs cartes des pistes, à partir de données ouvertes.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Ubac : toutes les stations de ski, piste par piste">
-<meta property="og:description" content="Ubac réunit les stations de ski, leurs prévisions de neige sur 7 jours et leurs cartes des pistes, à partir de données ouvertes.">
+<meta name="description" content="{{ t.home_description }}">
+<meta property="og:title" content="{{ t.home_title }}">
+<meta property="og:description" content="{{ t.home_description }}">
+{% include "head.html" %}
 <header class="bandeau"><div class="page">
-<nav aria-label="Navigation principale">
-<a class="logo" href="/"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
-<a href="#pays">Pays</a>
-<a href="#contenu">Ce qu’on y trouve</a>
-<a href="#donnees">Données ouvertes</a>
-<a href="/a-propos">À propos</a>
-<a class="appel" href="#pays">Choisir un pays ›</a>
+<nav aria-label="{{ t.nav_label }}">
+<a class="logo" href="{{ frame.home }}"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
+<a href="#countries">{{ t.nav_countries }}</a>
+<a href="#features">{{ t.nav_features }}</a>
+<a href="{{ frame.about }}">{{ t.nav_about }}</a>
+{% include "switch.html" %}
+<a class="appel" href="#countries">{{ t.choose_country }} ›</a>
 </nav>
 <div class="heros">
 <div>
-<p class="badge">Météo et carte des pistes OpenSnowMap, chaque jour</p>
-<h1 class="accroche">Toutes les stations de ski, <em>piste par piste.</em></h1>
-<p class="chapeau">Comparez la hauteur de neige, suivez le vent et les températures de la semaine, et parcourez les pistes de chaque domaine sur la carte.</p>
+<p class="badge">{{ t.home_badge }}</p>
+<h1 class="accroche">{{ t.home_headline }} <em>{{ t.home_headline_em }}</em></h1>
+<p class="chapeau">{{ t.home_lead }}</p>
 <div class="actions">
-<a class="bouton rouge" href="#pays">Choisir un pays</a>
-<a class="bouton clair" href="#contenu">Ce qu’on y trouve</a>
+<a class="bouton rouge" href="#countries">{{ t.choose_country }}</a>
+<a class="bouton clair" href="#features">{{ t.nav_features }}</a>
 </div>
 <div class="stats">
-<div><b>{{ highest_ground }}</b><span>Hauteur max au sol</span></div>
-<div><b>{{ station_count }}</b><span>Stations suivies</span></div>
-<div><b>{{ country_count }}</b><span>Pays</span></div>
+<div><b>{{ highest_ground }}</b><span>{{ t.stat_highest_ground }}</span></div>
+<div><b>{{ station_count }}</b><span>{{ t.stat_resorts }}</span></div>
+<div><b>{{ country_count }}</b><span>{{ t.stat_countries }}</span></div>
 </div>
 </div>
 <div class="fiche">
-<p class="surtitre">Bulletin du jour</p>
-{% if let Some(day) = day %}<p class="jour">{{ day }}</p>{% else %}{% include "erreur.html" %}{% endif %}
+<p class="surtitre">{{ t.bulletin_today }}</p>
+{% if let Some(day) = day %}<p class="jour">{{ day }}</p>{% else %}{% include "error.html" %}{% endif %}
 <div class="tuiles">
 <div><span>{{ measure }}</span><b aria-hidden="true">{{ figure }}<small>cm</small></b></div>
-<div><span>Températures</span><b>{{ temperatures }}</b></div>
+<div><span>{{ t.temperatures }}</span><b>{{ temperatures }}</b></div>
 </div>
-<p id="detail">{% if let Some(detail) = detail %}{{ detail.sentence }} <a href="{{ detail.href }}">Voir la fiche ›</a>{% endif %}</p>
-<p class="note">Prévision d’un modèle Open-Meteo, pas un relevé.</p>
+<p id="detail">{% if let Some(detail) = detail %}{{ detail.sentence }} <a href="{{ detail.href }}">{{ t.see_resort }} ›</a>{% endif %}</p>
+<p class="note">{{ t.forecast_note }}</p>
 </div>
 </div>
 </div></header>
 <div class="page ruban"><div><div class="defile">{% for tag in ribbon %}<span>{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}{% for tag in ribbon %}<span class="bis" aria-hidden="true">{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}</div></div></div>
 
 <main>
-<section id="pays" class="page bloc">
+<section id="countries" class="page bloc">
 <div class="entete">
-<div><p class="surtitre">Catalogue des domaines</p><h2 class="grand">Choisir un pays.</h2></div>
-<p>Les stations des Pyrénées, côté France et côté Espagne. D’autres massifs et pays ensuite.</p>
+<div><p class="surtitre">{{ t.catalogue_overline }}</p><h2 class="grand">{{ t.home_countries_heading }}</h2></div>
+<p>{{ t.home_countries_text }}</p>
 </div>
 <ul class="pays-cartes">
-{% for country in countries %}<li><a href="{{ country.href }}"><b>{{ country.name }}</b><span>{{ country.text }}</span><span class="suite">Voir le bulletin ›</span></a></li>
-{% endfor %}<li><div class="bientot"><b>À venir</b><span>D’autres pays et d’autres massifs, à partir des mêmes données ouvertes.</span></div></li>
+{% for country in countries %}<li><a href="{{ country.href }}"><b>{{ country.name }}</b><span>{{ country.text }}</span><span class="suite">{{ t.see_bulletin }} ›</span></a></li>
+{% endfor %}<li><div class="bientot"><b>{{ t.coming_title }}</b><span>{{ t.coming_text }}</span></div></li>
 </ul>
 </section>
 
-<section id="contenu" class="page bloc">
-<div class="entete"><div><p class="surtitre">Ce qu’on y trouve</p><h2 class="grand">Trois vues par station.</h2></div></div>
+<section id="features" class="page bloc">
+<div class="entete"><div><p class="surtitre">{{ t.nav_features }}</p><h2 class="grand">{{ t.features_heading }}</h2></div></div>
 <div class="atouts">
-<div><h3>Le bulletin neige</h3><p>Neige au sol, neige fraîche, vent et températures, station par station, pour chacun des sept prochains jours.</p></div>
-<div><h3>La carte des pistes</h3><p>Les pistes et les remontées d’OpenSnowMap, posées sur un relief que l’on peut basculer en 3D.</p></div>
-<div><h3>La fiche station</h3><p>Les kilomètres de pistes par difficulté, une description et la météo de la semaine.</p></div>
-</div>
-</section>
-
-<section id="donnees" class="page bloc">
-<div class="ouvert">
-<div>
-<h2>Des données ouvertes, rien d’autre.</h2>
-<p>OpenSkiData reconstruit chaque jour domaines, pistes et remontées depuis OpenStreetMap et Skimap.org. La météo vient d’Open-Meteo. <a href="/a-propos">Toutes les sources ›</a></p>
-</div>
-<dl>
-<div><dt>12 000+</dt><dd>domaines</dd></div>
-<div><dt>33 000+</dt><dd>remontées</dd></div>
-<div><dt>190 000+ km</dt><dd>de pistes</dd></div>
-</dl>
+<div><h3>{{ t.feature_bulletin_title }}</h3><p>{{ t.feature_bulletin_text }}</p></div>
+<div><h3>{{ t.feature_map_title }}</h3><p>{{ t.feature_map_text }}</p></div>
+<div><h3>{{ t.feature_resort_title }}</h3><p>{{ t.feature_resort_text }}</p></div>
 </div>
 </section>
 </main>
-<footer><div class="page">
-<span><b>ubac</b> · le versant à l’ombre, là où la neige tient.</span>
-<span>© OpenStreetMap, OpenSkiData (ODbL), OpenSnowMap, Open-Meteo, Mapterhorn. <a href="/a-propos">À propos</a></span>
-</div></footer>
+{% include "footer.html" %}
 </html>

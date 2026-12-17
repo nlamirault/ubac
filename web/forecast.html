@@ -1,6 +1,6 @@
 <div class="tableau"><table class="previsions" role="table">
 <caption>{{ table.caption }}</caption>
-<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Jour</th>{% for column in table.columns %}<th scope="col" role="columnheader"><svg class="icone" aria-hidden="true"><use href="#i-{{ column.icon }}"/></svg>{{ column.label }}</th>{% endfor %}</tr></thead>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">{{ t.day_header }}</th>{% for column in table.columns %}<th scope="col" role="columnheader"><svg class="icone" aria-hidden="true"><use href="#i-{{ column.icon }}"/></svg>{{ column.label }}</th>{% endfor %}</tr></thead>
 <tbody role="rowgroup">{% for day in table.rows %}<tr role="row"{% if day.snow %} class="neige"{% endif %}><th scope="row" role="rowheader">{{ day.day }}</th>{% for cell in day.cells %}<td role="cell" data-label="{{ cell.label }}">{% if let Some(icon) = cell.icon %}<svg class="icone" aria-hidden="true"><use href="#i-{{ icon }}"/></svg>{% endif %}{% if let Some(value) = cell.value %}{{ value }}{% endif %}{% if let Some(mark) = cell.mark %} <strong class="alerte"><svg class="icone" aria-hidden="true"><use href="#i-rafales"/></svg>{{ mark }}</strong>{% endif %}</td>{% endfor %}</tr>
 {% endfor %}</tbody>
 </table></div>

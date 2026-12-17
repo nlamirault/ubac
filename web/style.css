@@ -146,7 +146,7 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .domaine li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--trait)}
 .domaine span:nth-child(2){flex:1;font-weight:500}
 .domaine b{font-size:18px;font-weight:800}
-/* Icons: line drawings of web/icones.html, in the colour of the text they sit next to. Decoration only: the words stay. */
+/* Icons: line drawings of web/icons.html, in the colour of the text they sit next to. Decoration only: the words stay. */
 .icone{flex:none;width:18px;height:18px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* New snow of the week: the figure first, very large, then the sentence that finishes it. */
 .cumul{padding-bottom:32px;font-size:18px;color:var(--gris)}
@@ -175,7 +175,7 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .apres summary{width:fit-content;min-height:48px;line-height:48px;padding:0 4px;font-weight:700;cursor:pointer}
 .apres[open] summary{margin-bottom:12px}
 
-/* Accueil : choix du pays, atouts, données ouvertes */
+/* Accueil : choix du pays, atouts */
 .pays-cartes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px}
 .pays-cartes a,.pays-cartes .bientot{display:flex;flex-direction:column;gap:8px;height:100%;min-height:200px;padding:28px;border-radius:16px;text-decoration:none}
 .pays-cartes a{background:var(--nuit);color:#fff;box-shadow:var(--ombre);transition:transform .25s}
@@ -187,13 +187,6 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .atouts div{display:flex;flex-direction:column;gap:10px;padding:28px;background:#fff;border-radius:16px;box-shadow:var(--ombre)}
 .atouts h3{font-size:20px;font-weight:800}
 .atouts p{color:var(--gris);font-size:15px}
-.ouvert{background:var(--accent);border-radius:16px;padding:48px 40px;display:flex;flex-wrap:wrap;gap:24px 56px;align-items:flex-end}
-.ouvert>div:first-child{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:12px}
-.ouvert h2{font-size:clamp(26px,3.2vw,36px);font-weight:800;letter-spacing:-.02em;line-height:1.1}
-.ouvert dl{margin:0;display:flex;flex-wrap:wrap;gap:16px 40px}
-.ouvert dt{font-size:32px;font-weight:800;line-height:1.1}
-.ouvert dd{margin:0;font-size:14px}
-.ouvert dl div{display:flex;flex-direction:column}
 footer{margin-top:96px;background:var(--nuit);color:var(--clair);font-size:13px}
 footer .page{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-top:56px;padding-bottom:56px}
 footer b{color:#fff;font-size:18px;font-weight:800;text-transform:uppercase}
@@ -209,7 +202,6 @@ footer a{color:#fff}
 .bandeau{padding-bottom:110px;clip-path:polygon(0 0,100% 0,100% calc(100% - 44px),0 100%)}
 .heros{padding-top:32px;gap:32px}
 .panneau{padding:20px}
-.ouvert{padding:32px 24px}
 .stats{gap:12px}
 .stats b{font-size:22px}
 /* The forecast table becomes one card per day: each cell is a line, its column header written in front of it. */
@@ -233,3 +225,15 @@ footer a{color:#fff}
 .station,.pays-cartes a{transition:none}
 .station:hover,.pays-cartes a:hover{transform:none}
 }
+/* Language switch of the footer: the links of `nav`, after a globe. The current language is white, bold and underlined: never a colour alone. */
+/* The same switch in the band, next to the call button: a pill of the codes of the languages (FR, EN, ES), their names in the title. The current one inverts the ground, as the toggles of the band do. */
+nav div.langues{display:flex;align-items:center;gap:2px;margin:0 4px;padding:4px 4px 4px 12px;border-radius:99px;background:var(--nuit2);border:1px solid var(--filet);color:#fff}
+nav div.langues .icone{margin-right:6px}
+nav div.langues a{min-width:44px;padding:0 10px;border-radius:99px;color:#fff;font-size:13px;font-weight:700;letter-spacing:.04em;line-height:36px;text-align:center}
+nav div.langues a:hover{background:var(--nuit)}
+nav div.langues a[aria-current]{background:#fff;color:var(--nuit)}
+footer .langues{padding:0;border:0;gap:0}
+footer .langues .icone{width:18px;height:18px;margin-right:6px}
+footer .langues a{color:var(--clair);padding:0 10px}
+footer .langues a:hover,footer .langues a[aria-current]{color:#fff}
+footer .langues a[aria-current]{font-weight:700;text-decoration:underline;text-underline-offset:4px}

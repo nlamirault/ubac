@@ -215,14 +215,19 @@ async fn static_routes_answer_with_their_content_type() {
     let svg = "image/svg+xml";
 
     for (path, expected) in [
-        ("/", html),
-        ("/a-propos", html),
-        ("/pays/fr", html),
-        ("/pays/fr/sol", html),
-        ("/pays/fr/fraiche/3", html),
-        ("/station/gourette", html),
+        ("/fr/", html),
+        ("/en/", html),
+        ("/es/", html),
+        ("/en/about", html),
+        ("/es/country/es/ground/2", html),
+        ("/en/resort/gourette", html),
+        ("/fr/about", html),
+        ("/fr/country/fr", html),
+        ("/fr/country/fr/ground", html),
+        ("/fr/country/fr/fresh/3", html),
+        ("/fr/resort/gourette", html),
         ("/style.css", "text/css; charset=utf-8"),
-        ("/commun.js", "text/javascript; charset=utf-8"),
+        ("/common.js", "text/javascript; charset=utf-8"),
         ("/country.js", "text/javascript; charset=utf-8"),
         ("/station.js", "text/javascript; charset=utf-8"),
         (
@@ -252,7 +257,7 @@ async fn static_routes_answer_with_their_content_type() {
 async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
-    let response = answer(forecasts_from(&endpoint), "/api/meteo/gourette").await;
+    let response = answer(forecasts_from(&endpoint), "/api/forecast/gourette").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -284,13 +289,13 @@ async fn weather_of_a_known_slug_is_the_forecast_of_its_station() {
 /// Real answer for Gourette to the station query, recorded on 2026-12-16.
 const STATION_DETAIL: &str = include_str!("../tests/fixtures/open-meteo-station-detail.json");
 
-// The station query is for /api/meteo/{slug} and the station page only: the bulletins keep the
+// The station query is for /api/forecast/{slug} and the station page only: the bulletins keep the
 // request and the seven days they had.
 #[tokio::test]
 async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, STATION_DETAIL).await;
 
-    let weather = json(answer(forecasts_from(&endpoint), "/api/meteo/gourette").await).await;
+    let weather = json(answer(forecasts_from(&endpoint), "/api/forecast/gourette").await).await;
     let bulletin = json(answer(forecasts_from(&endpoint), "/api/stations/fr").await).await;
 
     assert_eq!(weather["version"], 2);
@@ -343,7 +348,7 @@ async fn station_weather_holds_fourteen_days_and_the_bulletins_keep_seven() {
 async fn station_page_asks_open_meteo_once_for_its_detailed_forecast() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, STATION_DETAIL).await;
 
-    let page = text(answer(forecasts_from(&endpoint), "/station/gourette").await).await;
+    let page = text(answer(forecasts_from(&endpoint), "/fr/resort/gourette").await).await;
     let page = without_icons(&page);
 
     for expected in [
@@ -371,9 +376,9 @@ async fn unknown_slug_or_country_gives_404_without_an_upstream_call() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
     for path in [
-        "/api/meteo/unknown",
-        "/api/meteo/Gourette",
-        "/api/meteo/1",
+        "/api/forecast/unknown",
+        "/api/forecast/Gourette",
+        "/api/forecast/1",
         "/api/stations/zz",
         "/api/stations/france",
     ] {
@@ -449,7 +454,11 @@ async fn forecast_answers_carry_the_security_headers_on_success_and_on_failure()
         (working, StatusCode::OK),
         (failing, StatusCode::BAD_GATEWAY),
     ] {
-        for path in ["/api/meteo/gourette", "/api/stations/fr", "/api/stations"] {
+        for path in [
+            "/api/forecast/gourette",
+            "/api/stations/fr",
+            "/api/stations",
+        ] {
             let response = answer(forecasts_from(&endpoint), path).await;
 
             assert_eq!(response.status(), status, "status of {path}");
@@ -464,7 +473,11 @@ async fn upstream_failure_gives_a_502_that_is_never_stored() {
     let (unreadable, _) = open_meteo_stand_in(StatusCode::OK, "\"not a forecast\"").await;
 
     for endpoint in [failing, unreadable] {
-        for path in ["/api/meteo/gourette", "/api/stations/fr", "/api/stations"] {
+        for path in [
+            "/api/forecast/gourette",
+            "/api/stations/fr",
+            "/api/stations",
+        ] {
             let response = answer(forecasts_from(&endpoint), path).await;
 
             assert_eq!(
@@ -485,7 +498,7 @@ async fn upstream_failure_gives_a_502_that_is_never_stored() {
 // build. The offline router has no service to ask, so an answer proves that none is needed.
 #[tokio::test]
 async fn pistes_of_a_known_slug_are_its_domain_file_and_ask_no_other_service() {
-    let response = answer(router_with(offline()), "/api/pistes/gourette").await;
+    let response = answer(router_with(offline()), "/api/domain/gourette").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -496,7 +509,7 @@ async fn pistes_of_a_known_slug_are_its_domain_file_and_ask_no_other_service() {
         header_value(&response, header::CACHE_CONTROL),
         Some(CACHE_DAY)
     );
-    assert_security_headers(response.headers(), "/api/pistes/gourette");
+    assert_security_headers(response.headers(), "/api/domain/gourette");
     let body = text(response).await;
     assert_eq!(body, include_str!("../../../data/domains/gourette.json"));
 }
@@ -515,7 +528,7 @@ async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
         "remontee",
     ];
     for station in STATIONS.iter() {
-        let path = format!("/api/pistes/{}", station.slug);
+        let path = format!("/api/domain/{}", station.slug);
 
         let response = answer(router_with(offline()), &path).await;
 
@@ -589,7 +602,7 @@ async fn pistes_of_every_station_keep_the_shape_the_station_page_reads() {
 async fn summary_of_a_known_slug_is_the_introduction_of_its_article() {
     let (endpoint, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
 
-    let response = answer(summaries_from(&endpoint), "/api/resume/gourette").await;
+    let response = answer(summaries_from(&endpoint), "/api/summary/gourette").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -600,7 +613,7 @@ async fn summary_of_a_known_slug_is_the_introduction_of_its_article() {
         header_value(&response, header::CACHE_CONTROL),
         Some(CACHE_WEEK)
     );
-    assert_security_headers(response.headers(), "/api/resume/gourette");
+    assert_security_headers(response.headers(), "/api/summary/gourette");
     let summary = json(response).await;
     let recorded: Value = serde_json::from_str(WIKIPEDIA_GOURETTE).expect("should be JSON");
     let page = &recorded["query"]["pages"][0];
@@ -610,6 +623,7 @@ async fn summary_of_a_known_slug_is_the_introduction_of_its_article() {
             "title": "Gourette",
             "extract": page["extract"],
             "url": "https://fr.wikipedia.org/wiki/Gourette",
+            "lang": "fr",
         })
     );
     let calls = calls_of(&calls);
@@ -636,7 +650,7 @@ async fn summary_of_a_known_slug_is_the_introduction_of_its_article() {
 async fn wikipedia_receives_a_user_agent_that_names_the_project() {
     let (wikipedia, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
 
-    answer(summaries_from(&wikipedia), "/api/resume/gourette").await;
+    answer(summaries_from(&wikipedia), "/api/summary/gourette").await;
 
     let expected = format!(
         "ubac/{} (https://github.com/nlamirault/ubac)",
@@ -656,12 +670,12 @@ async fn unknown_slug_gives_404_without_a_call_to_wikipedia() {
     let router = summaries_from(&wikipedia);
 
     for path in [
-        "/api/pistes/unknown",
-        "/api/pistes/Gourette",
-        "/api/pistes/1",
-        "/api/resume/unknown",
-        "/api/resume/Gourette",
-        "/api/resume/1",
+        "/api/domain/unknown",
+        "/api/domain/Gourette",
+        "/api/domain/1",
+        "/api/summary/unknown",
+        "/api/summary/Gourette",
+        "/api/summary/1",
     ] {
         let response = answer(router.clone(), path).await;
 
@@ -685,7 +699,7 @@ async fn wikipedia_failure_gives_a_502_that_is_never_stored() {
     let (unreadable, _) = wikipedia_stand_in(StatusCode::OK, "<html>not JSON</html>").await;
 
     for endpoint in [failing, forbidden, unreadable, NOWHERE.to_owned()] {
-        let response = answer(summaries_from(&endpoint), "/api/resume/gourette").await;
+        let response = answer(summaries_from(&endpoint), "/api/summary/gourette").await;
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{endpoint}");
         assert_eq!(
@@ -693,7 +707,7 @@ async fn wikipedia_failure_gives_a_502_that_is_never_stored() {
             Some(CACHE_NONE),
             "{endpoint}"
         );
-        assert_security_headers(response.headers(), "/api/resume/gourette");
+        assert_security_headers(response.headers(), "/api/summary/gourette");
     }
 }
 
@@ -707,7 +721,7 @@ async fn station_without_an_article_gives_a_404_that_is_never_stored() {
     for body in [WIKIPEDIA_NO_RESULT, no_text, no_safe_address] {
         let (endpoint, _) = wikipedia_stand_in(StatusCode::OK, body).await;
 
-        let response = answer(summaries_from(&endpoint), "/api/resume/gourette").await;
+        let response = answer(summaries_from(&endpoint), "/api/summary/gourette").await;
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{body}");
         assert_eq!(
@@ -724,9 +738,9 @@ async fn station_page_and_its_pistes_answer_when_wikipedia_fails() {
     let router = router_with(offline());
 
     for (path, status) in [
-        ("/station/gourette", StatusCode::OK),
-        ("/api/pistes/gourette", StatusCode::OK),
-        ("/api/resume/gourette", StatusCode::BAD_GATEWAY),
+        ("/fr/resort/gourette", StatusCode::OK),
+        ("/api/domain/gourette", StatusCode::OK),
+        ("/api/summary/gourette", StatusCode::BAD_GATEWAY),
     ] {
         let response = answer(router.clone(), path).await;
 
@@ -741,7 +755,7 @@ async fn station_page_and_its_pistes_answer_when_wikipedia_fails() {
 async fn home_page_is_written_with_the_forecast_of_every_station() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
-    let response = answer(forecasts_from(&endpoint), "/").await;
+    let response = answer(forecasts_from(&endpoint), "/fr/").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -752,7 +766,7 @@ async fn home_page_is_written_with_the_forecast_of_every_station() {
         header_value(&response, header::CACHE_CONTROL),
         Some(CACHE_SITE)
     );
-    assert_security_headers(response.headers(), "/");
+    assert_security_headers(response.headers(), "/fr/");
     let page = text(response).await;
     for expected in [
         "<p class=\"jour\">Mardi · Nuages</p>".to_owned(),
@@ -778,8 +792,8 @@ async fn about_page_answers_without_a_call_to_another_service() {
     let (forecasts, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
     let (summaries, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
 
-    let response = answer(site_from(&forecasts, &summaries), "/a-propos").await;
-    let offline_response = answer(router_with(offline()), "/a-propos").await;
+    let response = answer(site_from(&forecasts, &summaries), "/fr/about").await;
+    let offline_response = answer(router_with(offline()), "/fr/about").await;
 
     for response in [&response, &offline_response] {
         assert_eq!(response.status(), StatusCode::OK);
@@ -792,7 +806,7 @@ async fn about_page_answers_without_a_call_to_another_service() {
             Some(CACHE_SITE),
             "the About page is kept like a file of the site"
         );
-        assert_security_headers(response.headers(), "/a-propos");
+        assert_security_headers(response.headers(), "/fr/about");
     }
     let page = text(response).await;
     assert_eq!(
@@ -802,7 +816,7 @@ async fn about_page_answers_without_a_call_to_another_service() {
     );
     for expected in [
         "<title>Ubac : à propos, les sources de données</title>",
-        "<link rel=\"canonical\" href=\"http://ubac.example/a-propos\">",
+        "<link rel=\"canonical\" href=\"http://ubac.example/fr/about\">",
         "<h2 class=\"grand\">Les sources de données.</h2>",
     ] {
         assert!(page.contains(expected), "the About page lacks: {expected}");
@@ -817,7 +831,7 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
     let spanish = stations_in_country("es");
 
-    let response = answer(forecasts_from(&endpoint), "/pays/ES").await;
+    let response = answer(forecasts_from(&endpoint), "/fr/country/ES").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -833,7 +847,7 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
     for station in &spanish {
         assert!(
             page.contains(&format!(
-                "<a class=\"station\" href=\"/station/{}\">",
+                "<a class=\"station\" href=\"/fr/resort/{}\">",
                 station.slug
             )),
             "no card for {}",
@@ -841,12 +855,12 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
         );
     }
     for expected in [
-        "<link rel=\"canonical\" href=\"http://ubac.example/pays/es\">",
-        "<a href=\"/pays/es\" aria-current=\"page\">Espagne</a>",
+        "<link rel=\"canonical\" href=\"http://ubac.example/fr/country/es\">",
+        "<a href=\"/fr/country/es\" aria-current=\"page\">Espagne</a>",
         "<p class=\"jour\">Mardi · Nuages</p>",
-        "<a href=\"/pays/es\" aria-current=\"true\">Neige fraîche</a>\
-         <a href=\"/pays/es/sol\">Neige au sol</a>",
-        "<a href=\"/pays/es/fraiche/6\"><span>lun. 21</span><b>– cm</b></a>",
+        "<a href=\"/fr/country/es\" aria-current=\"true\">Neige fraîche</a>\
+         <a href=\"/fr/country/es/ground\">Neige au sol</a>",
+        "<a href=\"/fr/country/es/fresh/6\"><span>lun. 21</span><b>– cm</b></a>",
         "<b>+0<small>cm attendus</small></b><span>Nuages</span>",
         "<div><span>Vent</span><b>4 km/h</b></div>",
     ] {
@@ -864,8 +878,8 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
 async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
     let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
-    let default = text(answer(forecasts_from(&endpoint), "/pays/fr").await).await;
-    let response = answer(forecasts_from(&endpoint), "/pays/fr/sol/2").await;
+    let default = text(answer(forecasts_from(&endpoint), "/fr/country/fr").await).await;
+    let response = answer(forecasts_from(&endpoint), "/fr/country/fr/ground/2").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -874,14 +888,14 @@ async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
     );
     let page = text(response).await;
     for expected in [
-        "<link rel=\"canonical\" href=\"http://ubac.example/pays/fr\">",
-        "<meta property=\"og:url\" content=\"http://ubac.example/pays/fr\">",
+        "<link rel=\"canonical\" href=\"http://ubac.example/fr/country/fr\">",
+        "<meta property=\"og:url\" content=\"http://ubac.example/fr/country/fr\">",
         "<p class=\"jour\">Jeudi · –</p>",
-        "<a href=\"/pays/fr/sol/2\" aria-current=\"true\">Neige au sol</a>",
-        "<a href=\"/pays/fr/sol/2\" aria-current=\"true\"><span>jeu. 17</span>",
-        "<a href=\"/pays/fr/sol\"><span>mar. 15</span>",
+        "<a href=\"/fr/country/fr/ground/2\" aria-current=\"true\">Neige au sol</a>",
+        "<a href=\"/fr/country/fr/ground/2\" aria-current=\"true\"><span>jeu. 17</span>",
+        "<a href=\"/fr/country/fr/ground\"><span>mar. 15</span>",
         "<small>cm au sol</small>",
-        "data-tri=\"neige au sol, jeudi\"",
+        "data-sorted=\"neige au sol, jeudi\"",
     ] {
         assert!(
             page.contains(expected),
@@ -897,9 +911,15 @@ async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
 async fn query_string_does_not_change_a_country_page() {
     let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
-    let plain = text(answer(forecasts_from(&endpoint), "/pays/fr").await).await;
-    let with_query =
-        text(answer(forecasts_from(&endpoint), "/pays/fr?jour=3&mesure=sol").await).await;
+    let plain = text(answer(forecasts_from(&endpoint), "/fr/country/fr").await).await;
+    let with_query = text(
+        answer(
+            forecasts_from(&endpoint),
+            "/fr/country/fr?jour=3&mesure=sol",
+        )
+        .await,
+    )
+    .await;
 
     assert_eq!(plain, with_query);
 }
@@ -909,10 +929,10 @@ async fn other_writing_of_a_country_view_redirects_to_its_one_address() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
     for (path, address) in [
-        ("/pays/fr/fraiche", "/pays/fr"),
-        ("/pays/fr/fraiche/0", "/pays/fr"),
-        ("/pays/FR/fraiche", "/pays/fr"),
-        ("/pays/fr/sol/0", "/pays/fr/sol"),
+        ("/fr/country/fr/fresh", "/fr/country/fr"),
+        ("/fr/country/fr/fresh/0", "/fr/country/fr"),
+        ("/fr/country/FR/fresh", "/fr/country/fr"),
+        ("/fr/country/fr/ground/0", "/fr/country/fr/ground"),
     ] {
         let response = answer(forecasts_from(&endpoint), path).await;
 
@@ -936,17 +956,17 @@ async fn unknown_country_measure_or_day_gives_404_without_an_upstream_call() {
     let (endpoint, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
 
     for path in [
-        "/pays/zz",
-        "/pays/zz/sol",
-        "/pays/france",
-        "/pays/fr/vent",
-        "/pays/fr/Sol",
-        "/pays/fr/sol/7",
-        "/pays/fr/sol/01",
-        "/pays/fr/sol/-1",
-        "/pays/fr/sol/demain",
-        "/pays/fr/sol/1/2",
-        "/station/unknown",
+        "/fr/country/zz",
+        "/fr/country/zz/ground",
+        "/fr/country/france",
+        "/fr/country/fr/wind",
+        "/fr/country/fr/Ground",
+        "/fr/country/fr/ground/7",
+        "/fr/country/fr/ground/01",
+        "/fr/country/fr/ground/-1",
+        "/fr/country/fr/ground/demain",
+        "/fr/country/fr/ground/1/2",
+        "/fr/resort/unknown",
     ] {
         let response = answer(forecasts_from(&endpoint), path).await;
 
@@ -965,14 +985,14 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
     let (forecasts, queries) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
     let (summaries, calls) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
 
-    let response = answer(site_from(&forecasts, &summaries), "/station/gourette").await;
+    let response = answer(site_from(&forecasts, &summaries), "/fr/resort/gourette").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         header_value(&response, header::CACHE_CONTROL),
         Some(CACHE_SITE)
     );
-    assert_security_headers(response.headers(), "/station/gourette");
+    assert_security_headers(response.headers(), "/fr/resort/gourette");
     let page = text(response).await;
     let page = without_icons(&page);
     for expected in [
@@ -983,9 +1003,9 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
          <td role=\"cell\" data-label=\"Ciel\">Nuages</td>\
          <td role=\"cell\" data-label=\"Maxi\">6 °C</td>",
         "<th scope=\"row\" role=\"rowheader\">lun. 21</th><td role=\"cell\" data-label=\"Ciel\"></td>",
-        "<p>Gourette (en occitan béarnais : Goreta) est une station de sports d&#39;hiver",
-        "<a href=\"https://fr.wikipedia.org/wiki/Gourette\">Source : Wikipédia, « Gourette » \
-         (CC BY-SA)</a>",
+        "<p lang=\"fr\">Gourette (en occitan béarnais : Goreta) est une station de sports d&#39;hiver",
+        "<a href=\"https://fr.wikipedia.org/wiki/Gourette\" hreflang=\"fr\">Source : Wikipédia, \
+         « Gourette » (CC BY-SA)</a>",
         "data-slug=\"gourette\" data-lat=\"42.958\" data-lon=\"-0.333\"",
     ] {
         assert!(
@@ -1015,7 +1035,7 @@ async fn station_without_an_article_has_a_whole_page_that_says_so() {
     let (forecasts, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
     let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_NO_RESULT).await;
 
-    let response = answer(site_from(&forecasts, &summaries), "/station/gourette").await;
+    let response = answer(site_from(&forecasts, &summaries), "/fr/resort/gourette").await;
 
     assert_eq!(
         header_value(&response, header::CACHE_CONTROL),
@@ -1037,17 +1057,17 @@ async fn pages_answer_with_their_frame_when_open_meteo_fails() {
 
     for endpoint in [failing, unreadable, NOWHERE.to_owned()] {
         for (path, kept) in [
-            ("/", "<h2 class=\"grand\">Choisir un pays.</h2>"),
+            ("/fr/", "<h2 class=\"grand\">Choisir un pays.</h2>"),
             (
-                "/pays/fr",
+                "/fr/country/fr",
                 "<h1 class=\"accroche\">France : le bulletin neige",
             ),
             (
-                "/pays/fr/sol/3",
+                "/fr/country/fr/ground/3",
                 "<div class=\"carte\" id=\"carte\">Carte indisponible.</div>",
             ),
             (
-                "/station/gourette",
+                "/fr/resort/gourette",
                 "Source : Wikipédia, « Gourette » (CC BY-SA)",
             ),
         ] {
@@ -1083,7 +1103,7 @@ async fn station_page_keeps_its_forecast_when_wikipedia_fails() {
     let (unreadable, _) = wikipedia_stand_in(StatusCode::OK, "<html>not JSON</html>").await;
 
     for endpoint in [failing, unreadable, NOWHERE.to_owned()] {
-        let response = answer(site_from(&forecasts, &endpoint), "/station/gourette").await;
+        let response = answer(site_from(&forecasts, &endpoint), "/fr/resort/gourette").await;
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
@@ -1109,7 +1129,7 @@ async fn page_does_not_wait_long_for_a_service_that_hangs() {
     let endpoint = serve(hanging, "/").await;
     let started = std::time::Instant::now();
 
-    let response = answer(site_from(&endpoint, &endpoint), "/station/gourette").await;
+    let response = answer(site_from(&endpoint, &endpoint), "/fr/resort/gourette").await;
 
     assert!(
         started.elapsed() < std::time::Duration::from_secs(8),
@@ -1271,4 +1291,636 @@ async fn carto_failure_gives_a_502_that_is_never_stored() {
         Some(CACHE_NONE)
     );
     assert_security_headers(response.headers(), "/map/style.json");
+}
+
+/// Every old address of the site with an example of it and the address of today the example
+/// leads to. `every_old_address_redirects_for_good_to_its_address_of_today` fails when a route
+/// of [`crate::legacy::routes`] has no line here.
+const OLD_ADDRESSES: [(&str, &str, &str); 9] = [
+    ("/a-propos", "/a-propos", "/fr/about"),
+    ("/pays/{code}", "/pays/fr", "/fr/country/fr"),
+    (
+        "/pays/{code}/{measure}",
+        "/pays/fr/sol",
+        "/fr/country/fr/ground",
+    ),
+    (
+        "/pays/{code}/{measure}/{day}",
+        "/pays/es/fraiche/3",
+        "/fr/country/es/fresh/3",
+    ),
+    (
+        "/station/{slug}",
+        "/station/gourette",
+        "/fr/resort/gourette",
+    ),
+    (
+        "/api/meteo/{slug}",
+        "/api/meteo/gourette",
+        "/api/forecast/gourette",
+    ),
+    (
+        "/api/pistes/{slug}",
+        "/api/pistes/gourette",
+        "/api/domain/gourette",
+    ),
+    (
+        "/api/resume/{slug}",
+        "/api/resume/gourette",
+        "/api/summary/gourette",
+    ),
+    ("/commun.js", "/commun.js", "/common.js"),
+];
+
+/// Asserts that `path` answers a permanent redirect to `address`, kept a day.
+async fn assert_moved(path: &str, address: &str) {
+    let response = answer(router_with(offline()), path).await;
+
+    assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{path}");
+    assert_eq!(
+        header_value(&response, header::LOCATION),
+        Some(address),
+        "{path}"
+    );
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_DAY),
+        "{path}"
+    );
+    assert_eq!(header_value(&response, header::VARY), None, "{path}");
+    assert_security_headers(response.headers(), path);
+}
+
+#[tokio::test]
+async fn every_old_address_redirects_for_good_to_its_address_of_today() {
+    let served: Vec<&str> = crate::legacy::routes()
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    let listed: Vec<&str> = OLD_ADDRESSES.iter().map(|(route, _, _)| *route).collect();
+    assert_eq!(served, listed, "an old route has no address of today here");
+
+    for (_, path, address) in OLD_ADDRESSES {
+        assert_moved(path, address).await;
+        // The address of today is a route of the site: it never redirects again, and it only
+        // fails for the service this router cannot reach.
+        let status = answer(router_with(offline()), address).await.status();
+        assert!(
+            status == StatusCode::OK || status == StatusCode::BAD_GATEWAY,
+            "{path} leads to {address}, which answers {status}"
+        );
+    }
+}
+
+// An old address leads at once to the one address of its view: never through a second redirect.
+#[tokio::test]
+async fn old_address_in_another_writing_leads_to_the_one_address_of_its_view() {
+    for (path, address) in [
+        ("/pays/FR", "/fr/country/fr"),
+        ("/pays/fr/fraiche", "/fr/country/fr"),
+        ("/pays/fr/fraiche/0", "/fr/country/fr"),
+        ("/pays/FR/sol/0", "/fr/country/fr/ground"),
+        ("/pays/fr/sol/6", "/fr/country/fr/ground/6"),
+        ("/station/1", "/fr/resort/gourette"),
+    ] {
+        assert_moved(path, address).await;
+    }
+}
+
+// An old address that named nothing is still not found: no redirect to a page that is not.
+#[tokio::test]
+async fn old_address_of_nothing_is_not_found() {
+    for path in [
+        "/pays/zz",
+        "/pays/fr/vent",
+        "/pays/fr/ground",
+        "/pays/fr/sol/7",
+        "/pays/fr/sol/demain",
+        "/station/nowhere",
+        "/station/99",
+        "/api/meteo/nowhere",
+        "/api/pistes/nowhere",
+        "/api/resume/nowhere",
+        "/a-propos/autre",
+        "/pays",
+        "/station",
+    ] {
+        let response = answer(router_with(offline()), path).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+/// Answer of the offline router to a GET on / with the `Accept-Language` header `accepted`.
+async fn root_answer(accepted: Option<&str>) -> Response {
+    let mut request = Request::builder()
+        .uri("/")
+        .header(header::HOST, "ubac.example");
+    if let Some(accepted) = accepted {
+        request = request.header(header::ACCEPT_LANGUAGE, accepted);
+    }
+    router_with(offline())
+        .oneshot(
+            request
+                .body(Body::empty())
+                .expect("should build the request"),
+        )
+        .await
+        .expect("should answer the request")
+}
+
+#[tokio::test]
+async fn root_redirects_to_the_language_the_browser_asks_for() {
+    for (accepted, address) in [
+        (None, "/fr/"),
+        (Some(""), "/fr/"),
+        (Some("fr-FR,fr;q=0.9,en;q=0.8"), "/fr/"),
+        (Some("en-GB,en;q=0.9"), "/en/"),
+        (Some("en-US"), "/en/"),
+        (Some("es-ES,es;q=0.9,en;q=0.8"), "/es/"),
+        (Some("es-419"), "/es/"),
+        (Some("de-DE,de;q=0.9,es;q=0.6,en;q=0.7"), "/en/"),
+        (Some("de-DE,de;q=0.9"), "/fr/"),
+        (Some("en;q=0,es"), "/es/"),
+        (Some("*"), "/fr/"),
+        (Some("not a header ;;; q=x"), "/fr/"),
+    ] {
+        let response = root_answer(accepted).await;
+
+        assert_eq!(
+            response.status(),
+            StatusCode::TEMPORARY_REDIRECT,
+            "{accepted:?}"
+        );
+        assert_eq!(
+            header_value(&response, header::LOCATION),
+            Some(address),
+            "{accepted:?}"
+        );
+        // The answer depends on the header and says so; it is never stored.
+        assert_eq!(
+            header_value(&response, header::VARY),
+            Some("Accept-Language"),
+            "{accepted:?}"
+        );
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_NONE),
+            "{accepted:?}"
+        );
+        assert_security_headers(response.headers(), "/");
+    }
+}
+
+// The language is in the path of every other answer: none depends on `Accept-Language`.
+#[tokio::test]
+async fn only_the_root_varies_on_the_language_of_the_browser() {
+    for path in [
+        "/fr/",
+        "/en/",
+        "/es/about",
+        "/en/country/fr",
+        "/es/resort/gourette",
+        "/fr",
+        "/api/domain/gourette",
+        "/style.css",
+        "/common.js",
+        "/a-propos",
+        "/de/",
+    ] {
+        let request = Request::builder()
+            .uri(path)
+            .header(header::HOST, "ubac.example")
+            .header(header::ACCEPT_LANGUAGE, "es")
+            .body(Body::empty())
+            .expect("should build the request");
+        let response = router_with(offline())
+            .oneshot(request)
+            .await
+            .expect("should answer the request");
+
+        assert_eq!(header_value(&response, header::VARY), None, "{path}");
+    }
+    // The header does not change a page either: the path alone names its language.
+    let request = Request::builder()
+        .uri("/fr/about")
+        .header(header::HOST, "ubac.example")
+        .header(header::ACCEPT_LANGUAGE, "es")
+        .body(Body::empty())
+        .expect("should build the request");
+    let page = text(
+        router_with(offline())
+            .oneshot(request)
+            .await
+            .expect("should answer the request"),
+    )
+    .await;
+    assert!(page.contains("<html lang=\"fr\">"));
+}
+
+#[tokio::test]
+async fn language_without_its_slash_redirects_and_an_unknown_one_is_not_found() {
+    for lang in ["fr", "en", "es"] {
+        assert_moved(&format!("/{lang}"), &format!("/{lang}/")).await;
+    }
+    for path in [
+        "/de",
+        "/de/",
+        "/FR/",
+        "/fra/",
+        "/de/about",
+        "/de/country/fr",
+        "/de/country/fr/ground",
+        "/de/country/fr/ground/2",
+        "/de/resort/gourette",
+        "/fr/pays/fr",
+        "/fr/station/gourette",
+        "/fr/a-propos",
+        "/en/country/fr/sol",
+        "/about",
+        "/country/fr",
+        "/resort/gourette",
+        "/api/summary/gourette/de",
+    ] {
+        let response = answer(router_with(offline()), path).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+/// What the head of a page in each language holds: its `lang`, its Open Graph locale and the
+/// locales of the two other languages.
+const LOCALES: [(&str, &str, [&str; 2]); 3] = [
+    ("fr", "fr_FR", ["en_GB", "es_ES"]),
+    ("en", "en_GB", ["fr_FR", "es_ES"]),
+    ("es", "es_ES", ["fr_FR", "en_GB"]),
+];
+
+// The four pages in the three languages: each names its language, its one canonical URL, the
+// same page in every language and where a visitor of another language goes.
+#[tokio::test]
+async fn every_page_names_its_language_and_the_same_page_in_the_others() {
+    let origin = "http://ubac.example";
+    // The path after the language, the canonical one, and the x-default address.
+    for (suffix, canonical, x_default) in [
+        ("/", "/", "/"),
+        ("/about", "/about", "/fr/about"),
+        ("/country/fr", "/country/fr", "/fr/country/fr"),
+        ("/country/es/ground/2", "/country/es", "/fr/country/es"),
+        (
+            "/resort/gourette",
+            "/resort/gourette",
+            "/fr/resort/gourette",
+        ),
+    ] {
+        for (lang, locale, others) in LOCALES {
+            let path = format!("/{lang}{suffix}");
+            let response = answer(router_with(offline()), &path).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let page = text(response).await;
+
+            let mut expected = vec![
+                format!("<html lang=\"{lang}\">"),
+                format!("<link rel=\"canonical\" href=\"{origin}/{lang}{canonical}\">"),
+                format!("<meta property=\"og:url\" content=\"{origin}/{lang}{canonical}\">"),
+                format!("<meta property=\"og:locale\" content=\"{locale}\">"),
+                format!(
+                    "<link rel=\"alternate\" hreflang=\"x-default\" href=\"{origin}{x_default}\">"
+                ),
+            ];
+            for other in others {
+                expected.push(format!(
+                    "<meta property=\"og:locale:alternate\" content=\"{other}\">"
+                ));
+            }
+            for (other, _, _) in LOCALES {
+                // Every version lists itself and the others, with whole URLs.
+                expected.push(format!(
+                    "<link rel=\"alternate\" hreflang=\"{other}\" \
+                     href=\"{origin}/{other}{canonical}\">"
+                ));
+                // The switch keeps the visitor on the view they read, not on the canonical one.
+                let current = if other == lang {
+                    " aria-current=\"true\""
+                } else {
+                    ""
+                };
+                expected.push(format!(
+                    "<a href=\"/{other}{suffix}\" lang=\"{other}\" hreflang=\"{other}\"{current}>"
+                ));
+            }
+            for text in expected {
+                assert!(page.contains(&text), "{path} lacks: {text}");
+            }
+            assert_eq!(page.matches("rel=\"alternate\"").count(), 4, "{path}");
+            assert_eq!(page.matches("rel=\"canonical\"").count(), 1, "{path}");
+            assert_eq!(page.matches("<nav class=\"langues\"").count(), 1, "{path}");
+            // The quick switch of the band: the code of each language, its name in the title.
+            assert_eq!(
+                page.matches("<div class=\"langues\" role=\"group\"")
+                    .count(),
+                1,
+                "{path}"
+            );
+            for (other, _, _) in LOCALES {
+                let code = other.to_uppercase();
+                assert!(
+                    page.contains(&format!(
+                        "<a href=\"/{other}{suffix}\" lang=\"{other}\" hreflang=\"{other}\" title="
+                    )),
+                    "{path} lacks the quick switch to {other}"
+                );
+                assert!(
+                    page.contains(&format!(">{code}</a>")),
+                    "{path} lacks {code}"
+                );
+            }
+            // No link of the page leaves its language but the switch, and none is an old path.
+            for old in [
+                "href=\"/pays/",
+                "href=\"/station/",
+                "href=\"/a-propos",
+                "commun.js",
+            ] {
+                assert!(!page.contains(old), "{path} still links to {old}");
+            }
+        }
+    }
+}
+
+// The same page in two languages is two texts: nothing of one language is left in another.
+#[tokio::test]
+async fn pages_are_written_in_the_language_of_their_path() {
+    let (endpoint, _) = open_meteo_stand_in(StatusCode::OK, ONE_STATION).await;
+
+    for (path, texts, absent) in [
+        (
+            "/en/",
+            vec![
+                "<title>Ubac: every ski resort, piste by piste</title>",
+                "<p class=\"surtitre\">Today’s report</p>",
+                "<a href=\"/en/country/fr\"><b>France</b>",
+                "<b>Spain</b>",
+                "<a href=\"/en/about\">About</a>",
+                "<nav class=\"langues\" aria-label=\"Language\">",
+            ],
+            vec!["Bulletin du jour", "Espagne", "Voir"],
+        ),
+        (
+            "/es/",
+            vec![
+                "<title>Ubac: todas las estaciones de esquí, pista a pista</title>",
+                "<p class=\"surtitre\">Parte del día</p>",
+                "<b>Francia</b>",
+                "<b>España</b>",
+                "<a href=\"/es/about\">Acerca de</a>",
+                "<nav class=\"langues\" aria-label=\"Idioma\">",
+            ],
+            vec!["Bulletin du jour", "Espagne", "Today"],
+        ),
+        (
+            "/en/country/fr",
+            vec![
+                "<title>Ubac: snow report, France</title>",
+                "<a href=\"/en/country/fr/ground\">",
+                "<a class=\"station\" href=\"/en/resort/gourette\">",
+                "Tue 15",
+            ],
+            vec!["mar. 15", "Neige", "stations, triées"],
+        ),
+        (
+            "/es/country/fr/ground",
+            vec![
+                "<title>Ubac: parte de nieve, Francia</title>",
+                "<a href=\"/es/country/fr\">",
+                "<a class=\"station\" href=\"/es/resort/gourette\">",
+                "mar 15",
+            ],
+            vec!["mar. 15", "Neige", "Tue 15"],
+        ),
+        (
+            "/en/resort/gourette",
+            vec![
+                "<title>Ubac: Gourette, weather and pistes</title>",
+                "<a href=\"/en/country/fr\">France</a>",
+                "<p>Description unavailable.</p>",
+            ],
+            vec!["Description indisponible", "Prévisions"],
+        ),
+        (
+            "/es/about",
+            vec!["<title>Ubac: acerca de, las fuentes de datos</title>"],
+            vec!["À propos", "About"],
+        ),
+    ] {
+        let response = answer(forecasts_from(&endpoint), path).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let page = text(response).await;
+
+        for text in texts {
+            assert!(page.contains(text), "{path} lacks: {text}");
+        }
+        for text in absent {
+            assert!(!page.contains(text), "{path} holds: {text}");
+        }
+    }
+}
+
+/// Real answers of the English and the Spanish Wikipedia to the search for Gourette, recorded
+/// on 2026-12-17.
+const WIKIPEDIA_GOURETTE_EN: &str = include_str!("../tests/fixtures/wikipedia-gourette-en.json");
+const WIKIPEDIA_GOURETTE_ES: &str = include_str!("../tests/fixtures/wikipedia-gourette-es.json");
+
+/// Serves a stand-in for the Wikipedia of each language, as the real ones are apart by their
+/// host: here by the first segment of the path, which the endpoint names `{lang}`. `answers`
+/// gives the body of a language; a language without one finds no article. Returns the endpoint
+/// and the languages asked, in the order of the requests.
+async fn wikipedias_stand_in(
+    answers: &'static [(&'static str, &'static str)],
+) -> (String, Queries) {
+    let asked = Queries::default();
+    let received = Arc::clone(&asked);
+    let answer = move |axum::extract::Path(lang): axum::extract::Path<String>| {
+        let body = answers
+            .iter()
+            .find(|(language, _)| *language == lang)
+            .map_or(WIKIPEDIA_NO_RESULT, |(_, body)| body);
+        received
+            .lock()
+            .expect("should lock the languages")
+            .push(lang);
+        async move { ([(header::CONTENT_TYPE, "application/json")], body) }
+    };
+    let stand_in = Router::new().route("/{lang}/w/api.php", get(answer));
+    (serve(stand_in, "/{lang}/w/api.php").await, asked)
+}
+
+#[tokio::test]
+async fn summary_comes_from_the_wikipedia_of_the_language_asked() {
+    static EVERY: [(&str, &str); 3] = [
+        ("fr", WIKIPEDIA_GOURETTE),
+        ("en", WIKIPEDIA_GOURETTE_EN),
+        ("es", WIKIPEDIA_GOURETTE_ES),
+    ];
+    let (endpoint, asked) = wikipedias_stand_in(&EVERY).await;
+
+    for (path, lang, start) in [
+        (
+            "/api/summary/gourette",
+            "fr",
+            "Gourette (en occitan béarnais",
+        ),
+        (
+            "/api/summary/gourette/fr",
+            "fr",
+            "Gourette (en occitan béarnais",
+        ),
+        ("/api/summary/gourette/en", "en", "Gourette (French: "),
+        ("/api/summary/gourette/es", "es", "Gourette (en occitano"),
+    ] {
+        let response = answer(summaries_from(&endpoint), path).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_WEEK),
+            "{path}"
+        );
+        let summary = json(response).await;
+        assert_eq!(summary["lang"], lang, "{path}");
+        assert_eq!(
+            summary["url"],
+            format!("https://{lang}.wikipedia.org/wiki/Gourette"),
+            "{path}"
+        );
+        let extract = summary["extract"].as_str().expect("should hold a text");
+        assert!(extract.starts_with(start), "{path}: {extract}");
+    }
+    assert_eq!(
+        received(&asked),
+        ["fr", "fr", "en", "es"],
+        "one request each"
+    );
+}
+
+#[tokio::test]
+async fn station_page_shows_the_summary_of_its_language() {
+    static EVERY: [(&str, &str); 3] = [
+        ("fr", WIKIPEDIA_GOURETTE),
+        ("en", WIKIPEDIA_GOURETTE_EN),
+        ("es", WIKIPEDIA_GOURETTE_ES),
+    ];
+    let (endpoint, _) = wikipedias_stand_in(&EVERY).await;
+
+    for (path, texts) in [
+        (
+            "/en/resort/gourette",
+            [
+                "<p lang=\"en\">Gourette (French: ",
+                "<p class=\"note\"><a href=\"https://en.wikipedia.org/wiki/Gourette\" \
+                 hreflang=\"en\">Source: Wikipedia, “Gourette” (CC BY-SA)</a></p>",
+            ],
+        ),
+        (
+            "/es/resort/gourette",
+            [
+                "<p lang=\"es\">Gourette (en occitano",
+                "<p class=\"note\"><a href=\"https://es.wikipedia.org/wiki/Gourette\" \
+                 hreflang=\"es\">Fuente: Wikipedia, «Gourette» (CC BY-SA)</a></p>",
+            ],
+        ),
+    ] {
+        let page = text(answer(site_from(NOWHERE, &endpoint), path).await).await;
+
+        for text in texts {
+            assert!(page.contains(text), "{path} lacks: {text}");
+        }
+        assert!(!page.contains("Wikipedia has no article"), "{path}");
+        assert!(!page.contains("Wikipedia no tiene"), "{path}");
+    }
+}
+
+// Without an article in the language of the page, the text of another Wikipedia is shown and
+// the page says which language it is in: a visitor is never left to guess.
+#[tokio::test]
+async fn station_page_labels_a_summary_in_another_language() {
+    static FRENCH_ONLY: [(&str, &str); 1] = [("fr", WIKIPEDIA_GOURETTE)];
+    let (endpoint, asked) = wikipedias_stand_in(&FRENCH_ONLY).await;
+
+    let english = text(answer(site_from(NOWHERE, &endpoint), "/en/resort/gourette").await).await;
+    let spanish = text(answer(site_from(NOWHERE, &endpoint), "/es/resort/gourette").await).await;
+    let french = text(answer(site_from(NOWHERE, &endpoint), "/fr/resort/gourette").await).await;
+
+    for (page, texts) in [
+        (
+            &english,
+            [
+                "<p lang=\"fr\">Gourette (en occitan béarnais",
+                "<p class=\"note\">Text in French: Wikipedia has no article in English. \
+                 <a href=\"https://fr.wikipedia.org/wiki/Gourette\" hreflang=\"fr\">\
+                 Source: Wikipedia, “Gourette” (CC BY-SA)</a></p>",
+            ],
+        ),
+        (
+            &spanish,
+            [
+                "<p lang=\"fr\">Gourette (en occitan béarnais",
+                "<p class=\"note\">Texto en francés: Wikipedia no tiene artículo en español. \
+                 <a href=\"https://fr.wikipedia.org/wiki/Gourette\" hreflang=\"fr\">\
+                 Fuente: Wikipedia, «Gourette» (CC BY-SA)</a></p>",
+            ],
+        ),
+        (
+            &french,
+            [
+                "<p lang=\"fr\">Gourette (en occitan béarnais",
+                "<p class=\"note\"><a href=\"https://fr.wikipedia.org/wiki/Gourette\" \
+                 hreflang=\"fr\">Source : Wikipédia, « Gourette » (CC BY-SA)</a></p>",
+            ],
+        ),
+    ] {
+        for text in texts {
+            assert!(page.contains(text), "the station page lacks: {text}");
+        }
+    }
+    // Each page asks its own Wikipedia first, then the one of the country of the station.
+    assert_eq!(received(&asked), ["en", "fr", "es", "fr", "fr"]);
+    // The summary route says the language of the text it found.
+    let summary = json(answer(summaries_from(&endpoint), "/api/summary/gourette/en").await).await;
+    assert_eq!(summary["lang"], "fr");
+}
+
+// A Wikipedia that fails is not "no article": the page does not fall back to another language
+// because of an error, it says that the description is unavailable and is not stored.
+#[tokio::test]
+async fn failing_wikipedia_does_not_lead_to_another_language() {
+    let (endpoint, calls) = wikipedia_stand_in(StatusCode::INTERNAL_SERVER_ERROR, "").await;
+
+    let response = answer(site_from(NOWHERE, &endpoint), "/en/resort/gourette").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_NONE)
+    );
+    assert!(
+        text(response)
+            .await
+            .contains("<p>Description unavailable.</p>")
+    );
+    assert_eq!(calls_of(&calls).len(), 1, "one request, no other language");
+}
+
+// An answer of the wrong Wikipedia is refused: a page in English never links to another host
+// than en.wikipedia.org for a text it calls English.
+#[tokio::test]
+async fn summary_of_another_host_than_the_wikipedia_asked_is_refused() {
+    let (endpoint, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+
+    let response = answer(summaries_from(&endpoint), "/api/summary/gourette/en").await;
+    let summary = json(response).await;
+
+    // The stand-in gives the French article to every language: only the French request keeps it.
+    assert_eq!(summary["lang"], "fr");
+    assert_eq!(summary["url"], "https://fr.wikipedia.org/wiki/Gourette");
 }

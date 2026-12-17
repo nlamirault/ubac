@@ -1,0 +1,7 @@
+<link rel="canonical" href="{{ frame.url }}">
+{% for alternate in frame.alternates %}<link rel="alternate" hreflang="{{ alternate.hreflang }}" href="{{ alternate.href }}">
+{% endfor %}<meta property="og:type" content="website">
+<meta property="og:url" content="{{ frame.url }}">
+<meta property="og:locale" content="{{ frame.og_locale }}">
+{% for locale in frame.og_alternates %}<meta property="og:locale:alternate" content="{{ locale }}">
+{% endfor %}{% include "icons.html" %}

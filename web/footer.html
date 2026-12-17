@@ -1,0 +1,5 @@
+<footer><div class="page">
+<span><b>ubac</b> · {{ t.footer_tagline }}</span>
+<span>© OpenStreetMap, OpenSkiData (ODbL), OpenSnowMap, Open-Meteo, Mapterhorn. <a href="{{ frame.about }}">{{ t.nav_about }}</a></span>
+<nav class="langues" aria-label="{{ t.language_switch_label }}"><svg class="icone" aria-hidden="true"><use href="#i-langue"/></svg>{% for link in frame.switch %}<a href="{{ link.href }}" lang="{{ link.code }}" hreflang="{{ link.code }}"{% if link.current %} aria-current="true"{% endif %}>{{ link.label }}</a>{% endfor %}</nav>
+</div></footer>

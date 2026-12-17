@@ -5,14 +5,13 @@
 //!
 //! The pages were first written by scripts, with `toLocaleString('fr-FR')` and
 //! `toLocaleDateString('fr-FR')`. These functions give the same texts, character for character:
-//! the tests below hold what Node.js 26 answered on 2026-12-15.
+//! the tests below hold what Node.js 26 answered on 2026-12-15 for French, and on 2026-12-17 for
+//! `en-GB` and `es-ES`. Every function that writes a text takes the language of the page.
+use crate::i18n::{Lang, Messages, fill, messages, plural};
 use core::cmp::Ordering;
 
 /// What stands for a value that Open-Meteo did not give: an en dash, never a zero.
 pub(crate) const MISSING: &str = "–";
-
-/// Separator of the thousands in French: a narrow no-break space.
-const THOUSANDS: char = '\u{202f}';
 
 /// Nearest integer of `value`, a half going up: 2.5 gives 3 and -2.5 gives -2, as `Math.round`
 /// does. `f64::round` sends a half away from zero and would give -3.
@@ -27,60 +26,66 @@ fn rounded(value: f64) -> i64 {
     nearest as i64
 }
 
-/// `value` written in French, its thousands apart: `1 850`, `-1 234`.
-pub(crate) fn grouped(value: i64) -> String {
+/// `value` written in `lang`, its thousands apart: `1 850` in French, `1,850` in English, and
+/// in Spanish `1850` but `12.345`.
+pub(crate) fn grouped(lang: Lang, value: i64) -> String {
+    let grouping = lang.grouping();
     let digits = value.unsigned_abs().to_string();
     let mut text = String::with_capacity(digits.len() + digits.len() / 3 + 1);
     if value < 0 {
         text.push('-');
     }
     for (position, digit) in digits.chars().enumerate() {
-        if position > 0 && (digits.len() - position).is_multiple_of(3) {
-            text.push(THOUSANDS);
+        let apart = digits.len() >= grouping.from_digits
+            && position > 0
+            && (digits.len() - position).is_multiple_of(3);
+        if apart {
+            text.push(grouping.separator);
         }
         text.push(digit);
     }
     text
 }
 
-/// A figure as a whole number written in French, or a dash when it is missing.
-pub(crate) fn number(value: Option<f64>) -> String {
-    value.map_or_else(|| MISSING.to_owned(), |value| grouped(rounded(value)))
+/// A figure as a whole number written in `lang`, or a dash when it is missing.
+pub(crate) fn number(lang: Lang, value: Option<f64>) -> String {
+    value.map_or_else(|| MISSING.to_owned(), |value| grouped(lang, rounded(value)))
 }
 
 /// A figure with `sign` in front; a missing value keeps its dash alone, without the sign.
-pub(crate) fn signed(sign: &str, value: Option<f64>) -> String {
+pub(crate) fn signed(lang: Lang, sign: &str, value: Option<f64>) -> String {
     match value {
-        Some(_) => format!("{sign}{}", number(value)),
-        None => number(value),
+        Some(_) => format!("{sign}{}", number(lang, value)),
+        None => number(lang, value),
     }
 }
 
 /// Two temperatures in °C, the lowest first: `-3 / 4 °C`.
-pub(crate) fn temperatures(lowest: Option<f64>, highest: Option<f64>) -> String {
-    format!("{} / {} °C", number(lowest), number(highest))
+pub(crate) fn temperatures(lang: Lang, lowest: Option<f64>, highest: Option<f64>) -> String {
+    format!("{} / {} °C", number(lang, lowest), number(lang, highest))
 }
 
-/// A WMO weather code as one word.
-pub(crate) fn sky(code: Option<u64>) -> &'static str {
+/// A WMO weather code as one word of `lang`.
+pub(crate) fn sky(lang: Lang, code: Option<u64>) -> &'static str {
+    let t = messages(lang);
     match code {
         None => MISSING,
-        Some(0) => "Soleil",
-        Some(1..=3) => "Nuages",
-        Some(4..=48) => "Brouillard",
-        Some(71..=77 | 85 | 86) => "Neige",
-        Some(95..) => "Orage",
-        Some(_) => "Pluie",
+        Some(0) => t.sky_sun,
+        Some(1..=3) => t.sky_clouds,
+        Some(4..=48) => t.sky_fog,
+        Some(71..=77 | 85 | 86) => t.sky_snow,
+        Some(95..) => t.sky_storm,
+        Some(_) => t.sky_rain,
     }
 }
 
 /// A WMO weather code as one word, or `None` without a code: the caller leaves the sky out.
-pub(crate) fn known_sky(code: Option<u64>) -> Option<&'static str> {
-    code.map(|code| sky(Some(code)))
+pub(crate) fn known_sky(lang: Lang, code: Option<u64>) -> Option<&'static str> {
+    code.map(|code| sky(lang, Some(code)))
 }
 
 /// Name of the icon of a WMO weather code, in the ranges of [`sky`]: the `<symbol>` of
-/// `web/icones.html` whose id is `i-` and this name. `None` without a code.
+/// `web/icons.html` whose id is `i-` and this name. `None` without a code.
 pub(crate) fn sky_icon(code: Option<u64>) -> Option<&'static str> {
     Some(match code? {
         0 => "soleil",
@@ -92,10 +97,10 @@ pub(crate) fn sky_icon(code: Option<u64>) -> Option<&'static str> {
     })
 }
 
-/// A figure as a whole number written in French with its unit, such as `2 770 m`. `None` when
+/// A figure as a whole number written in `lang` with its unit, such as `2 770 m`. `None` when
 /// the figure is missing: the caller leaves the measure out, with neither a dash nor a zero.
-pub(crate) fn with_unit(value: Option<f64>, unit: &str) -> Option<String> {
-    value.map(|value| format!("{} {unit}", grouped(rounded(value))))
+pub(crate) fn with_unit(lang: Lang, value: Option<f64>, unit: &str) -> Option<String> {
+    value.map(|value| format!("{} {unit}", grouped(lang, rounded(value))))
 }
 
 /// The new snow of the coming days, as the headline of a week: a large figure and the sentence
@@ -110,24 +115,36 @@ pub(crate) struct SnowHeadline {
 /// Headline of `total_cm` of new snow over `days` days. `peak` is the snowfall of the day with
 /// the most snow and its date (`YYYY-MM-DD`): it is named when it rounds to a centimetre at
 /// least. A total that rounds to zero is said in words, never as `0 cm`.
-pub(crate) fn snow_headline(total_cm: f64, days: usize, peak: Option<(f64, &str)>) -> SnowHeadline {
-    let span = format!("{days} jour{}", plural(days));
+pub(crate) fn snow_headline(
+    lang: Lang,
+    total_cm: f64,
+    days: usize,
+    peak: Option<(f64, &str)>,
+) -> SnowHeadline {
+    let t = messages(lang);
+    let span = fill(
+        plural(lang, days, t.days_one, t.days_other),
+        &[("count", &days.to_string())],
+    );
     if rounded(total_cm) <= 0 {
         return SnowHeadline {
             figure: None,
-            sentence: format!("Aucune chute de neige prévue sur {span}."),
+            sentence: fill(t.no_snowfall, &[("span", &span)]),
         };
     }
     let sentence = match peak.filter(|(fall, _)| rounded(*fall) > 0) {
-        Some((fall, date)) => format!(
-            "en {span}, dont {} cm {}.",
-            grouped(rounded(fall)),
-            weekday(date)
+        Some((fall, date)) => fill(
+            t.snowfall_peak,
+            &[
+                ("span", &span),
+                ("fall", &grouped(lang, rounded(fall))),
+                ("day", weekday(lang, date)),
+            ],
         ),
-        None => format!("en {span}."),
+        None => fill(t.snowfall, &[("span", &span)]),
     };
     SnowHeadline {
-        figure: Some(format!("{} cm", grouped(rounded(total_cm)))),
+        figure: Some(format!("{} cm", grouped(lang, rounded(total_cm)))),
         sentence,
     }
 }
@@ -156,21 +173,19 @@ pub(crate) fn highest(values: impl IntoIterator<Item = Option<f64>>) -> Option<f
     )
 }
 
-/// `s` after a count above one: `1 station`, `2 stations`.
-pub(crate) fn plural(count: usize) -> &'static str {
-    if count > 1 { "s" } else { "" }
+/// Days of the week in the language of `t`, Monday first, each as it is written in the middle
+/// of a sentence (`mardi`, `Tuesday`, `martes`) with its short form.
+const fn weekdays(t: &Messages) -> [(&'static str, &'static str); 7] {
+    [
+        (t.monday, t.monday_short),
+        (t.tuesday, t.tuesday_short),
+        (t.wednesday, t.wednesday_short),
+        (t.thursday, t.thursday_short),
+        (t.friday, t.friday_short),
+        (t.saturday, t.saturday_short),
+        (t.sunday, t.sunday_short),
+    ]
 }
-
-/// Days of the week in French, Monday first, with their short form.
-const WEEKDAYS: [(&str, &str); 7] = [
-    ("lundi", "lun."),
-    ("mardi", "mar."),
-    ("mercredi", "mer."),
-    ("jeudi", "jeu."),
-    ("vendredi", "ven."),
-    ("samedi", "sam."),
-    ("dimanche", "dim."),
-];
 
 /// Number of days of `month` in `year`.
 fn days_in_month(year: i64, month: i64) -> i64 {
@@ -212,22 +227,24 @@ fn weekday_and_day(date: &str) -> Option<(usize, i64)> {
     Some((weekday, day))
 }
 
-/// Short form of a day, such as `mar. 15`. A text that is no day is given back as it is.
-pub(crate) fn short_day(date: &str) -> String {
+/// Short form of a day, such as `mar. 15`, `Tue 15` or `mar 15`. A text that is no day is given
+/// back as it is.
+pub(crate) fn short_day(lang: Lang, date: &str) -> String {
     match weekday_and_day(date) {
-        Some((weekday, day)) => format!("{} {day}", WEEKDAYS[weekday].1),
+        Some((weekday, day)) => format!("{} {day}", weekdays(messages(lang))[weekday].1),
         None => date.to_owned(),
     }
 }
 
-/// Day of the week in lowercase, such as `mardi`. A text that is no day is given back as it is.
-pub(crate) fn weekday(date: &str) -> &str {
-    weekday_and_day(date).map_or(date, |(weekday, _)| WEEKDAYS[weekday].0)
+/// Day of the week as a sentence holds it, such as `mardi` or `Tuesday`. A text that is no day
+/// is given back as it is.
+pub(crate) fn weekday(lang: Lang, date: &str) -> &str {
+    weekday_and_day(date).map_or(date, |(weekday, _)| weekdays(messages(lang))[weekday].0)
 }
 
 /// Day of the week with its capital, such as `Mardi`.
-pub(crate) fn long_day(date: &str) -> String {
-    let name = weekday(date);
+pub(crate) fn long_day(lang: Lang, date: &str) -> String {
+    let name = weekday(lang, date);
     let mut letters = name.chars();
     match letters.next() {
         Some(first) => first.to_uppercase().chain(letters).collect(),
@@ -238,10 +255,15 @@ pub(crate) fn long_day(date: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        SnowHeadline, grouped, highest, highest_first, known_sky, leads, long_day, number, plural,
+        SnowHeadline, grouped, highest, highest_first, known_sky, leads, long_day, number,
         short_day, signed, sky, sky_icon, snow_headline, temperatures, weekday, with_unit,
     };
+    use crate::i18n::Lang;
     use core::cmp::Ordering;
+
+    const FR: Lang = Lang::Fr;
+    const EN: Lang = Lang::En;
+    const ES: Lang = Lang::Es;
 
     #[test]
     fn number_is_rounded_to_the_nearest_integer_a_half_going_up() {
@@ -258,51 +280,51 @@ mod tests {
             (-2.6, "-3"),
             (0.499_999_999_999_999_94, "0"),
         ] {
-            assert_eq!(number(Some(value)), expected, "{value}");
+            assert_eq!(number(FR, Some(value)), expected, "{value}");
         }
     }
 
     #[test]
     fn number_never_writes_a_negative_zero() {
         for value in [-0.0, -0.2, -0.5, f64::NAN] {
-            assert_eq!(number(Some(value)), "0", "{value}");
+            assert_eq!(number(FR, Some(value)), "0", "{value}");
         }
     }
 
     #[test]
     fn number_sets_the_thousands_apart_with_a_narrow_no_break_space() {
-        assert_eq!(number(Some(999.0)), "999");
-        assert_eq!(number(Some(1850.0)), "1\u{202f}850");
-        assert_eq!(number(Some(-1234.5)), "-1\u{202f}234");
-        assert_eq!(grouped(1_234_567), "1\u{202f}234\u{202f}567");
-        assert_eq!(grouped(100_000), "100\u{202f}000");
-        assert_eq!(grouped(-5), "-5");
+        assert_eq!(number(FR, Some(999.0)), "999");
+        assert_eq!(number(FR, Some(1850.0)), "1\u{202f}850");
+        assert_eq!(number(FR, Some(-1234.5)), "-1\u{202f}234");
+        assert_eq!(grouped(FR, 1_234_567), "1\u{202f}234\u{202f}567");
+        assert_eq!(grouped(FR, 100_000), "100\u{202f}000");
+        assert_eq!(grouped(FR, -5), "-5");
         assert_eq!(
-            grouped(i64::MIN),
+            grouped(FR, i64::MIN),
             "-9\u{202f}223\u{202f}372\u{202f}036\u{202f}854\u{202f}775\u{202f}808"
         );
     }
 
     #[test]
     fn missing_number_is_a_dash_without_its_sign() {
-        assert_eq!(number(None), "–");
-        assert_eq!(signed("+", None), "–");
-        assert_eq!(signed("", None), "–");
+        assert_eq!(number(FR, None), "–");
+        assert_eq!(signed(FR, "+", None), "–");
+        assert_eq!(signed(FR, "", None), "–");
     }
 
     #[test]
     fn signed_number_carries_its_sign_in_front() {
-        assert_eq!(signed("+", Some(12.4)), "+12");
-        assert_eq!(signed("+", Some(0.0)), "+0");
-        assert_eq!(signed("", Some(35.0)), "35");
-        assert_eq!(signed("+", Some(1200.0)), "+1\u{202f}200");
+        assert_eq!(signed(FR, "+", Some(12.4)), "+12");
+        assert_eq!(signed(FR, "+", Some(0.0)), "+0");
+        assert_eq!(signed(FR, "", Some(35.0)), "35");
+        assert_eq!(signed(FR, "+", Some(1200.0)), "+1\u{202f}200");
     }
 
     #[test]
     fn temperatures_are_written_lowest_first_with_their_unit() {
-        assert_eq!(temperatures(Some(-3.6), Some(3.2)), "-4 / 3 °C");
-        assert_eq!(temperatures(None, Some(5.7)), "– / 6 °C");
-        assert_eq!(temperatures(None, None), "– / – °C");
+        assert_eq!(temperatures(FR, Some(-3.6), Some(3.2)), "-4 / 3 °C");
+        assert_eq!(temperatures(FR, None, Some(5.7)), "– / 6 °C");
+        assert_eq!(temperatures(FR, None, None), "– / – °C");
     }
 
     #[test]
@@ -332,22 +354,25 @@ mod tests {
             (99, "Orage"),
             (1000, "Orage"),
         ] {
-            assert_eq!(sky(Some(code)), expected, "code {code}");
+            assert_eq!(sky(FR, Some(code)), expected, "code {code}");
         }
-        assert_eq!(sky(None), "–");
+        assert_eq!(sky(FR, None), "–");
     }
 
     #[test]
     fn missing_measure_has_no_text_at_all() {
         assert_eq!(
-            with_unit(Some(2770.0), "m").as_deref(),
+            with_unit(FR, Some(2770.0), "m").as_deref(),
             Some("2\u{202f}770 m")
         );
-        assert_eq!(with_unit(Some(58.7), "km/h").as_deref(), Some("59 km/h"));
-        assert_eq!(with_unit(Some(-0.4), "°C").as_deref(), Some("0 °C"));
-        assert_eq!(with_unit(None, "m"), None);
-        assert_eq!(known_sky(Some(73)), Some("Neige"));
-        assert_eq!(known_sky(None), None);
+        assert_eq!(
+            with_unit(FR, Some(58.7), "km/h").as_deref(),
+            Some("59 km/h")
+        );
+        assert_eq!(with_unit(FR, Some(-0.4), "°C").as_deref(), Some("0 °C"));
+        assert_eq!(with_unit(FR, None, "m"), None);
+        assert_eq!(known_sky(FR, Some(73)), Some("Neige"));
+        assert_eq!(known_sky(FR, None), None);
     }
 
     #[test]
@@ -360,7 +385,7 @@ mod tests {
             ("Neige", "neige"),
             ("Orage", "orage"),
         ] {
-            for code in (0..=100).filter(|code| sky(Some(*code)) == word) {
+            for code in (0..=100).filter(|code| sky(FR, Some(*code)) == word) {
                 assert_eq!(sky_icon(Some(code)), Some(icon), "code {code}");
             }
         }
@@ -370,32 +395,32 @@ mod tests {
     #[test]
     fn snow_headline_gives_the_total_and_names_the_peak_day() {
         assert_eq!(
-            snow_headline(132.09, 7, Some((47.46, "2026-12-21"))),
+            snow_headline(FR, 132.09, 7, Some((47.46, "2026-12-21"))),
             SnowHeadline {
                 figure: Some("132 cm".to_owned()),
                 sentence: "en 7 jours, dont 47 cm lundi.".to_owned(),
             }
         );
         assert_eq!(
-            snow_headline(1200.0, 1, Some((1200.0, "2026-12-15"))),
+            snow_headline(FR, 1200.0, 1, Some((1200.0, "2026-12-15"))),
             SnowHeadline {
                 figure: Some("1\u{202f}200 cm".to_owned()),
                 sentence: "en 1 jour, dont 1\u{202f}200 cm mardi.".to_owned(),
             }
         );
         assert_eq!(
-            snow_headline(0.9, 6, Some((0.3, "2026-12-15"))).sentence,
+            snow_headline(FR, 0.9, 6, Some((0.3, "2026-12-15"))).sentence,
             "en 6 jours.",
             "a peak that rounds to zero is not named"
         );
-        assert_eq!(snow_headline(3.0, 7, None).sentence, "en 7 jours.");
+        assert_eq!(snow_headline(FR, 3.0, 7, None).sentence, "en 7 jours.");
     }
 
     #[test]
     fn snow_headline_without_snow_is_a_sentence_and_never_a_zero() {
         for total in [0.0, 0.49] {
             assert_eq!(
-                snow_headline(total, 7, Some((total, "2026-12-15"))),
+                snow_headline(FR, total, 7, Some((total, "2026-12-15"))),
                 SnowHeadline {
                     figure: None,
                     sentence: "Aucune chute de neige prévue sur 7 jours.".to_owned(),
@@ -404,7 +429,7 @@ mod tests {
             );
         }
         assert_eq!(
-            snow_headline(0.0, 1, None).sentence,
+            snow_headline(FR, 0.0, 1, None).sentence,
             "Aucune chute de neige prévue sur 1 jour."
         );
     }
@@ -444,11 +469,89 @@ mod tests {
         assert_eq!(highest_first(Some(1.0), None), Ordering::Less);
     }
 
+    // What `toLocaleString('en-GB')` and `toLocaleString('es-ES')` answer (Node.js 26).
     #[test]
-    fn plural_starts_above_one() {
-        assert_eq!(plural(0), "");
-        assert_eq!(plural(1), "");
-        assert_eq!(plural(2), "s");
+    fn thousands_follow_the_language() {
+        for (value, english, spanish) in [
+            (999, "999", "999"),
+            (1850, "1,850", "1850"),
+            (-1234, "-1,234", "-1234"),
+            (12_345, "12,345", "12.345"),
+            (1_234_567, "1,234,567", "1.234.567"),
+        ] {
+            assert_eq!(grouped(EN, value), english, "{value}");
+            assert_eq!(grouped(ES, value), spanish, "{value}");
+        }
+        assert_eq!(number(EN, Some(2770.4)), "2,770");
+        assert_eq!(with_unit(ES, Some(2770.0), "m").as_deref(), Some("2770 m"));
+        assert_eq!(signed(EN, "+", Some(1200.0)), "+1,200");
+        assert_eq!(number(ES, None), "–");
+    }
+
+    #[test]
+    fn sky_is_named_in_the_language() {
+        let codes = [0, 2, 45, 61, 73, 95];
+
+        let english: Vec<&str> = codes.iter().map(|code| sky(EN, Some(*code))).collect();
+        let spanish: Vec<&str> = codes.iter().map(|code| sky(ES, Some(*code))).collect();
+
+        assert_eq!(english, ["Sun", "Cloud", "Fog", "Rain", "Snow", "Storm"]);
+        assert_eq!(
+            spanish,
+            ["Sol", "Nubes", "Niebla", "Lluvia", "Nieve", "Tormenta"]
+        );
+        assert_eq!(sky(EN, None), "–");
+        assert_eq!(known_sky(ES, None), None);
+    }
+
+    // What `toLocaleDateString` answers for `en-GB` and `es-ES` (Node.js 26, 2026-12-17).
+    #[test]
+    fn days_are_written_in_the_language() {
+        for (date, english, spanish, long_english, long_spanish) in [
+            ("2026-12-14", "Mon 14", "lun 14", "Monday", "Lunes"),
+            ("2026-12-15", "Tue 15", "mar 15", "Tuesday", "Martes"),
+            ("2026-12-16", "Wed 16", "mié 16", "Wednesday", "Miércoles"),
+            ("2026-12-17", "Thu 17", "jue 17", "Thursday", "Jueves"),
+            ("2026-12-18", "Fri 18", "vie 18", "Friday", "Viernes"),
+            ("2026-12-19", "Sat 19", "sáb 19", "Saturday", "Sábado"),
+            ("2026-12-20", "Sun 20", "dom 20", "Sunday", "Domingo"),
+        ] {
+            assert_eq!(short_day(EN, date), english, "{date}");
+            assert_eq!(short_day(ES, date), spanish, "{date}");
+            assert_eq!(long_day(EN, date), long_english, "{date}");
+            assert_eq!(long_day(ES, date), long_spanish, "{date}");
+        }
+        assert_eq!(
+            weekday(EN, "2026-12-15"),
+            "Tuesday",
+            "English keeps its capital"
+        );
+        assert_eq!(weekday(ES, "2026-12-16"), "miércoles");
+        assert_eq!(short_day(EN, "tomorrow"), "tomorrow");
+    }
+
+    #[test]
+    fn snow_headline_is_a_sentence_of_the_language() {
+        assert_eq!(
+            snow_headline(EN, 1320.0, 7, Some((47.46, "2026-12-21"))),
+            SnowHeadline {
+                figure: Some("1,320 cm".to_owned()),
+                sentence: "in 7 days, including 47 cm on Monday.".to_owned(),
+            }
+        );
+        assert_eq!(
+            snow_headline(ES, 132.0, 7, Some((47.46, "2026-12-21"))).sentence,
+            "en 7 días, de ellos 47 cm el lunes."
+        );
+        assert_eq!(
+            snow_headline(EN, 0.0, 1, None).sentence,
+            "No snowfall forecast over 1 day."
+        );
+        assert_eq!(
+            snow_headline(ES, 0.0, 7, None).sentence,
+            "No se prevén nevadas en 7 días."
+        );
+        assert_eq!(snow_headline(ES, 3.0, 1, None).sentence, "en 1 día.");
     }
 
     // What `toLocaleDateString('fr-FR', …)` answers for the week of the recorded forecasts.
@@ -465,9 +568,9 @@ mod tests {
             ("2027-01-01", "ven. 1", "Vendredi"),
             ("2026-03-01", "dim. 1", "Dimanche"),
         ] {
-            assert_eq!(short_day(date), short, "{date}");
-            assert_eq!(long_day(date), long, "{date}");
-            assert_eq!(weekday(date), long.to_lowercase(), "{date}");
+            assert_eq!(short_day(FR, date), short, "{date}");
+            assert_eq!(long_day(FR, date), long, "{date}");
+            assert_eq!(weekday(FR, date), long.to_lowercase(), "{date}");
         }
     }
 
@@ -481,7 +584,7 @@ mod tests {
             ("2028-02-29", "mar. 29"),
             ("2100-03-01", "lun. 1"),
         ] {
-            assert_eq!(short_day(date), short, "{date}");
+            assert_eq!(short_day(FR, date), short, "{date}");
         }
     }
 
@@ -501,10 +604,10 @@ mod tests {
             "+026-12-15",
             "<b>2026</b>",
         ] {
-            assert_eq!(short_day(text), text, "{text:?}");
-            assert_eq!(weekday(text), text, "{text:?}");
+            assert_eq!(short_day(FR, text), text, "{text:?}");
+            assert_eq!(weekday(FR, text), text, "{text:?}");
         }
-        assert_eq!(long_day(""), "");
-        assert_eq!(long_day("demain"), "Demain");
+        assert_eq!(long_day(FR, ""), "");
+        assert_eq!(long_day(FR, "demain"), "Demain");
     }
 }

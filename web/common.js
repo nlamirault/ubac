@@ -2,6 +2,15 @@
 // the lists of every page: what is left here is what needs a browser, the MapLibre map.
 const $ = q => document.querySelector(q);
 
+// The texts a script writes are the ones of the language of the page: the server puts them in
+// the page, as a JSON object, and no script holds a sentence of its own.
+const T = JSON.parse($('main').dataset.messages);
+// Language of the page, for the numbers a script writes.
+const LANG = document.documentElement.lang;
+
+/** `text` with each {name} replaced by the value `values` gives for that name. */
+const fill = (text, values) => text.replace(/\{(\w+)\}/g, (mark, name) => values[name] ?? mark);
+
 /** Crée un élément sans passer par innerHTML : les textes venus du réseau restent du texte. */
 function h(balise, attributs = {}, ...enfants) {
   const e = document.createElement(balise);
@@ -33,7 +42,7 @@ function carteStation(conteneur, lat, lon) {
     // links to the list of elevation models, which their licenses ask to name.
     carte.addSource('relief', {type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 14,
       tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
-      attribution: 'Relief : <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>'});
+      attribution: h('span', {}, T.terrain_credit).innerHTML + ' <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>'});
     carte.addSource('pistes', {type: 'raster', tileSize: 256, maxzoom: 18,
       tiles: [location.origin + '/pistes/{z}/{x}/{y}'], attribution: '© OpenSnowMap'});
     // Hidden on every load: a hidden layer downloads no tile, and the free MapTiler quota is

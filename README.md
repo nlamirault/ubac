@@ -91,43 +91,114 @@ Every answer carries a `Cache-Control` header.
 
 | Route                                                              | `Cache-Control`                       | Worker cache |
 | ------------------------------------------------------------------ | ------------------------------------- | ------------ |
-| `/api/stations`, `/api/stations/{code}`, `/api/meteo/{slug}`       | `public, max-age=1800`                | yes          |
-| `/api/resume/{slug}`                                               | `public, max-age=604800`              | yes          |
-| `/api/pistes/{slug}`                                               | `public, max-age=86400`               | no           |
+| `/api/stations`, `/api/stations/{code}`, `/api/forecast/{slug}`    | `public, max-age=1800`                | yes          |
+| `/api/summary/{slug}`, `/api/summary/{slug}/{lang}`                | `public, max-age=604800`              | yes          |
+| `/api/domain/{slug}`                                               | `public, max-age=86400`               | no           |
 | `/pistes/{z}/{x}/{y}`, `/map/style.json`                           | `public, max-age=86400`               | yes          |
-| `/logo.svg`, `/favicon.svg`, the redirect of `/station/{n}`        | `public, max-age=86400`               | no           |
+| `/logo.svg`, `/favicon.svg`, every permanent redirect              | `public, max-age=86400`               | no           |
+| `/`, the redirect by `Accept-Language`                             | `no-store`, `Vary: Accept-Language`   | no           |
 | `/fonts/{file}`, the three `/maplibre-gl-*` files                  | `public, max-age=31536000, immutable` | no           |
 | the pages, `/style.css`, the scripts                               | `public, max-age=300`                 | no           |
 | a page that lacks its forecast or its summary                      | `no-store`                            | no           |
 | errors, unknown addresses                                          | `no-store`                            | no           |
 
-The pages are `/`, `/a-propos`, `/pays/{code}` and its views, and `/station/{slug}`. The scripts are `/commun.js`,
-shared by the two pages that show a map, `/country.js` and `/station.js`. The home page and the About page have no
-script.
+The pages are `/{lang}/`, `/{lang}/about`, `/{lang}/country/{code}` and its views, and `/{lang}/resort/{slug}`:
+see [Languages and addresses](#languages-and-addresses). The scripts are `/common.js`, shared by the two pages that
+show a map, `/country.js` and `/station.js`. The home page and the About page have no script.
+
+The Worker stores no page, so it never serves a page of one language to a visitor of another. A browser or a proxy
+keeps a page under its whole address, which starts with the language. The summary of a station is the one stored
+answer written in a language, and the language is the last segment of its path.
+
+### Languages and addresses
+
+The site is in French, English and Spanish. The language is the first segment of the path of a page, `/fr/`, `/en/`
+or `/es/`, and the rest of the path is in English, the same in every language. Resort slugs and resort names are not
+translated.
+
+| Address                                  | Page                                                    |
+| ---------------------------------------- | ------------------------------------------------------- |
+| `/`                                      | `307` to `/fr/`, `/en/` or `/es/`, by `Accept-Language` |
+| `/{lang}/`                               | home page                                               |
+| `/{lang}/about`                          | About page                                              |
+| `/{lang}/country/{code}`                 | bulletin of a country, and [its views](#pages)          |
+| `/{lang}/resort/{slug}`                  | page of a resort                                        |
+
+- **`/`** reads `Accept-Language`, takes the language of the site with the highest weight, and French when none
+  matches. It is the only answer that depends on that header, so the only one with `Vary: Accept-Language`, and it is
+  never stored. `/fr` without its slash answers a `308` to `/fr/`. Another first segment, such as `/de/`, is a `404`.
+- **Every page** names its language (`<html lang>`), its canonical URL, the same page in the three languages
+  (`<link rel="alternate" hreflang>`, with whole URLs, and `x-default`: `/` for the home page, the French page for
+  the others) and its Open Graph locale (`og:locale`: `fr_FR`, `en_GB`, `es_ES`, the two others as
+  `og:locale:alternate`). The language switch of the footer leads to the same page, the same view of a country
+  included.
+- **The API and the files have no language**: `/api/stations`, `/api/forecast/{slug}`, `/api/domain/{slug}`,
+  `/style.css`, `/common.js`. `/api/summary/{slug}/{lang}` is the exception; `/api/summary/{slug}` is the French one.
+  The field names of the JSON answers did not change, and some are French words: `nom`, `pays`, `jours`, `neige_cm`,
+  `fraiche_cm`, `vent_kmh`, `meteo`, and the `autre` and `remontee` kinds of `/api/domain/{slug}`.
+
+The addresses of before the languages answer a `308` to their address of today, in French for a page
+(`crates/ubac-web/src/legacy.rs`, and a test that lists them all). One that named nothing is still a `404`.
+
+| Old address                            | Address of today                                                    |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `/a-propos`                            | `/fr/about`                                                         |
+| `/pays/{code}`                         | `/fr/country/{code}`                                                |
+| `/pays/{code}/sol`                     | `/fr/country/{code}/ground`                                         |
+| `/pays/{code}/fraiche/{day}`           | `/fr/country/{code}/fresh/{day}`                                    |
+| `/pays/{code}/sol/{day}`               | `/fr/country/{code}/ground/{day}`                                   |
+| `/station/{slug}`, `/station/{n}`      | `/fr/resort/{slug}`                                                 |
+| `/api/meteo/{slug}`                    | `/api/forecast/{slug}`                                              |
+| `/api/pistes/{slug}`                   | `/api/domain/{slug}`                                                |
+| `/api/resume/{slug}`                   | `/api/summary/{slug}`                                               |
+| `/commun.js`                           | `/common.js`                                                        |
+
+The anchors of the pages are English too (`#countries`, `#features`, `#resorts`, `#map`, `#piste-map`,
+`#week`): a link to an old anchor, such as `/#pays`, reaches the page without its section.
+
+#### Texts
+
+The texts are in `crates/ubac-web/src/i18n/`: one file per language, `fr.rs`, `en.rs` and `es.rs`, each a constant
+of the type `Messages`, whose fields are the keys. The files are compiled into the binary: the Worker reads no file
+and parses nothing at run time, and the mechanism adds no dependency. A key that a language lacks does not compile.
+The tests check what the compiler cannot: no empty text, the same `{placeholders}` in the three languages, no markup,
+and no text left in a template or a script of `web/`. A template writes `{{ t.key }}`; a script reads the few texts
+it writes from the `data-messages` attribute of `<main>`. `crates/ubac-web/src/format.rs` writes the numbers, the
+dates and the plurals of each language.
+
+To add a text, add its key to `Messages` in `i18n.rs` and its text to the three files. To add a language, add it to
+`Lang` in `crates/ubac-core/src/lang.rs` (code, Open Graph locale, plural rule, number grouping), add its catalogue
+and its `data/countries-{lang}.json` (CLDR), and follow the compiler.
+
+A resort page shows the introduction of the Wikipedia article of its language. When that Wikipedia has no article,
+it shows the one of the language of the country of the resort, then of the others, sets the `lang` of the text and
+says so: "Text in French: Wikipedia has no article in English." A Wikipedia that fails is not a missing article: the
+page then says that the description is unavailable, in its own language.
 
 ### Pages
 
 The server writes the pages: the HTML that leaves it already holds the figures, the dates, the sentences and the
 lists. The templates are the files of `web/`, compiled into the binary by [Askama](https://askama.rs) (`crates/ubac-web/askama.toml`
 names the folder), which escapes every value it writes. `crates/ubac-web/src/format.rs` holds the rules of the texts (rounding,
-signs, French numbers and dates, sky), and `crates/ubac-web/src/pages/` builds what each page shows.
+signs, numbers and dates of each language, sky), and `crates/ubac-web/src/pages/` builds what each page shows.
 
 A script does only what needs a browser: the map and its markers on a country page, with the search field; the map,
-its 3D view and the pistes (`/api/pistes/{slug}`) on a station page. Without JavaScript every page still shows its
+its 3D view and the pistes (`/api/domain/{slug}`) on a station page. Without JavaScript every page still shows its
 forecast, and the measures and the days of a country are links:
 
-| Address                          | View                                          |
-| -------------------------------- | --------------------------------------------- |
-| `/pays/{code}`                   | fresh snow, today                             |
-| `/pays/{code}/sol`               | snow on the ground, today                     |
-| `/pays/{code}/{measure}/{day}`   | `fraiche` or `sol`, day 1 to 6 after today    |
+| Address                                  | View                                        |
+| ---------------------------------------- | ------------------------------------------- |
+| `/{lang}/country/{code}`                 | fresh snow, today                           |
+| `/{lang}/country/{code}/ground`          | snow on the ground, today                   |
+| `/{lang}/country/{code}/{measure}/{day}` | `fresh` or `ground`, day 1 to 6 after today |
 
-Each view has one address: `/pays/fr/fraiche` and `/pays/fr/sol/0` answer a `308` to the short form, another measure
-or day a `404`. Every view names `/pays/{code}` as its canonical URL. A query string changes nothing.
+Each view has one address: `/fr/country/fr/fresh` and `/fr/country/fr/ground/0` answer a `308` to the short form,
+another measure or day a `404`. Every view names `/{lang}/country/{code}` as its canonical URL. A query string
+changes nothing. The names of the measures are the same in every language.
 
 A page asks Open-Meteo, and Wikipedia for a station, as the `/api/` routes do, and on Cloudflare it reads and fills
-the same Worker cache entries: `/pays/fr` uses the stored answer of `/api/stations/fr`, `/station/gourette` those of
-`/api/meteo/gourette` and `/api/resume/gourette`. The page itself is not stored. It waits 4 seconds for Open-Meteo
+the same Worker cache entries: `/en/country/fr` uses the stored answer of `/api/stations/fr`, `/en/resort/gourette`
+those of `/api/forecast/gourette` and `/api/summary/gourette/en`. The page itself is not stored. It waits 4 seconds for Open-Meteo
 and 3 seconds for Wikipedia. When a service fails, the page still answers `200` with its frame, "Prévisions
 indisponibles" or "Description indisponible." in place of the block that failed, the other block as usual, and
 `no-store`, so that no cache keeps it. A station without an article is not a failure.
@@ -135,15 +206,15 @@ indisponibles" or "Description indisponible." in place of the block that failed,
 A station page asks Open-Meteo once, with its own query: the series of the bulletins, plus the current conditions
 (`current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height`), the gusts of each day
 (`wind_gusts_10m_max`) and the altitude of the 0 °C level (`freezing_level_height`, hourly, read at noon), over 14
-days. `/api/meteo/{slug}` answers that forecast, with a `version` that changes with its shape: a stored answer of
+days. `/api/forecast/{slug}` answers that forecast, with a `version` that changes with its shape: a stored answer of
 another version is asked again. The home page, the country pages and `/api/stations` keep their query, their seven
 days and their JSON. The days whose gusts go above 60 km/h are marked "Vent fort" (`STRONG_GUST_KMH`).
 
-`/a-propos`, the About page, lists the data sources of the maps, the pistes and the forecasts: what each one gives,
+`/{lang}/about`, the About page, lists the data sources of the maps, the pistes and the forecasts: what each one gives,
 its license and the credit it asks for. It asks no other service, so it is always complete. A new data source goes
-into `web/a-propos.html` and into the test of `crates/ubac-web/src/pages.rs` that reads the list.
+into `web/about.html`, with its texts in the three catalogues, and into the test of `crates/ubac-web/src/pages.rs` that reads the list.
 
-The `/api/` routes are all kept. The pages call `/api/pistes/{slug}` only; the others stay as a JSON form of the
+The `/api/` routes are all kept. The pages call `/api/domain/{slug}` only; the others stay as a JSON form of the
 same data.
 
 On Cloudflare, the Worker keeps the answers of the routes that call another service (Open-Meteo,
@@ -153,18 +224,19 @@ answers carry `x-ubac-cache: hit` when they come from the cache and `x-ubac-cach
 upstream:
 
 ```sh
-curl -sI https://<host>/api/meteo/gourette | grep -i x-ubac-cache
+curl -sI https://<host>/api/forecast/gourette | grep -i x-ubac-cache
 ```
 
-`/api/pistes/{slug}` and `/api/resume/{slug}` answer the pistes and the summary of a station, so the browser calls
+`/api/domain/{slug}` and `/api/summary/{slug}/{lang}` answer the pistes and the summary of a station, so the browser calls
 the site only:
 
-- `/api/pistes/{slug}` answers the kilometres of each kind of way and the ways themselves (name, kind, line). The
+- `/api/domain/{slug}` answers the kilometres of each kind of way and the ways themselves (name, kind, line). The
   answer is the domain file of the station, which is in the binary: see [Ski domains](#ski-domains). The server asks
   no other service for it, and a browser keeps it a day.
-- `/api/resume/{slug}` answers the title, the introduction and the address of the article the
-  [French Wikipedia](https://fr.wikipedia.org/w/api.php) finds (text under CC BY-SA, credited on the page with a
-  link to the article). It is kept a week, in the browser and in the Worker cache. A failure is a `502`, a station
+- `/api/summary/{slug}/{lang}` answers the title, the introduction, the address and the language (`lang`) of the
+  article the Wikipedia of that language finds, at `https://{lang}.wikipedia.org/w/api.php`, or of the next language
+  that has one (text under CC BY-SA, credited on the page with a link to the article). The server refuses an article
+  whose address is not on the Wikipedia it asked. It is kept a week, in the browser and in the Worker cache. A failure is a `502`, a station
   without an article a `404`; neither is stored, and the page then shows "Description indisponible." The route waits
   10 seconds for Wikipedia.
 - Every request to another service carries `User-Agent: ubac/<version> (https://github.com/nlamirault/ubac)`.
@@ -205,7 +277,8 @@ The policy, built by `content_security_policy` in `crates/ubac-web/src/security.
 The map sources are `https://tiles.basemaps.cartocdn.com`, the one host the Carto style names for its tiles, sprite
 and glyphs, and `https://tiles.mapterhorn.com`, the [Mapterhorn](https://mapterhorn.com/) terrain tiles of the 3D
 view, plus the MapTiler satellite tiles when the server has a [MapTiler key](#maptiler-key). The browser calls no
-other service: the server asks Open-Meteo and Wikipedia.
+other service: the server asks Open-Meteo and the three Wikipedias, so the policy names none of them and did not
+change with the languages.
 
 To keep `script-src` and `style-src` at `'self'`:
 
@@ -217,7 +290,7 @@ To keep `script-src` and `style-src` at `'self'`:
   name and fails before a browser does.
 
 A policy is only proven in a browser. After a change to the policy, to the map or to MapLibre, run `make run`, load
-`/`, `/pays/fr`, `/pays/fr/sol/2` and `/station/gourette`, switch the station map to the 3D view and to the
+`/fr/`, `/en/country/fr`, `/es/country/fr/ground/2` and `/en/resort/gourette`, switch the station map to the 3D view and to the
 satellite view, and check that the console shows no `Content-Security-Policy` message.
 
 ### Carto key

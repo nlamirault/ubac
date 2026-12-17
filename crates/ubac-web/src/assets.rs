@@ -10,7 +10,7 @@ use axum::{
 };
 
 /// Script shared by the pages that show a map, as it is served.
-pub(crate) const SCRIPT_COMMUN: &str = include_str!("../../../web/commun.js");
+pub(crate) const SCRIPT_COMMON: &str = include_str!("../../../web/common.js");
 
 /// A text file embedded in the binary, with its `Content-Type` and `Cache-Control` headers.
 pub(crate) type Text = ([(header::HeaderName, &'static str); 2], &'static str);
@@ -90,8 +90,8 @@ fn script(cache_control: &'static str, source: &'static str) -> Text {
 
 /// Script shared by the country page and the station page: the MapLibre map. It holds no key: the
 /// map loads its style from /map/style.json.
-pub(crate) async fn commun() -> Text {
-    script(CACHE_SITE, SCRIPT_COMMUN)
+pub(crate) async fn common_script() -> Text {
+    script(CACHE_SITE, SCRIPT_COMMON)
 }
 
 /// Script of a country page: the search box and the map of its stations. The script of each page
@@ -118,7 +118,7 @@ pub(crate) async fn maplibre_script() -> Text {
     )
 }
 
-/// Worker of MapLibre, started by `carteStation` in `commun.js`.
+/// Worker of MapLibre, started by `carteStation` in `common.js`.
 pub(crate) async fn maplibre_worker() -> Text {
     script(
         CACHE_YEAR,
@@ -139,11 +139,11 @@ pub(crate) async fn maplibre_style() -> Text {
 
 #[cfg(test)]
 mod tests {
-    use super::commun;
+    use super::common_script;
 
     #[tokio::test]
     async fn shared_script_holds_no_key_and_no_placeholder() {
-        let (_, script) = commun().await;
+        let (_, script) = common_script().await;
 
         assert!(!script.contains("__"), "a placeholder was left in place");
         assert!(!script.contains("CLE_CARTO"), "the key constant is back");
@@ -158,7 +158,7 @@ mod tests {
     // The server writes the names of the countries into the pages: no script holds a list.
     #[tokio::test]
     async fn shared_script_holds_no_list_of_countries() {
-        let (_, script) = commun().await;
+        let (_, script) = common_script().await;
 
         assert!(
             !script.contains("const PAYS"),

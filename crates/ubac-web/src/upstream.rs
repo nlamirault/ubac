@@ -50,7 +50,8 @@ pub(crate) struct Upstream {
     pub(crate) style_endpoint: String,
     /// Address of the Open-Meteo forecast API.
     pub(crate) forecast_endpoint: String,
-    /// Address of the MediaWiki Action API of Wikipedia.
+    /// Address of the MediaWiki Action API of Wikipedia, where `{lang}` stands for the code of
+    /// the language asked.
     pub(crate) wikipedia_endpoint: String,
 }
 

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="{{ frame.lang }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111315">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>{{ title }}</title>
+<link rel="stylesheet" href="/maplibre-gl-4.7.1.css">
+<link rel="stylesheet" href="/style.css">
+<meta name="description" content="{{ description }}">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+{% include "head.html" %}
+<header class="bandeau"><div class="page">
+<nav aria-label="{{ t.nav_label }}">
+<a class="logo" href="{{ frame.home }}"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
+<a href="#resorts">{{ t.nav_resorts }}</a>
+<a href="#map">{{ t.nav_map }}</a>
+<a href="{{ frame.about }}">{{ t.nav_about }}</a>
+{% include "switch.html" %}
+<a class="appel" href="#map">{{ t.open_map }} ›</a>
+</nav>
+<div class="heros">
+<div>
+<div class="selecteur" role="group" aria-label="{{ t.nav_countries }}">{% for link in countries %}<a href="{{ link.href }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a>{% endfor %}</div>
+<h1 class="accroche">{{ headline }} <em>{{ t.country_headline_em }}</em></h1>
+<p class="chapeau">{{ t.country_lead }}</p>
+<div class="boite">
+<label class="cache" for="q">{{ t.search_label }}</label>
+<input id="q" type="search" placeholder="{{ t.search_placeholder }}" autocomplete="off" hidden>
+<a class="bouton" href="#resorts">{{ t.see_resorts }}</a>
+</div>
+{% if let Some(figures) = figures %}<div class="stats">
+<div><b>{{ figures.highest_ground }}</b><span>{{ t.stat_highest_ground }}</span></div>
+<div><b>{{ figures.station_count }}</b><span>{{ t.stat_resorts }}</span></div>
+<div><b>{{ figures.highest_fresh }}</b><span>{{ t.stat_highest_fresh }}</span></div>
+</div>
+</div>
+<div class="fiche">
+<p class="surtitre">{{ t.bulletin_today }}</p>
+<p class="jour">{{ figures.day }}</p>
+<div class="tuiles">
+<div><span>{{ measure }}</span><b aria-hidden="true">{{ figures.figure }}<small>cm</small></b></div>
+<div><span>{{ t.temperatures }}</span><b>{{ figures.temperatures }}</b></div>
+</div>
+<p id="detail">{{ figures.detail }}</p>
+<p class="note">{{ t.forecast_note }}</p>
+</div>
+</div>
+<div class="reglages">
+<div class="filtres" role="group" aria-label="{{ t.measure_label }}">{% for link in figures.measures %}<a href="{{ link.href }}"{% if link.current %} aria-current="true"{% endif %}>{{ link.label }}</a>{% endfor %}</div>
+<div class="onglets" role="group" aria-label="{{ t.day_label }}">{% for link in figures.days %}<a href="{{ link.href }}"{% if link.current %} aria-current="true"{% endif %}><span>{{ link.day }}</span><b>{{ link.value }}</b></a>{% endfor %}</div>
+</div>
+</div></header>
+<div class="page ruban"><div><div class="defile">{% for tag in figures.ribbon %}<span>{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}{% for tag in figures.ribbon %}<span class="bis" aria-hidden="true">{{ tag.name }}<b>{{ tag.value }}</b></span>{% endfor %}</div></div></div>
+{% else %}<div class="stats">
+<div><b>–</b><span>{{ t.stat_highest_ground }}</span></div>
+<div><b>–</b><span>{{ t.stat_resorts }}</span></div>
+<div><b>–</b><span>{{ t.stat_highest_fresh }}</span></div>
+</div>
+</div>
+<div class="fiche">
+<p class="surtitre">{{ t.bulletin_today }}</p>
+{% include "error.html" %}
+<div class="tuiles">
+<div><span>{{ measure }}</span><b aria-hidden="true">–<small>cm</small></b></div>
+<div><span>{{ t.temperatures }}</span><b>–</b></div>
+</div>
+<p id="detail"></p>
+<p class="note">{{ t.forecast_note }}</p>
+</div>
+</div>
+<div class="reglages">
+<div class="filtres"></div>
+<div class="onglets"></div>
+</div>
+</div></header>
+<div class="page ruban"><div><div class="defile"></div></div></div>
+{% endif %}
+<main data-messages="{{ script_messages }}">
+<section id="resorts" class="page bloc">
+<div class="entete">
+<div><p class="surtitre">{{ t.catalogue_overline }}</p><h2 class="grand">{{ t.resorts_heading }}</h2></div>
+{% if let Some(figures) = figures %}<p id="compte" role="status" data-sorted="{{ figures.sorted_by }}">{{ figures.count }}</p>
+</div>
+<ol class="cartes" id="liste">
+{% for card in figures.cards %}<li data-lat="{{ card.lat }}" data-lon="{{ card.lon }}" data-valeur="{{ card.marker }}"><a class="station" href="{{ card.href }}"><div class="haut"><b>{{ card.figure }}<small>{{ card.unit }}</small></b><span>{{ card.sky }}</span></div><div class="bas"><div><p class="surtitre">{{ card.overline }}</p><h3>{{ card.name }}</h3></div><div class="trio"><div><span>{{ card.other_name }}</span><b>{{ card.other }}</b></div><div><span>{{ t.temperatures_short }}</span><b>{{ card.temperatures }}</b></div><div><span>{{ t.wind }}</span><b>{{ card.wind }}</b></div></div><span class="suite">{{ t.see_resort_and_runs }} ›</span></div></a></li>
+{% endfor %}</ol>{% else %}<p id="compte" role="status"></p>
+</div>
+<ol class="cartes" id="liste"></ol>{% endif %}
+</section>
+
+<section id="map" class="page bloc"><div class="panneau">
+<div class="entete">
+<div><p class="surtitre">{{ t.map_overline }}</p><h2 class="grand">{{ t.map_heading }}</h2></div>
+<p>{% if let Some(figures) = figures %}{{ figures.map_note }}{% else %}{{ t.map_click_note }}{% endif %}</p>
+</div>
+<div class="carte" id="carte">{% if figures.is_some() %}{{ t.map_loading }}{% else %}{{ t.map_unavailable }}{% endif %}</div>
+<p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
+</div></section>
+</main>
+{% include "footer.html" %}
+<script src="/maplibre-gl-csp-4.7.1.js"></script>
+<script src="/common.js"></script>
+<script src="/country.js"></script>
+</html>

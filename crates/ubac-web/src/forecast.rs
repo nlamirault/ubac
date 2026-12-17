@@ -33,7 +33,7 @@ pub(crate) struct Jour {
 #[derive(Debug, Serialize)]
 pub(crate) struct Bulletin<'a> {
     /// Écrite à plat : slug, nom, pays, lat, lon et alt sont au même niveau que `jours`. Le slug
-    /// sert d'adresse à la fiche, /station/{slug}.
+    /// sert d'adresse à la fiche, /{lang}/resort/{slug}.
     #[serde(flatten)]
     pub(crate) station: &'a Station,
     /// One forecast per day of the answer, in the order of its `dates`.
@@ -50,7 +50,7 @@ pub(crate) struct Reponse<'a> {
 }
 
 /// Forecast of one location, as Open-Meteo answers it. Only the fields the site reads are kept.
-/// It is also what /api/meteo/{slug} sends to the station page, under `meteo`.
+/// It is also what /api/forecast/{slug} sends to the station page, under `meteo`.
 #[derive(Debug, Deserialize, Serialize)]
 struct Forecast {
     /// Conditions at the time of the answer. Only the station query asks for them: the answer to
@@ -437,13 +437,13 @@ pub(crate) async fn api_country(
     bulletin_response(&upstream.forecast_endpoint, &stations).await
 }
 
-/// Version of the answer of /api/meteo/{slug}, which is also what the Worker stores for a station
+/// Version of the answer of /api/forecast/{slug}, which is also what the Worker stores for a station
 /// page. It changes with the shape of the answer: a stored answer of another version is asked
 /// again, never read as this one. Version 2 holds 14 days, the current conditions, the gusts and
 /// the 0 °C level; the answers before it had no version.
 const STATION_WEATHER_VERSION: u32 = 2;
 
-/// Answer of /api/meteo/{slug}: the station and its forecast.
+/// Answer of /api/forecast/{slug}: the station and its forecast.
 #[derive(Debug, Serialize)]
 pub(crate) struct StationWeather<'a> {
     version: u32,
@@ -455,7 +455,7 @@ pub(crate) struct StationWeather<'a> {
     meteo: Forecast,
 }
 
-/// Météo détaillée d'une station, pour sa fiche : /api/meteo/{slug}.
+/// Météo détaillée d'une station, pour sa fiche : /api/forecast/{slug}.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn meteo(
     State(upstream): State<Upstream>,
@@ -681,14 +681,14 @@ pub(crate) async fn page_bulletins(
     Ok(bulletins)
 }
 
-/// What a page reads back from a stored answer of /api/meteo/{slug}: its version and the forecast.
+/// What a page reads back from a stored answer of /api/forecast/{slug}: its version and the forecast.
 #[derive(Debug, Deserialize)]
 struct StoredWeather {
     version: u32,
     meteo: Forecast,
 }
 
-/// The forecast read from `text`, a stored answer of /api/meteo/{slug}. `None` when the text is
+/// The forecast read from `text`, a stored answer of /api/forecast/{slug}. `None` when the text is
 /// not such an answer or is one of another [`STATION_WEATHER_VERSION`], as the 7-day answers
 /// stored before a deployment: the forecast is then asked again.
 fn stored_forecast(text: &str) -> Option<Forecast> {
@@ -697,7 +697,7 @@ fn stored_forecast(text: &str) -> Option<Forecast> {
 }
 
 /// Detailed bulletin of one station over its own days, for its page. `key` is the address of
-/// /api/meteo/{slug}, read and written as [`page_bulletins`] does: a page view costs at most one
+/// /api/forecast/{slug}, read and written as [`page_bulletins`] does: a page view costs at most one
 /// request to Open-Meteo.
 pub(crate) async fn page_station_bulletin(
     endpoint: &str,
