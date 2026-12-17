@@ -86,6 +86,17 @@ const REFERRER_POLICY: &str = "strict-origin-when-cross-origin";
 const PERMISSIONS_POLICY: &str = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), \
     magnetometer=(), microphone=(), payment=(), usb=()";
 
+/// `Permissions-Policy` of the map of every station, the one page with a "near me" button: the
+/// same refusals, but for the position, which the page itself may ask the visitor for. No other
+/// origin may, and no other page of the site.
+const PERMISSIONS_POLICY_WITH_POSITION: &str = "accelerometer=(), camera=(), \
+    geolocation=(self), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+
+/// Marks the answer of a page that may ask the visitor for their position: the handler of the
+/// page puts it in the extensions of its answer, and [`security_headers`] reads it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AsksPosition;
+
 /// Sets the security headers of an answer, over any value already there.
 pub(crate) fn set_security_headers(headers: &mut HeaderMap) {
     headers.insert(
@@ -118,6 +129,12 @@ pub(crate) fn set_security_headers(headers: &mut HeaderMap) {
 /// one rule for all leaves no route to forget.
 pub(crate) async fn security_headers(mut response: Response) -> Response {
     set_security_headers(response.headers_mut());
+    if response.extensions().get::<AsksPosition>().is_some() {
+        response.headers_mut().insert(
+            header::HeaderName::from_static("permissions-policy"),
+            HeaderValue::from_static(PERMISSIONS_POLICY_WITH_POSITION),
+        );
+    }
     response
 }
 
@@ -133,7 +150,7 @@ pub(crate) mod security_tests {
     use crate::forecast::tests_support::{gourette_bulletin, three_bulletins};
     use crate::i18n::{Lang, messages};
     use crate::map::SATELLITE_TILES;
-    use crate::pages::{Choice, page_about, page_accueil, page_pays, page_station};
+    use crate::pages::{Choice, page_about, page_accueil, page_map, page_pays, page_station};
     use crate::router_with;
     use crate::summary::Summary;
     use crate::upstream::Upstream;
@@ -145,17 +162,28 @@ pub(crate) mod security_tests {
     /// Checks that `headers` holds every security header, with the value the site sends.
     /// `context` names the answer in the message of a failure.
     pub(crate) fn assert_security_headers(headers: &HeaderMap, context: &str) {
+        assert_headers(headers, context, "geolocation=()");
+    }
+
+    /// The same check for the map of every station, the one page that may ask for the position
+    /// of the visitor: every other header is the one of the other answers.
+    pub(crate) fn assert_security_headers_with_position(headers: &HeaderMap, context: &str) {
+        assert_headers(headers, context, "geolocation=(self)");
+    }
+
+    /// Checks the security headers of `headers`, with `geolocation` in its `Permissions-Policy`.
+    fn assert_headers(headers: &HeaderMap, context: &str, geolocation: &str) {
         let policy = content_security_policy();
+        let permissions = format!(
+            "accelerometer=(), camera=(), {geolocation}, gyroscope=(), magnetometer=(), \
+             microphone=(), payment=(), usb=()"
+        );
         for (name, expected) in [
             ("content-security-policy", policy.as_str()),
             ("x-content-type-options", "nosniff"),
             ("referrer-policy", "strict-origin-when-cross-origin"),
             ("strict-transport-security", "max-age=31536000"),
-            (
-                "permissions-policy",
-                "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), \
-                 microphone=(), payment=(), usb=()",
-            ),
+            ("permissions-policy", permissions.as_str()),
             ("x-frame-options", "DENY"),
         ] {
             let values: Vec<&str> = headers
@@ -256,6 +284,11 @@ pub(crate) mod security_tests {
                 page_station(Lang::Fr, "gourette", origin, None, None),
             ),
             ("about.html", page_about(Lang::Fr, origin)),
+            ("map.html", page_map(Lang::Fr, origin, ground, Some(&all))),
+            (
+                "map.html without forecast",
+                page_map(Lang::Fr, origin, Choice::default(), None),
+            ),
         ]
         .into_iter()
         .map(|(name, page)| (name, page.expect("should write the page")))
@@ -296,6 +329,10 @@ pub(crate) mod security_tests {
             ("GET", "/home.js", not_found),
             ("GET", "/country.js", ok),
             ("GET", "/station.js", ok),
+            ("GET", "/map.js", ok),
+            ("GET", "/fr/map/fresh", StatusCode::PERMANENT_REDIRECT),
+            ("GET", "/fr/map/wind", not_found),
+            ("GET", "/de/map", not_found),
             ("GET", "/maplibre-gl-csp-4.7.1.js", ok),
             ("GET", "/maplibre-gl-csp-worker-4.7.1.js", ok),
             ("GET", "/maplibre-gl-4.7.1.css", ok),
@@ -544,6 +581,7 @@ pub(crate) mod security_tests {
             ("common.js", SCRIPT_COMMON),
             ("country.js", include_str!("../../../web/country.js")),
             ("station.js", include_str!("../../../web/station.js")),
+            ("map.js", include_str!("../../../web/map.js")),
         ] {
             for call in [
                 "/api/stations",
@@ -557,6 +595,7 @@ pub(crate) mod security_tests {
         }
         assert!(!include_str!("../../../web/common.js").contains("fetch("));
         assert!(!include_str!("../../../web/country.js").contains("fetch("));
+        assert!(!include_str!("../../../web/map.js").contains("fetch("));
     }
 
     /// Whether `connect-src` allows a request to `url`: a source that ends with `/` allows what
@@ -580,6 +619,7 @@ pub(crate) mod security_tests {
             ("common.js", SCRIPT_COMMON),
             ("country.js", include_str!("../../../web/country.js")),
             ("station.js", include_str!("../../../web/station.js")),
+            ("map.js", include_str!("../../../web/map.js")),
         ] {
             for rest in script.split("'https://").skip(1) {
                 let url = format!("https://{}", rest.split('\'').next().unwrap_or_default());

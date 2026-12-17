@@ -88,6 +88,10 @@ catalogue! {
     about_open_meteo, about_openskidata_before, about_openskidata_after, about_openstreetmap,
     about_skimap, about_skimap_credit, about_opensnowmap, about_carto, about_mapterhorn,
     about_mapterhorn_link_before, about_mapterhorn_link, about_maptiler, about_maptiler_logo,
+    // Full map.
+    nav_all_map, open_full_map, full_map_title, full_map_description, full_map_heading,
+    full_map_note, full_map_lead, near_me, near_me_failed, your_position, close,
+    map_marker_label, map_cluster_label, scale_label, scale_zero, scale_range, scale_from,
 }
 
 /// The catalogue of `lang`.
@@ -233,22 +237,24 @@ mod tests {
     }
 
     /// The files of `web/` a visitor reads: the templates and the scripts.
-    const TEMPLATES: [(&str, &str); 10] = [
+    const TEMPLATES: [(&str, &str); 11] = [
         ("switch.html", include_str!("../../../web/switch.html")),
         ("index.html", include_str!("../../../web/index.html")),
         ("country.html", include_str!("../../../web/country.html")),
         ("resort.html", include_str!("../../../web/resort.html")),
         ("about.html", include_str!("../../../web/about.html")),
+        ("map.html", include_str!("../../../web/map.html")),
         ("head.html", include_str!("../../../web/head.html")),
         ("footer.html", include_str!("../../../web/footer.html")),
         ("error.html", include_str!("../../../web/error.html")),
         ("forecast.html", include_str!("../../../web/forecast.html")),
         ("icons.html", include_str!("../../../web/icons.html")),
     ];
-    const SCRIPTS: [(&str, &str); 3] = [
+    const SCRIPTS: [(&str, &str); 4] = [
         ("common.js", include_str!("../../../web/common.js")),
         ("country.js", include_str!("../../../web/country.js")),
         ("station.js", include_str!("../../../web/station.js")),
+        ("map.js", include_str!("../../../web/map.js")),
     ];
 
     /// The words a template may hold itself: the name of the site, units, the names of the
@@ -437,6 +443,10 @@ mod tests {
             "satellite_view",
             "map_view",
             "map3d_unsupported",
+            "map_marker_label",
+            "map_cluster_label",
+            "near_me_failed",
+            "your_position",
         ];
         for (name, script) in SCRIPTS {
             for part in script.split("T.").skip(1) {

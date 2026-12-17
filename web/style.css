@@ -247,3 +247,49 @@ footer .langues .icone{width:18px;height:18px;margin-right:6px}
 footer .langues a{color:var(--clair);padding:0 10px}
 footer .langues a:hover,footer .langues a[aria-current]{color:#fff}
 footer .langues a[aria-current]{font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+/* Full map (/{lang}/map), every rule of the page in this block. A short band without its diagonal, then the map on the rest of the screen: map.js measures the band into --bande. */
+.bandeau.court{padding-bottom:24px;clip-path:none}
+.bandeau.court h1{padding-top:24px}
+.bandeau.court .chapeau{padding-top:8px;font-size:15px;max-width:none}
+.bandeau.court .reglages,.bandeau.court .erreur{padding-top:16px}
+/* An icon in front of the words of a link, a toggle, a button, a pill or a figure of a card. */
+nav a:not(.logo) .icone,.filtres .icone,.bouton .icone,.pilules .icone,.station .icone{margin-right:6px}
+.station .haut b .icone{width:.45em;height:.45em;vertical-align:.08em;color:var(--clair)}
+.plein .cadre{position:relative}
+.plein .carte{height:max(420px,calc(100dvh - var(--bande,260px)));border:0;border-radius:0}
+/* Over the map, top left: the MapLibre controls keep the top right. Only the button takes the clicks. */
+.outils{position:absolute;top:16px;left:16px;right:64px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:none}
+.outils>*{pointer-events:auto}
+.outils .bouton{box-shadow:0 2px 8px #0006}
+.outils .note:not(:empty){padding:6px 14px;border-radius:99px;background:#fff;color:var(--nuit)}
+/* The card a marker opens: the card of the list, under the button that closes it. */
+.apercu{position:absolute;left:16px;bottom:40px;width:min(340px,calc(100% - 32px));display:grid;gap:8px;padding:8px;border-radius:16px;background:#fff;box-shadow:0 24px 48px #0007}
+.apercu>.bouton{justify-self:end;line-height:44px}
+.apercu .station{box-shadow:none;border:1px solid var(--trait)}
+.apercu .station:hover{transform:none}
+.apercu .station .haut{min-height:96px}
+.apercu .station .haut b{font-size:44px}
+.apercu .station .bas{padding:16px;gap:12px}
+/* Markers of the full map. The colour follows the value on a scale of four grounds of the palette, from white (no snow) to the accent (the most); the value stays written on every marker. */
+button.marque{display:flex;align-items:center;gap:6px;font-family:inherit;cursor:pointer}
+.marque .icone{width:14px;height:14px}
+.marque.niveau-0,.marque.niveau-0:hover{background:#fff;color:var(--nuit);border-color:var(--trait)}
+.marque.niveau-1,.marque.niveau-1:hover{background:var(--clair);color:var(--nuit)}
+.marque.niveau-2,.marque.niveau-2:hover{background:var(--nuit2);color:#fff}
+.marque.niveau-3,.marque.niveau-3:hover{background:var(--accent);color:var(--nuit)}
+.marque[class*="niveau-"]:hover{border-color:var(--nuit)}
+/* A group of nearby stations: their number in a disc, then the highest value among them. */
+.marque.groupe{padding:5px 12px 5px 5px}
+.marque .compte{display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:99px;background:var(--nuit);color:#fff;border:1px solid #fff;font-size:12px}
+.point[class*="niveau-"]{border:1px solid var(--gris)}
+.point.niveau-0{--c:#fff}
+.point.niveau-1{--c:var(--clair)}
+.point.niveau-2{--c:var(--nuit2)}
+.point.niveau-3{--c:var(--accent)}
+/* The position of the visitor, after a click on "near me". */
+.ici{display:block;width:18px;height:18px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 2px var(--nuit)}
+@media(max-width:700px){
+.outils{top:8px;left:8px}
+.apercu{left:8px;bottom:32px;width:calc(100% - 16px)}
+}

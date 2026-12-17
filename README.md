@@ -117,9 +117,10 @@ Every answer carries a `Cache-Control` header.
 | a page that lacks its forecast or its summary                      | `no-store`                            | no           |
 | errors, unknown addresses                                          | `no-store`                            | no           |
 
-The pages are `/{lang}/`, `/{lang}/about`, `/{lang}/country/{code}` and its views, and `/{lang}/resort/{slug}`:
-see [Languages and addresses](#languages-and-addresses). The scripts are `/common.js`, shared by the two pages that
-show a map, `/country.js` and `/station.js`. The home page and the About page have no script.
+The pages are `/{lang}/`, `/{lang}/about`, `/{lang}/country/{code}` and its views, `/{lang}/resort/{slug}`, and
+`/{lang}/map` and its views: see [Languages and addresses](#languages-and-addresses). The scripts are `/common.js`,
+shared by the three pages that show a map, `/country.js`, `/station.js` and `/map.js`. The home page and the About
+page have no script.
 
 The Worker stores no page, so it never serves a page of one language to a visitor of another. A browser or a proxy
 keeps a page under its whole address, which starts with the language. The summary of a station is the one stored
@@ -138,6 +139,7 @@ translated.
 | `/{lang}/about`                          | About page                                              |
 | `/{lang}/country/{code}`                 | bulletin of a country, and [its views](#pages)          |
 | `/{lang}/resort/{slug}`                  | page of a resort                                        |
+| `/{lang}/map`                            | map of every resort, and [its views](#full-map)         |
 
 - **`/`** reads `Accept-Language`, takes the language of the site with the highest weight, and French when none
   matches. It is the only answer that depends on that header, so the only one with `Vary: Accept-Language`, and it is
@@ -229,6 +231,45 @@ days and their JSON. The days whose gusts go above 60 km/h are marked "Vent fort
 its license and the credit it asks for. It asks no other service, so it is always complete. A new data source goes
 into `web/about.html`, with its texts in the three catalogues, and into the test of `crates/ubac-web/src/pages.rs` that reads the list.
 
+#### Full map
+
+`/{lang}/map` shows every station of `data/stations.json` on one map, whatever its country. The measure and the day
+are in the path, in the form of the country pages, for the same reasons: a view is a real address that works without
+a script, can be shared, and is reached by a link, so the back button of the browser returns to the view before; and
+no route reads a query string, so a cache that drops it cannot mix two views.
+
+| Address                       | View                                        |
+| ----------------------------- | ------------------------------------------- |
+| `/{lang}/map`                 | fresh snow, today                           |
+| `/{lang}/map/ground`          | snow on the ground, today                   |
+| `/{lang}/map/{measure}/{day}` | `fresh` or `ground`, day 1 to 6 after today |
+
+`/fr/map/fresh` and `/fr/map/ground/0` answer a `308` to the short form, another measure or day a `404`, and every
+view names `/{lang}/map` as its canonical URL. The issue that asked for the page called it `/carte`: that address
+was never served.
+
+- **The list is the data.** The server writes every station as a card of a list, sorted by the measure, with its
+  figures, its coordinates and the text of its marker (`web/map.html`, `crates/ubac-web/src/pages/full_map.rs`).
+  `web/map.js` builds the map from that list and asks the site for nothing: without JavaScript or WebGL the page is
+  the list. Without a forecast the list still holds every station, with dashes, and the page is `no-store`.
+- **Cost.** The page reads the bulletins of `/api/stations`, as the home page does: one request to Open-Meteo for
+  every hundred stations (one today), with the 4-second wait of a page, and none while the Worker holds the answer
+  of `/api/stations` (30 minutes). It is kept 5 minutes like the other pages, and makes no request per station.
+- **Groups.** Clustering in MapLibre GL JS 4.7.1 applies to a GeoJSON source, not to DOM markers. The stations are
+  a GeoJSON source with `cluster: true` (and `clusterProperties` for the highest value of a group), drawn by a layer
+  nobody sees; the script reads the points and the groups of the source (`querySourceFeatures`) and gives each one
+  a DOM marker, so that the value stays written as text, in the fonts of the site, on a button the keyboard
+  reaches. No library was added.
+- **The place shown** is kept after the `#` of the address (`#map=zoom/lat/lon`), and the links to another measure,
+  day or language carry it.
+- **Near me.** The position is asked on a click on the button, never on load. The answer of the map page is the
+  only one whose `Permissions-Policy` holds `geolocation=(self)`; every other answer keeps `geolocation=()`. The
+  Content-Security-Policy is the same as before.
+- **3D view.** The same toggle as on a station page: the Mapterhorn terrain, loaded on the first click only, and a
+  camera tilted to 60°.
+
+The colours of the markers are in `DESIGN.md`, "Full map".
+
 The `/api/` routes are all kept. The pages call `/api/domain/{slug}` only; the others stay as a JSON form of the
 same data.
 
@@ -274,7 +315,7 @@ An answer that the Worker takes from its cache receives them again when it leave
 | `X-Content-Type-Options`    | `nosniff`                                             | The browser keeps to the `Content-Type` of an answer.                           |
 | `Referrer-Policy`           | `strict-origin-when-cross-origin`                     | Another site learns the origin of a page, never its path.                       |
 | `Strict-Transport-Security` | `max-age=31536000`                                    | A browser that came over HTTPS keeps to HTTPS for a year.                       |
-| `Permissions-Policy`        | camera, microphone, geolocation, sensors… all refused | The pages use none of these features.                                           |
+| `Permissions-Policy`        | camera, microphone, geolocation, sensors… all refused | The pages use none of these features, but the map page: `geolocation=(self)`.   |
 | `X-Frame-Options`           | `DENY`                                                | Same rule as `frame-ancestors 'none'`, for the browsers that do not read it.    |
 
 `Strict-Transport-Security` has no `includeSubDomains` and no `preload`: both commit the whole domain the Worker is

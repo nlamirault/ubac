@@ -16,6 +16,7 @@
 <a class="logo" href="{{ frame.home }}"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
 <a href="#resorts">{{ t.nav_resorts }}</a>
 <a href="#map">{{ t.nav_map }}</a>
+<a href="{{ full_map }}"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.nav_all_map }}</a>
 <a href="{{ frame.about }}">{{ t.nav_about }}</a>
 {% include "switch.html" %}
 <a class="appel" href="#map">{{ t.open_map }} ›</a>
@@ -96,6 +97,7 @@
 <p>{% if let Some(figures) = figures %}{{ figures.map_note }}{% else %}{{ t.map_click_note }}{% endif %}</p>
 </div>
 <div class="carte" id="carte">{% if figures.is_some() %}{{ t.map_loading }}{% else %}{{ t.map_unavailable }}{% endif %}</div>
+<p class="spaced"><a class="bouton" href="{{ full_map }}"><svg class="icone" aria-hidden="true"><use href="#i-carte"/></svg>{{ t.open_full_map }} ›</a></p>
 <p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
 </div></section>
 </main>

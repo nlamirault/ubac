@@ -10,6 +10,9 @@ use crate::i18n::{Lang, messages};
 /// 2026-12-17: "used when no other language/region matches the user's browser setting").
 const X_DEFAULT: &str = "x-default";
 
+/// Path of the map of every station after the language, the one the navigation links to.
+pub(super) const MAP_PATH: &str = "/map";
+
 /// Path of a page in `lang`: `suffix` is the path after the language, `/` for the home page.
 pub(crate) fn localized(lang: Lang, suffix: &str) -> String {
     format!("/{lang}{suffix}")
@@ -51,6 +54,8 @@ pub(super) struct Frame {
     pub(super) home: String,
     /// Address of the About page in the language.
     pub(super) about: String,
+    /// Address of the map of every station in the language.
+    pub(super) map: String,
 }
 
 impl Frame {
@@ -99,6 +104,7 @@ impl Frame {
                 .collect(),
             home: localized(lang, "/"),
             about: localized(lang, "/about"),
+            map: localized(lang, MAP_PATH),
         }
     }
 }

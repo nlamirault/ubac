@@ -588,6 +588,15 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
         ("/home.js", not_found, "no-store"),
         ("/country.js", ok, site),
         ("/station.js", ok, site),
+        ("/map.js", ok, site),
+        ("/fr/map", ok, "no-store"),
+        ("/fr/map/ground/2", ok, "no-store"),
+        (
+            "/fr/map/ground/0",
+            reqwest::StatusCode::PERMANENT_REDIRECT,
+            day,
+        ),
+        ("/fr/map/wind", not_found, "no-store"),
         ("/maplibre-gl-csp-4.7.1.js", ok, year),
         ("/maplibre-gl-csp-worker-4.7.1.js", ok, year),
         ("/maplibre-gl-4.7.1.css", ok, year),
@@ -655,6 +664,34 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
     ("x-frame-options", "DENY"),
 ];
 
+// The map of every station has a "near me" button: its answer alone allows the page, and no
+// other origin, to ask for the position of the visitor. Every other header is unchanged.
+#[tokio::test]
+async fn only_the_map_page_may_ask_for_the_position_of_the_visitor() {
+    let base = serve().await;
+    let client = client_without_redirect();
+
+    for path in ["/fr/map", "/en/map/ground", "/es/map/fresh/3"] {
+        let response = client
+            .get(format!("{base}{path}"))
+            .send()
+            .await
+            .expect("should reach the local server");
+
+        assert_eq!(response.status(), reqwest::StatusCode::OK, "{path}");
+        for (name, expected) in SECURITY_HEADERS {
+            let expected = expected.replace("geolocation=()", "geolocation=(self)");
+            let values: Vec<&str> = response
+                .headers()
+                .get_all(name)
+                .iter()
+                .map(|value| value.to_str().expect("should be ASCII"))
+                .collect();
+            assert_eq!(values, [expected.as_str()], "{name} of {path}");
+        }
+    }
+}
+
 // None of these paths calls another service: the local server answers them by itself.
 #[tokio::test]
 async fn every_answer_of_the_local_server_carries_the_security_headers() {
@@ -679,6 +716,8 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
         ("/home.js", not_found),
         ("/country.js", ok),
         ("/station.js", ok),
+        ("/map.js", ok),
+        ("/fr/map/ground/7", not_found),
         ("/maplibre-gl-csp-4.7.1.js", ok),
         ("/maplibre-gl-csp-worker-4.7.1.js", ok),
         ("/maplibre-gl-4.7.1.css", ok),
@@ -726,6 +765,8 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
         "/fr/country/fr",
         "/fr/country/fr/ground/2",
         "/fr/resort/gourette",
+        "/fr/map",
+        "/fr/map/ground/2",
     ] {
         let html = page(&format!("{base}{path}")).await;
 
@@ -752,7 +793,7 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
             );
         }
     }
-    for path in ["/fr/country/fr", "/fr/resort/gourette"] {
+    for path in ["/fr/country/fr", "/fr/resort/gourette", "/fr/map"] {
         let html = page(&format!("{base}{path}")).await;
         assert!(
             html.contains("<script src=\"/maplibre-gl-csp-4.7.1.js\"></script>")
