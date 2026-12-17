@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="{{ frame.lang }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111315">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>{{ title }}</title>
+<link rel="stylesheet" href="/maplibre-gl-4.7.1.css">
+<link rel="stylesheet" href="/style.css">
+<meta name="description" content="{{ description }}">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+{% include "head.html" %}
+<header class="bandeau"><div class="page">
+<nav aria-label="{{ t.nav_label }}">
+<a class="logo" href="{{ frame.home }}"><img src="/logo.svg" alt="" width="32" height="32">ubac</a>
+<a href="{{ country_href }}">{{ country }}</a>
+<a href="#piste-map">{{ t.nav_piste_map }}</a>
+<a href="#week">{{ t.nav_week }}</a>
+<a href="{{ frame.about }}">{{ t.nav_about }}</a>
+{% include "switch.html" %}
+<a class="appel" href="#piste-map">{{ t.open_map }} ›</a>
+</nav>
+<div class="heros">
+<div>
+<a class="retour" href="{{ country_href }}">← {{ back }}</a>
+<h1 class="mot">{{ name }}</h1>
+<ul class="pilules"><li>{{ country }}</li><li>{{ t.pyrenees }}</li><li>{{ forecast_around }}</li></ul>
+</div>
+<div class="fiche large">
+<p class="surtitre">{{ t.bulletin_today }}</p>
+{% if let Some(figures) = figures %}<div class="tuiles">{% for tile in figures.today %}<div><span><svg class="icone" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>{{ tile.label }}</span><b>{{ tile.value }}</b></div>{% endfor %}</div>
+{% if !figures.now.is_empty() %}<p class="surtitre">{{ t.now_overline }}</p>
+<div class="tuiles calme">{% for tile in figures.now %}<div><span><svg class="icone" aria-hidden="true"><use href="#i-{{ tile.icon }}"/></svg>{{ tile.label }}</span><b>{{ tile.value }}</b></div>{% endfor %}</div>
+{% endif %}<p class="note">{{ t.forecast_note }}</p>{% else %}<div class="tuiles">
+<div><span><svg class="icone" aria-hidden="true"><use href="#i-sol"/></svg>{{ t.snow_on_ground }}</span><b>– cm</b></div>
+<div><span><svg class="icone" aria-hidden="true"><use href="#i-flocon"/></svg>{{ t.fresh_today }}</span><b>– cm</b></div>
+<div><span><svg class="icone" aria-hidden="true"><use href="#i-vent"/></svg>{{ t.max_wind }}</span><b>– km/h</b></div>
+</div>
+{% include "error.html" %}{% endif %}
+</div>
+</div>
+</div></header>
+
+<main data-messages="{{ script_messages }}">
+<section id="piste-map" class="page bloc"><div class="panneau">
+<div class="entete">
+<div><p class="surtitre">{{ t.map_overline }}</p><h2 class="grand">{{ t.piste_map_heading }}</h2></div>
+<div class="actions">
+<button class="bouton" id="satellite" type="button" aria-pressed="false" hidden>{{ t.satellite_view }}</button>
+<button class="bouton" id="vue" type="button" aria-pressed="false">{{ t.view_3d }}</button>
+</div>
+</div>
+<div class="carte" id="carte" data-slug="{{ slug }}" data-lat="{{ lat }}" data-lon="{{ lon }}">{{ t.map_loading }}</div>
+<template id="maptiler-logo"><a class="maptiler" href="https://www.maptiler.com" target="_blank" rel="noopener"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler logo" width="67" height="20"></a></template>
+<ul class="pilules spaced"><li><span class="point novice"></span>{{ t.runs_green }}</li><li><span class="point easy"></span>{{ t.runs_blue }}</li><li><span class="point intermediate"></span>{{ t.runs_red }}</li><li><span class="point advanced"></span>{{ t.runs_black }}</li><li><span class="point remontee"></span>{{ t.lifts }}</li></ul>
+</div></section>
+
+<section class="page bloc duo">
+<div class="panneau">
+<h2 class="moyen">{{ t.area_heading }}</h2>
+<ul class="domaine" id="domaine"><li><span></span><span>{{ t.area_loading }}</span></li></ul>
+<p id="plan-officiel" class="spaced" data-skimap="https://skimap.org/skiareas/view/" hidden><a class="bouton" rel="noopener">{{ t.official_map }} ›</a> <span class="note">{{ t.on_skimap }}</span></p>
+<p class="note">{{ t.area_note_lead }} <a href="https://openskidata.org/">OpenSkiData</a> / <a href="https://openskimap.org/">OpenSkiMap.org</a>, © <a href="https://www.openstreetmap.org/copyright">{{ t.osm_contributors }}</a> (ODbL), Skimap.org.</p>
+</div>
+<div class="panneau">
+<h2 class="moyen">{{ t.resort_heading }}</h2>
+{% if let Some(summary) = summary %}<p lang="{{ summary.lang }}">{{ summary.extract }}</p>
+<p class="note">{% if let Some(notice) = summary.other_language %}{{ notice }} {% endif %}<a href="{{ summary.url }}" hreflang="{{ summary.lang }}">{{ summary.source }}</a></p>{% else %}<p>{{ t.summary_unavailable }}</p>
+<p class="note"></p>{% endif %}
+</div>
+</section>
+
+<section id="week" class="page bloc">
+<div class="entete"><div><p class="surtitre">{{ t.week_overline }}</p><h2 class="grand">{{ t.week_heading }}</h2></div></div>
+{% if let Some(figures) = figures %}{% if let Some(snow) = figures.snow %}<p class="cumul">{% if let Some(figure) = snow.figure %}<b><svg class="icone" aria-hidden="true"><use href="#i-flocon"/></svg>{{ figure }}</b> {% endif %}{{ snow.sentence }}</p>
+{% endif %}{% let table = figures.week %}{% include "forecast.html" %}
+{% if let Some(notice) = figures.strong_wind %}<p class="note spaced"><strong class="alerte">{{ notice }}</strong></p>
+{% endif %}{% if let Some(later) = figures.later %}<details class="apres">
+<summary>{{ later.label }}</summary>
+{% let table = later.table %}{% include "forecast.html" %}
+<p class="note spaced">{{ t.later_note }}</p>
+</details>
+{% endif %}<p class="note spaced">{{ week_note }}</p>{% else %}<p>{{ t.forecast_unavailable }}</p>{% endif %}
+<p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
+</section>
+</main>
+{% include "footer.html" %}
+<script src="/maplibre-gl-csp-4.7.1.js"></script>
+<script src="/common.js"></script>
+<script src="/station.js"></script>
+</html>

@@ -2,20 +2,24 @@
 // its satellite imagery and the pistes: the clickable layer needs them in the browser, and their
 // lines are too heavy to hold the page back.
 const {slug, lat, lon} = $('#carte').dataset;
-// Label of each kind of way; its colour is the class of the same name in style.css.
-const PISTES = {novice: 'Vertes', easy: 'Bleues', intermediate: 'Rouges', advanced: 'Noires', autre: 'Autres', remontee: 'Remontées'};
+// Label of each kind of way, in the language of the page; its colour is the class of the same
+// name in style.css.
+const PISTES = T.runs;
+// The order of the list: by difficulty, then the lifts. The object the page gives has no order
+// of its own.
+const ORDRE = ['novice', 'easy', 'intermediate', 'advanced', 'autre', 'remontee'];
 const ligne = texte => h('li', {}, h('span', {}), h('span', {}, texte));
 
 /** Pistes and lifts of the station, which the server holds: a part of the OpenSkiData dump. */
 async function domaine(carte, pret) {
   try {
-    const reponse = await fetch('/api/pistes/' + slug);
+    const reponse = await fetch('/api/domain/' + slug);
     if (!reponse.ok) throw new Error(reponse.status);
     const {km, ways, skimap} = await reponse.json();
-    const lignes = Object.keys(PISTES).filter(n => km[n] >= 0.05).map(n => h('li', {},
+    const lignes = ORDRE.filter(n => km[n] >= 0.05).map(n => h('li', {},
       h('span', {class: 'point ' + n}), h('span', {}, PISTES[n]),
-      h('b', {}, km[n].toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' km')));
-    $('#domaine').replaceChildren(...(lignes.length ? lignes : [ligne('Aucune piste trouvée dans OpenSkiData.')]));
+      h('b', {}, km[n].toLocaleString(LANG, {maximumFractionDigits: 1}) + ' km')));
+    $('#domaine').replaceChildren(...(lignes.length ? lignes : [ligne(T.no_runs)]));
     // The official piste maps stay at Skimap.org: the page links to the ski area there, whose
     // address the page holds without its identifier, and the site fetches, stores and relays no
     // map. A domain without a Skimap.org identifier leaves the link hidden.
@@ -36,7 +40,7 @@ async function domaine(carte, pret) {
     carte.on('mouseleave', 'domaine', () => carte.getCanvas().style.cursor = '');
     carte.on('click', 'domaine', e => new maplibregl.Popup().setLngLat(e.lngLat).setText(e.features[0].properties.nom).addTo(carte));
   } catch {
-    $('#domaine').replaceChildren(ligne('Pistes indisponibles pour le moment. Rechargez la page dans une minute.'));
+    $('#domaine').replaceChildren(ligne(T.runs_unavailable));
   }
 }
 
@@ -48,7 +52,7 @@ try {
     if (!carte.getSource('relief')) return;
     const actif = $('#vue').getAttribute('aria-pressed') !== 'true';
     $('#vue').setAttribute('aria-pressed', actif);
-    $('#vue').textContent = actif ? 'Vue à plat' : 'Vue 3D';
+    $('#vue').textContent = actif ? T.view_flat : T.view_3d;
     // The camera tilts once the relief is drawn: tilted before, it is placed for sea level and
     // ends up under the ground. The relief then stays, and seen from above it is the flat map:
     // taking it away and back leaves the camera a stale altitude.
@@ -69,12 +73,12 @@ try {
   $('#satellite').onclick = () => {
     const actif = $('#satellite').getAttribute('aria-pressed') !== 'true';
     $('#satellite').setAttribute('aria-pressed', actif);
-    $('#satellite').textContent = actif ? 'Vue plan' : 'Vue satellite';
+    $('#satellite').textContent = actif ? T.map_view : T.satellite_view;
     showSatellite(carte, actif);
   };
 } catch {
   carte = null;
-  $('#carte').textContent = 'La carte 3D ne fonctionne pas sur ce navigateur.';
+  $('#carte').textContent = T.map3d_unsupported;
   $('#vue').hidden = true;
 }
 domaine(carte, pret);

@@ -2,16 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The home page: the bulletin of the day over every station, and one card per country.
+use super::frame::{Frame, localized};
 use super::milliers;
 use crate::forecast::{Bulletin, Reponse};
 use crate::format::{
-    MISSING, highest, highest_first, leads, long_day, number, plural, signed, sky, temperatures,
+    MISSING, highest, highest_first, leads, long_day, number, signed, sky, temperatures,
 };
+use crate::i18n::{Lang, Messages, fill, messages, plural};
 use askama::Template;
-use ubac_core::stations::{Station, nom_pays};
-
-/// What a country card says before any forecast, and when there is none.
-const COUNTRY_WITHOUT_FORECAST: &str = "Stations des Pyrénées";
+use ubac_core::stations::{Station, country_name};
 
 /// A station of the scrolling ribbon, with its value.
 #[derive(Debug, PartialEq)]
@@ -39,6 +38,11 @@ struct Detail {
 #[derive(Debug, Template)]
 #[template(path = "index.html")]
 pub(super) struct HomePage<'a> {
+    /// The texts of the language of the page.
+    t: &'static Messages,
+    frame: Frame,
+    /// Language of the figures and of the sentences.
+    lang: Lang,
     /// Highest snow on the ground today, with its unit.
     highest_ground: String,
     station_count: String,
@@ -85,16 +89,25 @@ fn leader<'a, 'b>(
 impl<'a> HomePage<'a> {
     /// The home page for the countries of `stations`, with the figures of `bulletins` when
     /// Open-Meteo answered.
-    pub(super) fn new(stations: &'a [Station], bulletins: Option<&Reponse<'a>>) -> Self {
+    pub(super) fn new(
+        lang: Lang,
+        origin: &str,
+        stations: &'a [Station],
+        bulletins: Option<&Reponse<'a>>,
+    ) -> Self {
+        let t = messages(lang);
         let today = bulletins.filter(|bulletins| {
             !bulletins.dates.is_empty() && bulletins.stations.iter().all(|s| !s.jours.is_empty())
         });
         let mut page = Self {
+            t,
+            frame: Frame::new(lang, origin, "/", "/"),
+            lang,
             highest_ground: MISSING.to_owned(),
             station_count: MISSING.to_owned(),
             country_count: MISSING.to_owned(),
             day: None,
-            measure: "Neige au sol",
+            measure: t.snow_on_ground,
             figure: MISSING.to_owned(),
             temperatures: MISSING.to_owned(),
             detail: None,
@@ -102,9 +115,9 @@ impl<'a> HomePage<'a> {
             countries: country_codes(stations)
                 .into_iter()
                 .map(|code| CountryCard {
-                    href: format!("/pays/{}", code.to_ascii_lowercase()),
-                    name: nom_pays(code),
-                    text: country_text(code, today),
+                    href: localized(lang, &format!("/country/{}", code.to_ascii_lowercase())),
+                    name: country_name(lang, code),
+                    text: country_text(lang, code, today),
                 })
                 .collect(),
         };
@@ -116,6 +129,7 @@ impl<'a> HomePage<'a> {
 
     /// Writes the figures of today. Every station of `bulletins` has a first day.
     fn fill(&mut self, bulletins: &Reponse<'a>) {
+        let (lang, t) = (self.lang, self.t);
         let stations = &bulletins.stations;
         let ground = |station: &Bulletin<'_>| station.jours[0].neige_cm;
         let fresh = |station: &Bulletin<'_>| station.jours[0].fraiche_cm;
@@ -125,37 +139,37 @@ impl<'a> HomePage<'a> {
             return;
         };
         let day = &station.jours[0];
-        let place = format!(
-            "{} ({}), vers {} m",
-            station.station.nom,
-            nom_pays(&station.station.pays),
-            milliers(station.station.alt)
+        let place = fill(
+            t.home_place,
+            &[
+                ("name", &station.station.nom),
+                ("country", country_name(lang, &station.station.pays)),
+                ("altitude", &milliers(lang, station.station.alt)),
+            ],
         );
         let sentence = if snowing.is_some() {
-            self.measure = "Neige fraîche";
-            self.figure = signed("+", day.fraiche_cm);
-            format!("Neige fraîche attendue à {place}.")
+            self.measure = t.fresh_snow;
+            self.figure = signed(lang, "+", day.fraiche_cm);
+            fill(t.home_fresh_expected, &[("place", &place)])
         } else {
-            self.figure = number(day.neige_cm);
+            self.figure = number(lang, day.neige_cm);
             match day.neige_cm {
                 // No figure at all for today: the sentence says so instead of naming a station.
-                None => "Prévision de neige indisponible aujourd’hui.".to_owned(),
-                Some(_) => {
-                    format!("Aucune chute de neige attendue. Le plus de neige au sol : {place}.")
-                }
+                None => t.home_no_forecast_today.to_owned(),
+                Some(_) => fill(t.home_deepest, &[("place", &place)]),
             }
         };
         self.detail = Some(Detail {
             sentence,
-            href: format!("/station/{}", station.station.slug),
+            href: localized(lang, &format!("/resort/{}", station.station.slug)),
         });
         self.day = Some(format!(
             "{} · {}",
-            long_day(&bulletins.dates[0]),
-            sky(day.code)
+            long_day(lang, &bulletins.dates[0]),
+            sky(lang, day.code)
         ));
-        self.temperatures = temperatures(day.temp_min, day.temp_max);
-        self.highest_ground = format!("{} cm", number(highest(stations.iter().map(ground))));
+        self.temperatures = temperatures(lang, day.temp_min, day.temp_max);
+        self.highest_ground = format!("{} cm", number(lang, highest(stations.iter().map(ground))));
         self.station_count = stations.len().to_string();
         let countries: Vec<&str> = stations.iter().map(|s| s.station.pays.as_str()).collect();
         self.country_count = countries
@@ -170,7 +184,7 @@ impl<'a> HomePage<'a> {
             .into_iter()
             .map(|station| Tag {
                 name: &station.station.nom,
-                value: format!("{} cm", number(ground(station))),
+                value: format!("{} cm", number(lang, ground(station))),
             })
             .collect();
     }
@@ -178,7 +192,8 @@ impl<'a> HomePage<'a> {
 
 /// What the card of the country `code` says: its number of stations and their highest snow on
 /// the ground today. Without a forecast for one of its stations, the text of before.
-fn country_text(code: &str, bulletins: Option<&Reponse<'_>>) -> String {
+fn country_text(lang: Lang, code: &str, bulletins: Option<&Reponse<'_>>) -> String {
+    let t = messages(lang);
     let stations: Vec<&Bulletin<'_>> = bulletins
         .map(|bulletins| {
             bulletins
@@ -189,20 +204,30 @@ fn country_text(code: &str, bulletins: Option<&Reponse<'_>>) -> String {
         })
         .unwrap_or_default();
     if stations.is_empty() {
-        return COUNTRY_WITHOUT_FORECAST.to_owned();
+        return t.country_without_forecast.to_owned();
     }
     let count = stations.len();
-    let mut text = format!("{count} station{}", plural(count));
-    if let Some(highest) = highest(stations.iter().map(|station| station.jours[0].neige_cm)) {
-        text.push_str(&format!(" · jusqu’à {} cm au sol", number(Some(highest))));
+    let resorts = fill(
+        plural(lang, count, t.card_resorts_one, t.card_resorts_other),
+        &[("count", &count.to_string())],
+    );
+    match highest(stations.iter().map(|station| station.jours[0].neige_cm)) {
+        Some(highest) => fill(
+            t.card_with_depth,
+            &[
+                ("resorts", &resorts),
+                ("depth", &number(lang, Some(highest))),
+            ],
+        ),
+        None => resorts,
     }
-    text
 }
 
 #[cfg(test)]
 mod tests {
     use super::{CountryCard, Detail, HomePage, Tag, country_codes};
     use crate::forecast::tests_support::{bulletins_of, day, three_bulletins, three_stations};
+    use crate::i18n::Lang;
     use ubac_core::stations::{STATIONS, lire_stations};
 
     /// The three stations of the recorded answers, as an owned list.
@@ -215,7 +240,7 @@ mod tests {
     fn recorded_day_without_snowfall_shows_the_deepest_snow_on_the_ground() {
         let bulletins = three_bulletins();
 
-        let page = HomePage::new(&STATIONS, Some(&bulletins));
+        let page = HomePage::new(Lang::Fr, "", &STATIONS, Some(&bulletins));
 
         assert_eq!(page.day.as_deref(), Some("Mardi · Nuages"));
         assert_eq!(page.measure, "Neige au sol");
@@ -227,7 +252,7 @@ mod tests {
                 sentence: "Aucune chute de neige attendue. Le plus de neige au sol : \
                            Baqueira Beret (Espagne), vers 2\u{202f}000 m."
                     .to_owned(),
-                href: "/station/baqueira-beret".to_owned(),
+                href: "/fr/resort/baqueira-beret".to_owned(),
             })
         );
         assert_eq!(page.highest_ground, "58 cm");
@@ -239,7 +264,7 @@ mod tests {
     fn ribbon_lists_snow_on_the_ground_from_the_highest_to_the_lowest() {
         let bulletins = three_bulletins();
 
-        let page = HomePage::new(&STATIONS, Some(&bulletins));
+        let page = HomePage::new(Lang::Fr, "", &STATIONS, Some(&bulletins));
 
         let ribbon: Vec<(&str, &str)> = page
             .ribbon
@@ -269,7 +294,7 @@ mod tests {
             ],
         );
 
-        let page = HomePage::new(&STATIONS, Some(&bulletins));
+        let page = HomePage::new(Lang::Fr, "", &STATIONS, Some(&bulletins));
 
         assert_eq!(page.day.as_deref(), Some("Jeudi · Neige"));
         assert_eq!(page.measure, "Neige fraîche");
@@ -295,13 +320,13 @@ mod tests {
             ],
         );
 
-        let page = HomePage::new(&STATIONS, Some(&bulletins));
+        let page = HomePage::new(Lang::Fr, "", &STATIONS, Some(&bulletins));
 
         assert_eq!(page.measure, "Neige au sol");
         assert_eq!(page.figure, "80");
         assert_eq!(
             page.detail.as_ref().map(|detail| detail.href.as_str()),
-            Some("/station/la-pierre-saint-martin"),
+            Some("/fr/resort/la-pierre-saint-martin"),
             "the first of two equal depths keeps the lead"
         );
     }
@@ -319,7 +344,7 @@ mod tests {
             ],
         );
 
-        let page = HomePage::new(&STATIONS, Some(&bulletins));
+        let page = HomePage::new(Lang::Fr, "", &STATIONS, Some(&bulletins));
 
         assert_eq!(page.day.as_deref(), Some("Jeudi · –"));
         assert_eq!(page.figure, "–");
@@ -341,18 +366,18 @@ mod tests {
         let owned = stations();
         let bulletins = three_bulletins();
 
-        let page = HomePage::new(&owned, Some(&bulletins));
+        let page = HomePage::new(Lang::Fr, "", &owned, Some(&bulletins));
 
         assert_eq!(
             page.countries,
             [
                 CountryCard {
-                    href: "/pays/fr".to_owned(),
+                    href: "/fr/country/fr".to_owned(),
                     name: "France",
                     text: "2 stations · jusqu’à 20 cm au sol".to_owned(),
                 },
                 CountryCard {
-                    href: "/pays/es".to_owned(),
+                    href: "/fr/country/es".to_owned(),
                     name: "Espagne",
                     text: "1 station · jusqu’à 58 cm au sol".to_owned(),
                 },
@@ -362,7 +387,7 @@ mod tests {
 
     #[test]
     fn page_without_a_forecast_keeps_its_frame_and_its_dashes() {
-        let page = HomePage::new(&STATIONS, None);
+        let page = HomePage::new(Lang::Fr, "", &STATIONS, None);
 
         assert_eq!(page.day, None);
         assert_eq!(page.detail, None);

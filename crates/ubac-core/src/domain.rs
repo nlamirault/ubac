@@ -4,7 +4,7 @@
 //! The ski domain of a station: its pistes and lifts, as a file of `data/domains` holds them.
 //!
 //! The generator writes one file per station from the daily dump of OpenSkiData, and the site
-//! sends the text of a file as the answer of /api/pistes/{slug}. These types are that answer: the
+//! sends the text of a file as the answer of /api/domain/{slug}. These types are that answer: the
 //! generator writes them and the tests read them back. The files themselves are embedded by the
 //! site (`domain.rs` of `ubac-web`), the only crate that serves them.
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,7 @@ pub enum WayCategory {
     Lift,
 }
 
-/// A piste or a lift of the answer of /api/pistes/{slug}.
+/// A piste or a lift of the answer of /api/domain/{slug}.
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct DomainWay {
@@ -98,7 +98,7 @@ impl From<SkimapId> for String {
     }
 }
 
-/// Answer of /api/pistes/{slug}: what the station page shows of a ski domain, and nothing else.
+/// Answer of /api/domain/{slug}: what the station page shows of a ski domain, and nothing else.
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SkiDomain {

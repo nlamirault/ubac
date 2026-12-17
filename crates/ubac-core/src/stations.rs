@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The stations and the countries: the embedded data files, the slugs and the country names.
+use crate::lang::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -10,7 +11,7 @@ use std::sync::LazyLock;
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Station {
-    /// Adresse stable de la station, /station/{slug} : minuscules ASCII, chiffres et tirets,
+    /// Adresse stable de la station, /{lang}/resort/{slug} : minuscules ASCII, chiffres et tirets,
     /// tirée du nom sans accents. Elle ne change plus une fois publiée.
     pub slug: String,
     /// Name of the station, as the pages show it.
@@ -36,7 +37,7 @@ pub struct Station {
 
 /// Fichier des stations, embarqué à la compilation : ajouter une station ne demande aucun
 /// changement de code. L'ordre ne compte pas pour les adresses : une station est désignée par son
-/// slug, /station/{slug}.
+/// slug, /{lang}/resort/{slug}.
 /// Les Pyrénées servent de premier jeu de données, avant d'autres massifs et pays.
 const DONNEES_STATIONS: &str = include_str!("../../../data/stations.json");
 
@@ -89,23 +90,57 @@ pub fn slug_ancienne_position(adresse: &str) -> Option<&'static str> {
 /// dans un pays nouveau ne demande aucun changement de code.
 const DONNEES_PAYS: &str = include_str!("../../../data/pays.json");
 
+/// English names of the same countries: `main/en/territories.json` of the same cldr-json 49.0.0,
+/// kept to the codes of `pays.json`.
+const COUNTRIES_EN: &str = include_str!("../../../data/countries-en.json");
+
+/// Spanish names of the same countries: `main/es/territories.json` of the same cldr-json 49.0.0,
+/// kept to the codes of `pays.json`.
+const COUNTRIES_ES: &str = include_str!("../../../data/countries-es.json");
+
 /// Lit la table des noms de pays à partir de son texte JSON.
 fn lire_pays(texte: &str) -> serde_json::Result<BTreeMap<String, String>> {
     serde_json::from_str(texte)
 }
 
-/// Noms des pays, lus une seule fois, au premier accès.
+/// The embedded table of country names of `lang`, as its JSON text.
+const fn country_data(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Fr => DONNEES_PAYS,
+        Lang::En => COUNTRIES_EN,
+        Lang::Es => COUNTRIES_ES,
+    }
+}
+
+/// Noms des pays, lus une seule fois, au premier accès : one table per language, in the order
+/// of [`Lang::ALL`].
 ///
 /// La lecture ne peut pas échouer à l'exécution : le texte est figé dans le binaire à la
 /// compilation, et le test `la_table_des_pays_est_lisible` le lit en entier.
-static PAYS: LazyLock<BTreeMap<String, String>> =
-    LazyLock::new(|| lire_pays(DONNEES_PAYS).expect("should parse the embedded pays.json"));
+static PAYS: LazyLock<Vec<(Lang, BTreeMap<String, String>)>> = LazyLock::new(|| {
+    Lang::ALL
+        .into_iter()
+        .map(|lang| {
+            let names =
+                lire_pays(country_data(lang)).expect("should parse the embedded country names");
+            (lang, names)
+        })
+        .collect()
+});
 
-/// Nom d'un pays à partir de son code à deux lettres, sans égard à la casse ; à défaut, le code
-/// lui-même.
-pub fn nom_pays(code: &str) -> &str {
-    PAYS.get(&code.to_ascii_uppercase())
+/// Name of a country in `lang` from its two-letter code, whatever its case; the code itself when
+/// no country has it.
+pub fn country_name(lang: Lang, code: &str) -> &str {
+    PAYS.iter()
+        .find(|(table, _)| *table == lang)
+        .and_then(|(_, names)| names.get(&code.to_ascii_uppercase()))
         .map_or(code, String::as_str)
+}
+
+/// Nom français d'un pays à partir de son code à deux lettres, sans égard à la casse ; à défaut,
+/// le code lui-même.
+pub fn nom_pays(code: &str) -> &str {
+    country_name(Lang::Fr, code)
 }
 
 /// Stations of a country, by its two-letter code, whatever its case.
@@ -119,9 +154,10 @@ pub fn stations_in_country(code: &str) -> Vec<&'static Station> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ANCIENNES_POSITIONS, DONNEES_PAYS, DONNEES_STATIONS, STATIONS, lire_pays, lire_stations,
-        nom_pays, slug_ancienne_position, station_par_slug,
+        ANCIENNES_POSITIONS, DONNEES_PAYS, DONNEES_STATIONS, STATIONS, country_data, country_name,
+        lire_pays, lire_stations, nom_pays, slug_ancienne_position, station_par_slug,
     };
+    use crate::lang::Lang;
     use std::collections::HashSet;
 
     #[test]
@@ -288,5 +324,36 @@ mod tests {
         assert_eq!(nom_pays("es"), "Espagne");
         assert_eq!(nom_pays("QQ"), "QQ", "code sans pays");
         assert_eq!(nom_pays(""), "", "code vide");
+    }
+
+    #[test]
+    fn every_language_names_the_same_countries() {
+        let french = lire_pays(DONNEES_PAYS).expect("should parse pays.json");
+
+        for lang in Lang::ALL {
+            let names = lire_pays(country_data(lang)).expect("should parse the country names");
+
+            assert_eq!(
+                names.keys().collect::<Vec<_>>(),
+                french.keys().collect::<Vec<_>>(),
+                "{lang}"
+            );
+            for (code, name) in &names {
+                assert!(!name.trim().is_empty(), "{lang}: no name for {code}");
+            }
+        }
+    }
+
+    #[test]
+    fn country_is_named_in_the_language_asked_for() {
+        assert_eq!(country_name(Lang::Fr, "ES"), "Espagne");
+        assert_eq!(country_name(Lang::En, "es"), "Spain");
+        assert_eq!(country_name(Lang::Es, "ES"), "España");
+        assert_eq!(country_name(Lang::Es, "FR"), "Francia");
+        assert_eq!(
+            country_name(Lang::En, "QQ"),
+            "QQ",
+            "a code without a country"
+        );
     }
 }

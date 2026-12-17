@@ -7,34 +7,36 @@
 //! The server writes a page whole: its head, its figures, its sentences and its lists. Each page
 //! has a module that turns the forecasts into the texts of the page (`home`, `country`,
 //! `station`) and a template of `web/` that places them. The About page (`about`) has no
-//! forecast: its texts are in its template. The templates are compiled into the
-//! binary by Askama, which escapes every value it writes: no text reaches a page as markup.
+//! forecast. Every page exists in each language of the site, under /{lang}/: a template holds no
+//! text of its own, it places the texts of the catalogue of the language (`crate::i18n`) and
+//! the `frame` every page shares. The templates are compiled into the binary by Askama, which
+//! escapes every value it writes: no text reaches a page as markup.
 mod about;
 mod country;
+mod frame;
 mod home;
 mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
 use crate::forecast::{Reponse, StationBulletin, page_bulletins, page_station_bulletin};
-use crate::summary::{Summary, page_summary};
+use crate::i18n::Lang;
+use crate::summary::{Summary, page_summary, summary_path};
 use crate::upstream::{Upstream, journal};
 use askama::Template;
 use axum::{
     extract::{Path, State},
-    http::{HeaderMap, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use futures_util::future::join;
-use ubac_core::stations::{
-    STATIONS, Station, slug_ancienne_position, station_par_slug, stations_in_country,
-};
+use ubac_core::stations::{STATIONS, Station, station_par_slug, stations_in_country};
 
 pub(crate) use country::Choice;
+pub(crate) use frame::localized;
 
-/// Nombre écrit à la française, comme `toLocaleString('fr-FR')` : une espace fine insécable
-/// sépare les milliers.
-fn milliers(n: u32) -> String {
-    crate::format::grouped(i64::from(n))
+/// A whole number written in `lang`, its thousands apart as `toLocaleString` sets them.
+fn milliers(lang: Lang, n: u32) -> String {
+    crate::format::grouped(lang, i64::from(n))
 }
 
 /// Why a page cannot be written.
@@ -85,35 +87,89 @@ fn page_response(page: Result<String, PageError>, complete: bool) -> Response {
     }
 }
 
-/// HTML of the home page. Without `bulletins` (Open-Meteo did not answer), the page keeps its
-/// frame, shows dashes for the figures and says that the forecast is unavailable.
-pub(crate) fn page_accueil(bulletins: Option<&Reponse<'_>>) -> Result<String, PageError> {
-    Ok(home::HomePage::new(&STATIONS, bulletins).render()?)
+/// The language a path starts with, or a 404 for a first segment that is no language of the
+/// site: `/de/about` is no page.
+fn language(segment: &str) -> Result<Lang, StatusCode> {
+    Lang::parse(segment).ok_or(StatusCode::NOT_FOUND)
 }
 
-/// Page d'accueil : le bulletin du jour de toutes les stations.
+/// The root of the site, /: a temporary redirect to the home page in the language the browser
+/// asks for with `Accept-Language`, French when it asks for none of the site. It is the only
+/// answer that depends on that header, and so the only one that says so with `Vary`. It sets no
+/// `Cache-Control`, so it is never stored: the next visitor may read another language.
+pub(crate) async fn root(headers: HeaderMap) -> Response {
+    let lang = headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|value| value.to_str().ok())
+        .map_or(Lang::DEFAULT, Lang::from_accept_language);
+    let mut response = Redirect::temporary(&localized(lang, "/")).into_response();
+    response
+        .headers_mut()
+        .insert(header::VARY, HeaderValue::from_static("Accept-Language"));
+    response
+}
+
+/// A language without its last slash, /fr: the home page is /fr/, and the redirect is permanent.
+pub(crate) async fn language_root(Path(lang): Path<String>) -> Response {
+    match language(&lang) {
+        Ok(lang) => cached(CACHE_DAY, Redirect::permanent(&localized(lang, "/"))).into_response(),
+        Err(status) => status.into_response(),
+    }
+}
+
+/// HTML of the home page in `lang`. `origin` starts its canonical URL, /{lang}/; empty, the URL
+/// is the path alone. Without `bulletins` (Open-Meteo did not answer), the page keeps its frame,
+/// shows dashes for the figures and says that the forecast is unavailable.
+pub(crate) fn page_accueil(
+    lang: Lang,
+    origin: &str,
+    bulletins: Option<&Reponse<'_>>,
+) -> Result<String, PageError> {
+    Ok(home::HomePage::new(lang, origin, &STATIONS, bulletins).render()?)
+}
+
+/// The home page, /{lang}/: the bulletin of the day of every station. It holds the origin of
+/// the request, as a country page does.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
-pub(crate) async fn accueil(State(upstream): State<Upstream>, uri: Uri) -> Response {
+pub(crate) async fn accueil(
+    State(upstream): State<Upstream>,
+    Path(lang): Path<String>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let lang = match language(&lang) {
+        Ok(lang) => lang,
+        Err(status) => return status.into_response(),
+    };
     let stations: Vec<&'static Station> = STATIONS.iter().collect();
     let key = route_key(&uri, "/api/stations");
     let bulletins = page_bulletins(&upstream.forecast_endpoint, key.as_deref(), &stations)
         .await
         .inspect_err(|e| journal(&format!("home page: {e:#}")))
         .ok();
-    page_response(page_accueil(bulletins.as_ref()), bulletins.is_some())
-}
-
-/// HTML of the About page: the data sources of the site. `origin` starts the
-/// canonical URL, /a-propos; empty, the URL is the path alone. The page needs no other service.
-pub(crate) fn page_about(origin: &str) -> Result<String, PageError> {
-    Ok(about::AboutPage::new(origin).render()?)
-}
-
-/// The About page: /a-propos. It calls no other service, so it is always complete and kept as
-/// long as the other pages. It holds the origin of the request, as a country page does.
-pub(crate) async fn about(uri: Uri, headers: HeaderMap) -> Response {
     let origin = origin(&uri, &headers).unwrap_or_default();
-    page_response(page_about(&origin), true)
+    page_response(
+        page_accueil(lang, &origin, bulletins.as_ref()),
+        bulletins.is_some(),
+    )
+}
+
+/// HTML of the About page in `lang`: the data sources of the site. `origin` starts the
+/// canonical URL, /{lang}/about; empty, the URL is the path alone. The page needs no other
+/// service.
+pub(crate) fn page_about(lang: Lang, origin: &str) -> Result<String, PageError> {
+    Ok(about::AboutPage::new(lang, origin).render()?)
+}
+
+/// The About page: /{lang}/about. It calls no other service, so it is always complete and kept
+/// as long as the other pages. It holds the origin of the request, as a country page does.
+pub(crate) async fn about(Path(lang): Path<String>, uri: Uri, headers: HeaderMap) -> Response {
+    let lang = match language(&lang) {
+        Ok(lang) => lang,
+        Err(status) => return status.into_response(),
+    };
+    let origin = origin(&uri, &headers).unwrap_or_default();
+    page_response(page_about(lang, &origin), true)
 }
 
 /// Tells whether `host` is a plain `host` or `host:port`. It comes from the request, so anything
@@ -126,9 +182,10 @@ fn host_is_sound(host: &str) -> bool {
 }
 
 /// Origin of the request, such as `https://ubac.example`, for the absolute URLs of the head:
-/// Open Graph only accepts `http://` or `https://` URLs in `og:url`. On Cloudflare the request
-/// URI is absolute and gives the origin. The local server only receives a path and speaks plain
-/// HTTP: the origin is then `http://` and the `Host` header. `None` when no sound host is found.
+/// Open Graph only accepts `http://` or `https://` URLs in `og:url`, and Google only reads
+/// fully-qualified `hreflang` alternates. On Cloudflare the request URI is absolute and gives
+/// the origin. The local server only receives a path and speaks plain HTTP: the origin is then
+/// `http://` and the `Host` header. `None` when no sound host is found.
 fn origin(uri: &Uri, headers: &HeaderMap) -> Option<String> {
     let (scheme, host) = match (uri.scheme_str(), uri.authority()) {
         (Some(scheme), Some(authority)) => (scheme, authority.as_str()),
@@ -137,69 +194,86 @@ fn origin(uri: &Uri, headers: &HeaderMap) -> Option<String> {
     host_is_sound(host).then(|| format!("{scheme}://{host}"))
 }
 
-/// Page du bulletin d'un pays, si une station au moins s'y trouve. Le serveur écrit toute la
-/// page : le nom du pays, les chiffres du jour et de la mesure de `choice`, la liste des stations.
-/// `origin` starts the canonical URL, /pays/{code} in lowercase; empty, the URL is the path alone.
-/// Every day and measure of a country names that one canonical URL. Without `bulletins`
-/// (Open-Meteo did not answer), the page keeps its frame and says that the forecast is
-/// unavailable. [`PageError::NotFound`] for a country without a station and for a day the
+/// The page of the bulletin of a country in `lang`, if a station at least is in it. The server
+/// writes the whole page: the name of the country, the figures of the day and of the measure of
+/// `choice`, the list of the stations.
+/// `origin` starts the canonical URL, /{lang}/country/{code} in lowercase; empty, the URL is the
+/// path alone. Every day and measure of a country names that one canonical URL. Without
+/// `bulletins` (Open-Meteo did not answer), the page keeps its frame and says that the forecast
+/// is unavailable. [`PageError::NotFound`] for a country without a station and for a day the
 /// bulletins do not hold.
 pub(crate) fn page_pays(
+    lang: Lang,
     code: &str,
     origin: &str,
     choice: Choice,
     bulletins: Option<&Reponse<'_>>,
 ) -> Result<String, PageError> {
-    let page = country::CountryPage::new(&STATIONS, code, origin, choice, bulletins)
+    let page = country::CountryPage::new(lang, &STATIONS, code, origin, choice, bulletins)
         .ok_or(PageError::NotFound)?;
     Ok(page.render()?)
 }
 
-/// Page d'une station. Nom, pays et altitude sont connus sans appel réseau ; les chiffres du jour
-/// et de la semaine viennent de `bulletin`, le texte de `summary`.
-/// `origin` starts the canonical URL, /station/{slug}; empty, the URL is the path alone.
+/// The page of a station in `lang`. Its name, its country and its altitude are known without a
+/// network call; the figures of the day and of the week come from `bulletin`, the text from
+/// `summary`.
+/// `origin` starts the canonical URL, /{lang}/resort/{slug}; empty, the URL is the path alone.
 /// Without `bulletin` (Open-Meteo did not answer) the page says that the forecast is
 /// unavailable, and without `summary` (Wikipedia has no article, or did not answer) that the
 /// description is: each block stands without the other.
 pub(crate) fn page_station(
+    lang: Lang,
     slug: &str,
     origin: &str,
     bulletin: Option<&StationBulletin>,
     summary: Option<&Summary>,
 ) -> Result<String, PageError> {
     let station = station_par_slug(slug).ok_or(PageError::NotFound)?;
-    station_html(station, origin, bulletin, summary)
+    station_html(lang, station, origin, bulletin, summary)
 }
 
 /// HTML of the page of `station`. Every value written into it is escaped, in the head (title,
 /// description, Open Graph tags, canonical URL) as in the body.
 fn station_html(
+    lang: Lang,
     station: &Station,
     origin: &str,
     bulletin: Option<&StationBulletin>,
     summary: Option<&Summary>,
 ) -> Result<String, PageError> {
-    Ok(station::StationPage::new(station, origin, bulletin, summary).render()?)
+    Ok(station::StationPage::new(lang, station, origin, bulletin, summary).render()?)
 }
 
-/// Answer of a country page for the measure and the day its path names, if any.
+/// The view of a country page a path names: its language, its country, and the measure and the
+/// day when the path holds them.
+struct CountryView<'a> {
+    lang: &'a str,
+    code: &'a str,
+    measure: Option<&'a str>,
+    day: Option<&'a str>,
+}
+
+/// Answer of a country page for the view its path names.
 async fn country_response(
     upstream: &Upstream,
-    code: &str,
-    measure: Option<&str>,
-    day: Option<&str>,
+    view: CountryView<'_>,
     uri: &Uri,
     headers: &HeaderMap,
 ) -> Response {
-    let stations = stations_in_country(code);
-    let (Some(first), Some((choice, direct))) = (stations.first(), Choice::parse(measure, day))
+    let Ok(lang) = language(view.lang) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let stations = stations_in_country(view.code);
+    let (Some(first), Some((choice, direct))) =
+        (stations.first(), Choice::parse(view.measure, view.day))
     else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let lowercase = first.pays.to_ascii_lowercase();
     if !direct {
-        // A view has one address: /pays/fr/fraiche and /pays/fr/sol/0 lead to the short one.
-        let address = choice.path(&lowercase);
+        // A view has one address: /fr/country/fr/fresh and /fr/country/fr/ground/0 lead to the
+        // short one.
+        let address = choice.path(lang, &lowercase);
         return cached(CACHE_DAY, Redirect::permanent(&address)).into_response();
     }
     let key = route_key(uri, &format!("/api/stations/{lowercase}"));
@@ -209,70 +283,83 @@ async fn country_response(
         .ok();
     let origin = origin(uri, headers).unwrap_or_default();
     page_response(
-        page_pays(code, &origin, choice, bulletins.as_ref()),
+        page_pays(lang, view.code, &origin, choice, bulletins.as_ref()),
         bulletins.is_some(),
     )
 }
 
-/// Bulletin d'un pays : /pays/{code}, code à deux lettres, sans égard à la casse.
+/// Bulletin of a country: /{lang}/country/{code}, a two-letter code, whatever its case.
 /// The page holds the origin of the request: it may be kept by a cache whose key holds the host,
 /// as a browser or a proxy does, and it is never stored in the cache of the Worker.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn pays(
     State(upstream): State<Upstream>,
-    Path(code): Path<String>,
+    Path((lang, code)): Path<(String, String)>,
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    country_response(&upstream, &code, None, None, &uri, &headers).await
+    let view = CountryView {
+        lang: &lang,
+        code: &code,
+        measure: None,
+        day: None,
+    };
+    country_response(&upstream, view, &uri, &headers).await
 }
 
-/// Bulletin of a country for another measure, today: /pays/{code}/{measure}, such as
-/// /pays/fr/sol. The measure is in the path and not in a query string: it is a real address,
-/// which works without a script.
+/// Bulletin of a country for another measure, today: /{lang}/country/{code}/{measure}, such as
+/// /en/country/fr/ground. The measure is in the path and not in a query string: it is a real
+/// address, which works without a script. Its name is the same in every language.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn pays_mesure(
     State(upstream): State<Upstream>,
-    Path((code, measure)): Path<(String, String)>,
+    Path((lang, code, measure)): Path<(String, String, String)>,
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    country_response(&upstream, &code, Some(&measure), None, &uri, &headers).await
+    let view = CountryView {
+        lang: &lang,
+        code: &code,
+        measure: Some(&measure),
+        day: None,
+    };
+    country_response(&upstream, view, &uri, &headers).await
 }
 
-/// Bulletin of a country for a measure on another day: /pays/{code}/{measure}/{day}, the day
-/// being counted from today, such as /pays/fr/fraiche/2 for the day after tomorrow.
+/// Bulletin of a country for a measure on another day: /{lang}/country/{code}/{measure}/{day},
+/// the day being counted from today, such as /fr/country/fr/fresh/2 for the day after tomorrow.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn pays_jour(
     State(upstream): State<Upstream>,
-    Path((code, measure, day)): Path<(String, String, String)>,
+    Path((lang, code, measure, day)): Path<(String, String, String, String)>,
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    country_response(&upstream, &code, Some(&measure), Some(&day), &uri, &headers).await
+    let view = CountryView {
+        lang: &lang,
+        code: &code,
+        measure: Some(&measure),
+        day: Some(&day),
+    };
+    country_response(&upstream, view, &uri, &headers).await
 }
 
-/// Page d'une station : /station/{slug}. Une ancienne adresse numérique, /station/{n}, est
-/// redirigée pour de bon vers l'adresse par slug.
+/// The page of a station: /{lang}/resort/{slug}.
 /// The forecast and the summary are asked at the same time, each with its own short wait, and
-/// the page is written with what answered.
+/// the page is written with what answered. The forecast is the same in every language; the
+/// summary is the one of the language of the page.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn fiche(
     State(upstream): State<Upstream>,
-    Path(slug): Path<String>,
+    Path((lang, slug)): Path<(String, String)>,
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    let Some(station) = station_par_slug(&slug) else {
-        return match slug_ancienne_position(&slug) {
-            Some(slug) => {
-                cached(CACHE_DAY, Redirect::permanent(&format!("/station/{slug}"))).into_response()
-            }
-            None => StatusCode::NOT_FOUND.into_response(),
-        };
+    let (Ok(lang), Some(station)) = (language(&lang), station_par_slug(&slug)) else {
+        return StatusCode::NOT_FOUND.into_response();
     };
-    let forecast_key = route_key(&uri, &format!("/api/meteo/{slug}"));
-    let summary_key = route_key(&uri, &format!("/api/resume/{slug}"));
+    let forecast_key = route_key(&uri, &format!("/api/forecast/{slug}"));
+    let summary_key = route_key(&uri, &summary_path(&slug, lang));
     let (bulletins, summary) = join(
         page_station_bulletin(
             &upstream.forecast_endpoint,
@@ -282,6 +369,7 @@ pub(crate) async fn fiche(
         page_summary(
             &upstream.wikipedia_endpoint,
             summary_key.as_deref(),
+            lang,
             station,
         ),
     )
@@ -297,7 +385,13 @@ pub(crate) async fn fiche(
         .flatten();
     let origin = origin(&uri, &headers).unwrap_or_default();
     page_response(
-        page_station(&station.slug, &origin, bulletins.as_ref(), summary.as_ref()),
+        page_station(
+            lang,
+            &station.slug,
+            &origin,
+            bulletins.as_ref(),
+            summary.as_ref(),
+        ),
         bulletins.is_some() && answered,
     )
 }
@@ -351,6 +445,7 @@ mod tests {
         three_bulletins,
     };
     use crate::forecast::{Bulletin, Reponse};
+    use crate::i18n::Lang;
     use crate::summary::Summary;
     use askama::Template as _;
     use axum::http::{HeaderMap, HeaderValue, Uri, header};
@@ -366,7 +461,8 @@ mod tests {
 
     /// The page of France for `choice`, with the recorded bulletins.
     fn france(choice: Choice) -> String {
-        page_pays("fr", "", choice, Some(&french_bulletins())).expect("should write the page")
+        page_pays(Lang::Fr, "fr", "", choice, Some(&french_bulletins()))
+            .expect("should write the page")
     }
 
     fn summary() -> Summary {
@@ -374,6 +470,7 @@ mod tests {
             title: "Gourette".to_owned(),
             extract: "Gourette est une station de sports d'hiver des Pyrénées.".to_owned(),
             url: "https://fr.wikipedia.org/wiki/Gourette".to_owned(),
+            lang: Lang::Fr,
         }
     }
 
@@ -390,11 +487,11 @@ mod tests {
 
     #[test]
     fn page_station_ecrit_le_nom_le_pays_et_l_altitude() {
-        let page =
-            page_station("la-pierre-saint-martin", "", None, None).expect("station du fichier");
+        let page = page_station(Lang::Fr, "la-pierre-saint-martin", "", None, None)
+            .expect("station du fichier");
         assert!(page.contains("<h1 class=\"mot\">La Pierre Saint-Martin</h1>"));
         assert!(page.contains("<title>Ubac : La Pierre Saint-Martin, météo et pistes</title>"));
-        assert!(page.contains("href=\"/pays/fr\">← France : toutes les stations</a>"));
+        assert!(page.contains("href=\"/fr/country/fr\">← France : toutes les stations</a>"));
         assert!(page.contains("Prévisions vers 1\u{202f}850 m"));
         assert_finished(&page);
     }
@@ -402,11 +499,14 @@ mod tests {
     #[test]
     fn page_station_inconnue() {
         assert!(matches!(
-            page_station("inconnue", "", None, None),
+            page_station(Lang::Fr, "inconnue", "", None, None),
             Err(PageError::NotFound)
         ));
         assert!(
-            matches!(page_station("0", "", None, None), Err(PageError::NotFound)),
+            matches!(
+                page_station(Lang::Fr, "0", "", None, None),
+                Err(PageError::NotFound)
+            ),
             "une position n'est pas un slug"
         );
     }
@@ -414,13 +514,13 @@ mod tests {
     #[test]
     fn page_pays_ecrit_le_nom_sans_egard_a_la_casse() {
         for code in ["es", "ES"] {
-            let page = page_pays(code, "", Choice::default(), None).expect("pays suivi");
+            let page = page_pays(Lang::Fr, code, "", Choice::default(), None).expect("pays suivi");
             assert!(page.contains("<title>Ubac : bulletin neige, Espagne</title>"));
             assert!(page.contains("Espagne : le bulletin neige, <em>jour par jour.</em>"));
             assert_finished(&page);
         }
         assert!(matches!(
-            page_pays("xx", "", Choice::default(), None),
+            page_pays(Lang::Fr, "xx", "", Choice::default(), None),
             Err(PageError::NotFound)
         ));
     }
@@ -437,10 +537,16 @@ mod tests {
 
     #[test]
     fn station_pages_have_their_own_title_and_description() {
-        let gourette =
-            page_station("gourette", "https://ubac.example", None, None).expect("known station");
-        let baqueira = page_station("baqueira-beret", "https://ubac.example", None, None)
+        let gourette = page_station(Lang::Fr, "gourette", "https://ubac.example", None, None)
             .expect("known station");
+        let baqueira = page_station(
+            Lang::Fr,
+            "baqueira-beret",
+            "https://ubac.example",
+            None,
+            None,
+        )
+        .expect("known station");
 
         assert!(gourette.contains("<title>Ubac : Gourette, météo et pistes</title>"));
         assert!(baqueira.contains("<title>Ubac : Baqueira Beret, météo et pistes</title>"));
@@ -469,17 +575,17 @@ mod tests {
 
     #[test]
     fn station_page_points_to_its_canonical_url() {
-        let page =
-            page_station("gourette", "https://ubac.example", None, None).expect("known station");
+        let page = page_station(Lang::Fr, "gourette", "https://ubac.example", None, None)
+            .expect("known station");
 
         assert!(
             page.contains(
-                "<link rel=\"canonical\" href=\"https://ubac.example/station/gourette\">"
+                "<link rel=\"canonical\" href=\"https://ubac.example/fr/resort/gourette\">"
             )
         );
         assert_eq!(
             head_content(&page, "property=\"og:url\""),
-            "https://ubac.example/station/gourette"
+            "https://ubac.example/fr/resort/gourette"
         );
         assert_eq!(head_content(&page, "property=\"og:type\""), "website");
     }
@@ -487,13 +593,17 @@ mod tests {
     #[test]
     fn country_page_has_its_own_head_and_a_lowercase_canonical_url() {
         let origin = "https://ubac.example";
-        let spain = page_pays("ES", origin, Choice::default(), None).expect("known country");
-        let france = page_pays("fr", origin, Choice::default(), None).expect("known country");
+        let spain =
+            page_pays(Lang::Fr, "ES", origin, Choice::default(), None).expect("known country");
+        let france =
+            page_pays(Lang::Fr, "fr", origin, Choice::default(), None).expect("known country");
 
-        assert!(spain.contains("<link rel=\"canonical\" href=\"https://ubac.example/pays/es\">"));
+        assert!(
+            spain.contains("<link rel=\"canonical\" href=\"https://ubac.example/fr/country/es\">")
+        );
         assert_eq!(
             head_content(&spain, "property=\"og:url\""),
-            "https://ubac.example/pays/es"
+            "https://ubac.example/fr/country/es"
         );
         assert_eq!(
             head_content(&spain, "property=\"og:title\""),
@@ -511,6 +621,7 @@ mod tests {
     fn every_view_of_a_country_names_the_one_canonical_url() {
         let bulletins = french_bulletins();
         let default = page_pays(
+            Lang::Fr,
             "fr",
             "https://ubac.example",
             Choice::default(),
@@ -519,22 +630,30 @@ mod tests {
         .expect("should write the page");
 
         for (measure, day) in [
-            (Some("sol"), None),
-            (Some("fraiche"), Some("3")),
-            (Some("sol"), Some("6")),
+            (Some("ground"), None),
+            (Some("fresh"), Some("3")),
+            (Some("ground"), Some("6")),
         ] {
             let (choice, _) = Choice::parse(measure, day).expect("should be a view");
 
-            let page = page_pays("FR", "https://ubac.example", choice, Some(&bulletins))
-                .expect("should write the page");
+            let page = page_pays(
+                Lang::Fr,
+                "FR",
+                "https://ubac.example",
+                choice,
+                Some(&bulletins),
+            )
+            .expect("should write the page");
 
             assert!(
-                page.contains("<link rel=\"canonical\" href=\"https://ubac.example/pays/fr\">"),
+                page.contains(
+                    "<link rel=\"canonical\" href=\"https://ubac.example/fr/country/fr\">"
+                ),
                 "{measure:?} {day:?}"
             );
             assert_eq!(
                 head_content(&page, "property=\"og:url\""),
-                "https://ubac.example/pays/fr"
+                "https://ubac.example/fr/country/fr"
             );
             assert_eq!(
                 page.split_once("</title>").map(|(head, _)| head),
@@ -564,8 +683,8 @@ mod tests {
 
     #[test]
     fn about_page_has_its_own_title_description_and_canonical_url() {
-        let about = page_about("https://ubac.example").expect("should write the page");
-        let home = page_accueil(None).expect("should write the page");
+        let about = page_about(Lang::Fr, "https://ubac.example").expect("should write the page");
+        let home = page_accueil(Lang::Fr, "", None).expect("should write the page");
 
         let title = "Ubac : à propos, les sources de données";
         assert!(about.contains(&format!("<title>{title}</title>")));
@@ -581,10 +700,10 @@ mod tests {
             head_content(&about, "name=\"description\""),
             "og:description differs from the description"
         );
-        assert!(about.contains("<link rel=\"canonical\" href=\"https://ubac.example/a-propos\">"));
+        assert!(about.contains("<link rel=\"canonical\" href=\"https://ubac.example/fr/about\">"));
         assert_eq!(
             head_content(&about, "property=\"og:url\""),
-            "https://ubac.example/a-propos"
+            "https://ubac.example/fr/about"
         );
         assert_eq!(head_content(&about, "property=\"og:type\""), "website");
         assert_finished(&about);
@@ -594,7 +713,7 @@ mod tests {
     // a source that is added to the site, or dropped from it, changes this test with the page.
     #[test]
     fn about_page_lists_each_data_source_once() {
-        let page = page_about("").expect("should write the page");
+        let page = page_about(Lang::Fr, "").expect("should write the page");
         let (_, body) = page
             .split_once("<section id=\"sources\"")
             .expect("should hold the data sources");
@@ -626,7 +745,7 @@ mod tests {
 
     #[test]
     fn about_page_links_to_other_sites_over_https_and_loads_nothing_from_them() {
-        let page = page_about("https://ubac.example").expect("should write the page");
+        let page = page_about(Lang::Fr, "https://ubac.example").expect("should write the page");
         let (_, body) = page
             .split_once("<header")
             .expect("should hold a header after its head");
@@ -652,10 +771,10 @@ mod tests {
     #[test]
     fn every_page_links_to_the_about_page_from_its_footer() {
         let pages = [
-            page_accueil(None),
-            page_pays("fr", "", Choice::default(), None),
-            page_station("gourette", "", None, None),
-            page_about(""),
+            page_accueil(Lang::Fr, "", None),
+            page_pays(Lang::Fr, "fr", "", Choice::default(), None),
+            page_station(Lang::Fr, "gourette", "", None, None),
+            page_about(Lang::Fr, ""),
         ];
 
         for page in pages {
@@ -663,28 +782,27 @@ mod tests {
             let (_, footer) = page.split_once("<footer>").expect("should hold a footer");
 
             assert!(
-                footer.contains("<a href=\"/a-propos\">À propos</a>"),
+                footer.contains("<a href=\"/fr/about\">À propos</a>"),
                 "a footer lost its link to the About page"
             );
         }
     }
 
+    // The home page credits its sources through the About page, in its footer: it has no
+    // section of its own about them.
     #[test]
-    fn home_page_points_to_the_about_page_for_its_open_data() {
-        let page = page_accueil(None).expect("should write the page");
-        let (_, section) = page
-            .split_once("<section id=\"donnees\"")
-            .expect("should hold the open data section");
+    fn home_page_has_no_open_data_section() {
+        let page = page_accueil(Lang::Fr, "", None).expect("should write the page");
 
-        assert!(section.contains(
-            "La météo vient d’Open-Meteo. \
-             <a href=\"/a-propos\">Toutes les sources ›</a></p>"
-        ));
+        assert!(!page.contains("open-data"));
+        assert!(!page.contains("class=\"ouvert\""));
+        assert!(page.contains("<a href=\"/fr/about\">À propos</a></span>"));
     }
 
     #[test]
     fn home_page_holds_the_figures_of_the_recorded_bulletins() {
-        let page = page_accueil(Some(&three_bulletins())).expect("should write the page");
+        let page =
+            page_accueil(Lang::Fr, "", Some(&three_bulletins())).expect("should write the page");
 
         for text in [
             "<div><b>58 cm</b><span>Hauteur max au sol</span></div>",
@@ -695,12 +813,12 @@ mod tests {
             "<div><span>Températures</span><b>1 / 10 °C</b></div>",
             "<p id=\"detail\">Aucune chute de neige attendue. Le plus de neige au sol : \
              Baqueira Beret (Espagne), vers 2\u{202f}000 m. \
-             <a href=\"/station/baqueira-beret\">Voir la fiche ›</a></p>",
+             <a href=\"/fr/resort/baqueira-beret\">Voir la fiche ›</a></p>",
             "<span>Baqueira Beret<b>58 cm</b></span><span>Gourette<b>20 cm</b></span>",
             "<span class=\"bis\" aria-hidden=\"true\">Baqueira Beret<b>58 cm</b></span>",
-            "<li><a href=\"/pays/fr\"><b>France</b><span>2 stations · jusqu’à 20 cm au sol</span>\
+            "<li><a href=\"/fr/country/fr\"><b>France</b><span>2 stations · jusqu’à 20 cm au sol</span>\
              <span class=\"suite\">Voir le bulletin ›</span></a></li>",
-            "<li><a href=\"/pays/es\"><b>Espagne</b><span>1 station · jusqu’à 58 cm au sol</span>",
+            "<li><a href=\"/fr/country/es\"><b>Espagne</b><span>1 station · jusqu’à 58 cm au sol</span>",
         ] {
             assert!(page.contains(text), "the home page lacks: {text}");
         }
@@ -711,7 +829,7 @@ mod tests {
 
     #[test]
     fn home_page_without_a_forecast_keeps_its_frame_and_says_so() {
-        let page = page_accueil(None).expect("should write the page");
+        let page = page_accueil(Lang::Fr, "", None).expect("should write the page");
 
         for text in [
             "<div class=\"erreur\"><div role=\"alert\"><p>Prévisions indisponibles</p>\
@@ -722,10 +840,9 @@ mod tests {
             "<div><span>Températures</span><b>–</b></div>",
             "<p id=\"detail\"></p>",
             "<div class=\"defile\"></div>",
-            "<li><a href=\"/pays/fr\"><b>France</b><span>Stations des Pyrénées</span>",
-            "<li><a href=\"/pays/es\"><b>Espagne</b><span>Stations des Pyrénées</span>",
+            "<li><a href=\"/fr/country/fr\"><b>France</b><span>Stations des Pyrénées</span>",
+            "<li><a href=\"/fr/country/es\"><b>Espagne</b><span>Stations des Pyrénées</span>",
             "<h2 class=\"grand\">Choisir un pays.</h2>",
-            "Des données ouvertes, rien d’autre.",
         ] {
             assert!(page.contains(text), "the home page lacks: {text}");
         }
@@ -738,23 +855,23 @@ mod tests {
         let page = france(Choice::default());
 
         for text in [
-            "<a href=\"/pays/fr\" aria-current=\"page\">France</a><a href=\"/pays/es\">Espagne</a>",
+            "<a href=\"/fr/country/fr\" aria-current=\"page\">France</a><a href=\"/fr/country/es\">Espagne</a>",
             "<div><b>20 cm</b><span>Hauteur max au sol</span></div>",
             "<div><b>2</b><span>Stations suivies</span></div>",
             "<div><b>+0 cm</b><span>Neige fraîche max</span></div>",
             "<p class=\"jour\">Mardi · Nuages</p>",
             "<div><span>Neige fraîche</span><b aria-hidden=\"true\">+0<small>cm</small></b></div>",
             "<p id=\"detail\">Aucune chute de neige attendue sur les stations suivies.</p>",
-            "<a href=\"/pays/fr\" aria-current=\"true\">Neige fraîche</a>\
-             <a href=\"/pays/fr/sol\">Neige au sol</a>",
-            "<a href=\"/pays/fr\" aria-current=\"true\"><span>mar. 15</span><b>+0 cm</b></a>\
-             <a href=\"/pays/fr/fraiche/1\"><span>mer. 16</span>",
-            "<a href=\"/pays/fr/fraiche/6\"><span>lun. 21</span>",
+            "<a href=\"/fr/country/fr\" aria-current=\"true\">Neige fraîche</a>\
+             <a href=\"/fr/country/fr/ground\">Neige au sol</a>",
+            "<a href=\"/fr/country/fr\" aria-current=\"true\"><span>mar. 15</span><b>+0 cm</b></a>\
+             <a href=\"/fr/country/fr/fresh/1\"><span>mer. 16</span>",
+            "<a href=\"/fr/country/fr/fresh/6\"><span>lun. 21</span>",
             "<span>La Pierre Saint-Martin<b>+0 cm</b></span><span>Gourette<b>+0 cm</b></span>",
-            "<p id=\"compte\" role=\"status\" data-tri=\"neige fraîche, mardi\">\
+            "<p id=\"compte\" role=\"status\" data-sorted=\"neige fraîche, mardi\">\
              2 stations, triées par neige fraîche, mardi</p>",
             "<li data-lat=\"42.958\" data-lon=\"-0.333\" data-valeur=\"+0 cm\">\
-             <a class=\"station\" href=\"/station/gourette\"><div class=\"haut\">\
+             <a class=\"station\" href=\"/fr/resort/gourette\"><div class=\"haut\">\
              <b>+0<small>cm attendus</small></b><span>Nuages</span></div>",
             "<p class=\"surtitre\">France · vers 1\u{202f}800 m</p><h3>Gourette</h3>",
             "<div><span>Au sol</span><b>20 cm</b></div>",
@@ -779,32 +896,36 @@ mod tests {
 
     #[test]
     fn country_page_of_another_measure_and_day_is_another_bulletin() {
-        let (choice, _) = Choice::parse(Some("sol"), Some("2")).expect("should be a view");
+        let (choice, _) = Choice::parse(Some("ground"), Some("2")).expect("should be a view");
 
         let page = france(choice);
 
         for text in [
             "<p class=\"jour\">Jeudi · ",
-            "<a href=\"/pays/fr/fraiche/2\">Neige fraîche</a>\
-             <a href=\"/pays/fr/sol/2\" aria-current=\"true\">Neige au sol</a>",
-            "<a href=\"/pays/fr/sol\"><span>mar. 15</span>",
-            "<a href=\"/pays/fr/sol/2\" aria-current=\"true\"><span>jeu. 17</span>",
+            "<a href=\"/fr/country/fr/fresh/2\">Neige fraîche</a>\
+             <a href=\"/fr/country/fr/ground/2\" aria-current=\"true\">Neige au sol</a>",
+            "<a href=\"/fr/country/fr/ground\"><span>mar. 15</span>",
+            "<a href=\"/fr/country/fr/ground/2\" aria-current=\"true\"><span>jeu. 17</span>",
             "<small>cm au sol</small>",
             "<div><span>Fraîche</span><b>+",
-            "data-tri=\"neige au sol, jeudi\"",
+            "data-sorted=\"neige au sol, jeudi\"",
             "<p>Neige au sol de chaque station, jeudi. Un clic ouvre sa fiche.</p>",
         ] {
             assert!(page.contains(text), "the country page lacks: {text}");
         }
-        assert_eq!(page.matches("aria-current=\"true\"").count(), 2);
+        assert_eq!(
+            page.matches("aria-current=\"true\"").count(),
+            4,
+            "the measure, the day and the language, in the band and in the footer"
+        );
         assert_finished(&page);
     }
 
     #[test]
     fn country_page_without_a_forecast_keeps_its_frame_and_says_so() {
-        let (choice, _) = Choice::parse(Some("sol"), Some("2")).expect("should be a view");
+        let (choice, _) = Choice::parse(Some("ground"), Some("2")).expect("should be a view");
 
-        let page = page_pays("fr", "", choice, None).expect("should write the page");
+        let page = page_pays(Lang::Fr, "fr", "", choice, None).expect("should write the page");
 
         for text in [
             "<p>Prévisions indisponibles</p>",
@@ -813,7 +934,7 @@ mod tests {
             "<div><span>Neige au sol</span><b aria-hidden=\"true\">–<small>cm</small></b></div>",
             "<ol class=\"cartes\" id=\"liste\"></ol>",
             "<div class=\"carte\" id=\"carte\">Carte indisponible.</div>",
-            "<a href=\"/pays/fr\" aria-current=\"page\">France</a>",
+            "<a href=\"/fr/country/fr\" aria-current=\"page\">France</a>",
             "<h2 class=\"grand\">Les stations.</h2>",
         ] {
             assert!(page.contains(text), "the country page lacks: {text}");
@@ -826,12 +947,12 @@ mod tests {
         let stations = stations_in_country("fr");
         let days: Vec<_> = stations.iter().map(|_| day(None, None, None)).collect();
         let short = bulletins_of(&stations, &["2026-12-15", "2026-12-16"], &days);
-        let (inside, _) = Choice::parse(Some("sol"), Some("1")).expect("should be a view");
-        let (outside, _) = Choice::parse(Some("sol"), Some("2")).expect("should be a view");
+        let (inside, _) = Choice::parse(Some("ground"), Some("1")).expect("should be a view");
+        let (outside, _) = Choice::parse(Some("ground"), Some("2")).expect("should be a view");
 
-        assert!(page_pays("fr", "", inside, Some(&short)).is_ok());
+        assert!(page_pays(Lang::Fr, "fr", "", inside, Some(&short)).is_ok());
         assert!(matches!(
-            page_pays("fr", "", outside, Some(&short)),
+            page_pays(Lang::Fr, "fr", "", outside, Some(&short)),
             Err(PageError::NotFound)
         ));
     }
@@ -840,8 +961,14 @@ mod tests {
     // lacks the snow depth, the days past the range of the model and every new measure.
     #[test]
     fn station_page_holds_the_recorded_forecast_and_the_summary() {
-        let page = page_station("gourette", "", Some(&gourette_bulletin()), Some(&summary()))
-            .expect("known station");
+        let page = page_station(
+            Lang::Fr,
+            "gourette",
+            "",
+            Some(&gourette_bulletin()),
+            Some(&summary()),
+        )
+        .expect("known station");
         let page = without_icons(&page);
 
         for text in [
@@ -863,8 +990,8 @@ mod tests {
              <td role=\"cell\" data-label=\"Vent\">4 km/h</td></tr>",
             "<th scope=\"row\" role=\"rowheader\">lun. 21</th>\
              <td role=\"cell\" data-label=\"Ciel\"></td><td role=\"cell\" data-label=\"Maxi\"></td>",
-            "<p>Gourette est une station de sports d&#39;hiver des Pyrénées.</p>",
-            "<p class=\"note\"><a href=\"https://fr.wikipedia.org/wiki/Gourette\">\
+            "<p lang=\"fr\">Gourette est une station de sports d&#39;hiver des Pyrénées.</p>",
+            "<p class=\"note\"><a href=\"https://fr.wikipedia.org/wiki/Gourette\" hreflang=\"fr\">\
              Source : Wikipédia, « Gourette » (CC BY-SA)</a></p>",
             "<div class=\"carte\" id=\"carte\" data-slug=\"gourette\" data-lat=\"42.958\" \
              data-lon=\"-0.333\">Chargement de la carte…</div>",
@@ -893,8 +1020,14 @@ mod tests {
     // The answer to the station query recorded on 2026-12-16.
     #[test]
     fn station_page_holds_the_detailed_forecast() {
-        let page = page_station("gourette", "", Some(&gourette_detailed_bulletin()), None)
-            .expect("known station");
+        let page = page_station(
+            Lang::Fr,
+            "gourette",
+            "",
+            Some(&gourette_detailed_bulletin()),
+            None,
+        )
+        .expect("known station");
         let page = without_icons(&page);
 
         for text in [
@@ -946,9 +1079,11 @@ mod tests {
         ]);
         let dry = station_days(vec![(day(Some(84.6), Some(0.0), Some(0)), None, None); 2]);
 
-        let page = page_station("gourette", "", Some(&snowy), None).expect("known station");
+        let page =
+            page_station(Lang::Fr, "gourette", "", Some(&snowy), None).expect("known station");
         let page = without_icons(&page);
-        let without = page_station("gourette", "", Some(&dry), None).expect("known station");
+        let without =
+            page_station(Lang::Fr, "gourette", "", Some(&dry), None).expect("known station");
 
         for text in [
             "<tr role=\"row\" class=\"neige\"><th scope=\"row\" role=\"rowheader\">mar. 15</th>\
@@ -970,9 +1105,10 @@ mod tests {
     #[test]
     fn station_page_keeps_each_block_when_the_other_service_fails() {
         let without_forecast =
-            page_station("gourette", "", None, Some(&summary())).expect("known station");
+            page_station(Lang::Fr, "gourette", "", None, Some(&summary())).expect("known station");
         let without_summary =
-            page_station("gourette", "", Some(&gourette_bulletin()), None).expect("known station");
+            page_station(Lang::Fr, "gourette", "", Some(&gourette_bulletin()), None)
+                .expect("known station");
         let without_forecast = without_icons(&without_forecast);
         let without_summary = without_icons(&without_summary);
 
@@ -1036,7 +1172,7 @@ mod tests {
         let station = hostile_station();
         let escaped = HOSTILE_ESCAPED;
 
-        let page = station_html(&station, "https://ubac.example", None, None)
+        let page = station_html(Lang::Fr, &station, "https://ubac.example", None, None)
             .expect("should write the page");
 
         assert_harmless(&page);
@@ -1053,7 +1189,7 @@ mod tests {
             );
         }
         assert!(page.contains("data-slug=\"roc&#34;&#62;&#60;script&#62;\""));
-        assert!(page.contains("href=\"/pays/f&#34;&#60;\""));
+        assert!(page.contains("href=\"/fr/country/f&#34;&#60;\""));
     }
 
     #[test]
@@ -1062,17 +1198,19 @@ mod tests {
             title: "T » </a><script>alert(1)</script>".to_owned(),
             extract: "<img src=x onerror=alert(1)> & \"quoted\" ' onload='x".to_owned(),
             url: "https://fr.wikipedia.org/wiki/A\"><script>alert(1)</script>".to_owned(),
+            lang: Lang::Fr,
         };
 
-        let page = page_station("gourette", "", None, Some(&summary)).expect("known station");
+        let page =
+            page_station(Lang::Fr, "gourette", "", None, Some(&summary)).expect("known station");
 
         assert_harmless(&page);
         assert!(page.contains(
-            "<p>&#60;img src=x onerror=alert(1)&#62; &#38; &#34;quoted&#34; &#39; onload=&#39;x</p>"
+            "<p lang=\"fr\">&#60;img src=x onerror=alert(1)&#62; &#38; &#34;quoted&#34; &#39; onload=&#39;x</p>"
         ));
         assert!(page.contains(
             "<a href=\"https://fr.wikipedia.org/wiki/A&#34;&#62;&#60;script&#62;alert(1)\
-             &#60;/script&#62;\">Source : Wikipédia, « T » &#60;/a&#62;&#60;script&#62;"
+             &#60;/script&#62;\" hreflang=\"fr\">Source : Wikipédia, « T » &#60;/a&#62;&#60;script&#62;"
         ));
     }
 
@@ -1092,10 +1230,11 @@ mod tests {
                 .collect(),
         };
 
-        let home = HomePage::new(&stations, Some(&bulletins))
+        let home = HomePage::new(Lang::Fr, "", &stations, Some(&bulletins))
             .render()
             .expect("should write the page");
         let country = CountryPage::new(
+            Lang::Fr,
             &stations,
             "f\"<",
             "http://a\"><script>&",
@@ -1116,23 +1255,23 @@ mod tests {
         assert!(home.contains(&format!(
             "<p id=\"detail\">Neige fraîche attendue à {HOSTILE_ESCAPED} (F&#34;&#60;), vers"
         )));
-        assert!(home.contains("<a href=\"/station/roc&#34;&#62;&#60;script&#62;\">"));
+        assert!(home.contains("<a href=\"/fr/resort/roc&#34;&#62;&#60;script&#62;\">"));
         assert!(country.contains(&format!("<h3>{HOSTILE_ESCAPED}</h3>")));
         assert!(country.contains(
-            "<link rel=\"canonical\" href=\"http://a&#34;&#62;&#60;script&#62;&#38;/pays/f&#34;&#60;\">"
+            "<link rel=\"canonical\" href=\"http://a&#34;&#62;&#60;script&#62;&#38;/fr/country/f&#34;&#60;\">"
         ));
         assert!(country.contains("<title>Ubac : bulletin neige, F&#34;&#60;</title>"));
     }
 
     #[test]
     fn page_url_is_escaped() {
-        let page =
-            page_station("gourette", "http://a\"><script>&", None, None).expect("known station");
+        let page = page_station(Lang::Fr, "gourette", "http://a\"><script>&", None, None)
+            .expect("known station");
 
         assert!(!page.contains("<script>&"), "the origin is written raw");
         assert_eq!(
             head_content(&page, "property=\"og:url\""),
-            "http://a&#34;&#62;&#60;script&#62;&#38;/station/gourette"
+            "http://a&#34;&#62;&#60;script&#62;&#38;/fr/resort/gourette"
         );
     }
 
@@ -1140,8 +1279,8 @@ mod tests {
     fn origin_comes_from_an_absolute_uri_or_from_the_host_header() {
         let mut headers = HeaderMap::new();
         headers.insert(header::HOST, HeaderValue::from_static("127.0.0.1:3000"));
-        let absolute = Uri::from_static("https://ubac.example/station/gourette");
-        let path = Uri::from_static("/station/gourette");
+        let absolute = Uri::from_static("https://ubac.example/fr/resort/gourette");
+        let path = Uri::from_static("/fr/resort/gourette");
 
         assert_eq!(
             origin(&absolute, &headers).as_deref(),
@@ -1182,8 +1321,8 @@ mod tests {
 
     #[test]
     fn milliers_separe_par_une_espace_fine() {
-        assert_eq!(milliers(950), "950");
-        assert_eq!(milliers(2000), "2\u{202f}000");
-        assert_eq!(milliers(1850), "1\u{202f}850");
+        assert_eq!(milliers(Lang::Fr, 950), "950");
+        assert_eq!(milliers(Lang::Fr, 2000), "2\u{202f}000");
+        assert_eq!(milliers(Lang::Fr, 1850), "1\u{202f}850");
     }
 }

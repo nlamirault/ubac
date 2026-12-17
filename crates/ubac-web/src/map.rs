@@ -48,7 +48,7 @@ const SATELLITE_ATTRIBUTION: &str = "<a href=\"https://www.maptiler.com/copyrigh
     <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" \
     rel=\"noopener\">&copy; OpenStreetMap contributors</a>";
 
-/// Name of the satellite source in the style: `commun.js` looks for it to draw the imagery.
+/// Name of the satellite source in the style: `common.js` looks for it to draw the imagery.
 const SATELLITE_SOURCE: &str = "satellite";
 
 /// URL template of the satellite tiles, with `key`. `{z}/{x}/{y}` is written as is for MapLibre
@@ -149,7 +149,7 @@ pub(crate) async fn map_style(
     ))
 }
 
-/// Zoom le plus fin des tuiles de pistes, le même que le `maxzoom` de la carte dans `commun.js`.
+/// Zoom le plus fin des tuiles de pistes, le même que le `maxzoom` de la carte dans `common.js`.
 const ZOOM_MAX: u8 = 18;
 
 /// Dit si `z`, `x`, `y` désignent une tuile qui existe : au zoom `z`, la grille compte 2^z tuiles

@@ -1,0 +1,1 @@
+<div class="langues" role="group" aria-label="{{ t.language_switch_label }}"><svg class="icone" aria-hidden="true"><use href="#i-langue"/></svg>{% for link in frame.switch %}<a href="{{ link.href }}" lang="{{ link.code }}" hreflang="{{ link.code }}" title="{{ link.label }}"{% if link.current %} aria-current="true"{% endif %}>{{ link.code|upper }}</a>{% endfor %}</div>
