@@ -398,6 +398,25 @@ mod tests {
         }
     }
 
+    // The page gives the labels of the kinds of way as an object, whose keys have no order: the
+    // script lists them by difficulty, then the lifts, in every language.
+    #[test]
+    fn station_script_lists_the_runs_by_difficulty() {
+        let script = include_str!("../../../web/station.js");
+
+        assert!(script.contains(
+            "const ORDRE = ['novice', 'easy', 'intermediate', 'advanced', 'autre', 'remontee'];"
+        ));
+        assert!(
+            script.contains("ORDRE.filter("),
+            "the list follows that order"
+        );
+        assert!(
+            !script.contains("Object.keys("),
+            "no list in the order of an object"
+        );
+    }
+
     // What a script asks the page for is in the catalogue of every language: the page writes
     // the object the scripts read as `T`.
     #[test]

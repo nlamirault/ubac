@@ -105,8 +105,12 @@ impl Lang {
         for range in header.split(',') {
             let mut parts = range.split(';');
             let tag = parts.next().unwrap_or_default().trim();
+            // The name of a parameter has no case (RFC 9110): `Q=0` refuses a range as `q=0`.
             let weight = parts
-                .find_map(|parameter| parameter.trim().strip_prefix("q="))
+                .find_map(|parameter| {
+                    let (name, value) = parameter.split_once('=')?;
+                    name.trim().eq_ignore_ascii_case("q").then_some(value)
+                })
                 .map_or(Some(1.0), |weight| weight.trim().parse::<f32>().ok());
             let primary = tag.split('-').next().unwrap_or_default();
             let lang = Self::ALL
@@ -175,6 +179,9 @@ mod tests {
             ("EN-gb", Lang::En),
             ("en;q=0.8, es;q=0.8", Lang::En),
             ("fr;q=0.1, es;q=0.2", Lang::Es),
+            ("en;Q=0.1, es;q=0.5", Lang::Es),
+            ("en;Q=0, es", Lang::Es),
+            ("en ; q = 0.2 , es ; q = 0.3", Lang::Es),
             ("ca, es;q=0.9", Lang::Es),
         ] {
             assert_eq!(Lang::from_accept_language(header), expected, "{header}");

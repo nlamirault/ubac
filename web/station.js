@@ -5,6 +5,9 @@ const {slug, lat, lon} = $('#carte').dataset;
 // Label of each kind of way, in the language of the page; its colour is the class of the same
 // name in style.css.
 const PISTES = T.runs;
+// The order of the list: by difficulty, then the lifts. The object the page gives has no order
+// of its own.
+const ORDRE = ['novice', 'easy', 'intermediate', 'advanced', 'autre', 'remontee'];
 const ligne = texte => h('li', {}, h('span', {}), h('span', {}, texte));
 
 /** Pistes and lifts of the station, which the server holds: a part of the OpenSkiData dump. */
@@ -13,7 +16,7 @@ async function domaine(carte, pret) {
     const reponse = await fetch('/api/domain/' + slug);
     if (!reponse.ok) throw new Error(reponse.status);
     const {km, ways, skimap} = await reponse.json();
-    const lignes = Object.keys(PISTES).filter(n => km[n] >= 0.05).map(n => h('li', {},
+    const lignes = ORDRE.filter(n => km[n] >= 0.05).map(n => h('li', {},
       h('span', {class: 'point ' + n}), h('span', {}, PISTES[n]),
       h('b', {}, km[n].toLocaleString(LANG, {maximumFractionDigits: 1}) + ' km')));
     $('#domaine').replaceChildren(...(lignes.length ? lignes : [ligne(T.no_runs)]));
