@@ -15,6 +15,9 @@ use axum::{
     extract::Path,
     http::{StatusCode, header},
 };
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use ubac_core::domain::WayCategory;
 
 /// The domain files of the stations named, embedded at compile time, each with its slug.
 macro_rules! embedded_domains {
@@ -50,6 +53,21 @@ pub(crate) fn domain_json(slug: &str) -> Option<&'static str> {
         .map(|(_, json)| *json)
 }
 
+/// The lengths of a domain file. The ways and every other field are skipped, not built: a
+/// station page reads the kilometres and nothing else.
+#[derive(Deserialize)]
+struct Lengths {
+    km: BTreeMap<WayCategory, f64>,
+}
+
+/// Kilometres of ways of each category of the domain of a station, as its file gives them.
+/// `None` for a station without a file, and for a file that cannot be read: the test
+/// `every_domain_file_gives_its_lengths` keeps the second from happening.
+pub(crate) fn domain_km(slug: &str) -> Option<BTreeMap<WayCategory, f64>> {
+    let lengths: Lengths = serde_json::from_str(domain_json(slug)?).ok()?;
+    Some(lengths.km)
+}
+
 /// The JSON text of a domain file, sent as it is.
 type DomainJson = ([(header::HeaderName, &'static str); 1], &'static str);
 
@@ -68,7 +86,7 @@ pub(crate) async fn ski_domain(Path(slug): Path<String>) -> Result<Cached<Domain
 
 #[cfg(test)]
 mod tests {
-    use super::{DOMAINS, domain_json};
+    use super::{DOMAINS, domain_json, domain_km};
     use ubac_core::domain::{SkiDomain, WayCategory};
     use ubac_core::stations::STATIONS;
 
@@ -87,6 +105,17 @@ mod tests {
             "a domain file is embedded for a slug that is not a station"
         );
         assert!(domain_json("unknown").is_none());
+    }
+
+    // The station page reads the lengths alone: they are those of the whole file.
+    #[test]
+    fn every_domain_file_gives_its_lengths() {
+        for (slug, json) in DOMAINS {
+            let domain: SkiDomain = serde_json::from_str(json).expect("should parse");
+
+            assert_eq!(domain_km(slug), Some(domain.km), "{slug}");
+        }
+        assert_eq!(domain_km("unknown"), None);
     }
 
     // Issue #55, on the files of the dump of 2026-12-16: eight ski areas have one Skimap.org

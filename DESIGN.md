@@ -252,6 +252,9 @@ components:
   piste-dot-lift:
     backgroundColor: "{colors.lift}"
     size: "12px"
+  piste-share-bar:
+    height: "16px"
+    rounded: "{rounded.full}"
 ---
 
 # Ubac Design System
@@ -313,7 +316,8 @@ Contrast pairs to keep (WCAG AA for normal text is 4.5:1):
 ### Piste colors
 
 The colors of piste difficulty are data, not brand. They follow the European convention and appear only as a 12px
-dot (`.point`) next to a label, and on the map tiles. The dots take them from the `.point.<kind>` classes of `web/style.css`.
+dot (`.point`) next to a label, as the segments of the piste share bar (`.shares`), and on the map tiles. The dots
+and the segments take them from the same rules of `web/style.css`, `.point.<kind>` and `.shares .<kind>`.
 
 | Token                | Hex       | Label     |
 | -------------------- | --------- | --------- |
@@ -325,7 +329,12 @@ dot (`.point`) next to a label, and on the map tiles. The dots take them from th
 | `lift`               | `#4A5D78` | Remontées |
 
 A dot is never the only signal: the label always sits next to it. Do not reuse these colors for states, charts or
-decoration.
+decoration. The piste share bar is the one chart that carries them, because it shows piste difficulty and nothing
+else.
+
+On white the five colors stand out by themselves: from 4.2:1 (`piste-novice`) to 18.9:1 (`piste-advanced`). On the
+dark grounds `piste-advanced` is the ground itself (1.0:1 on `#111315`, 1.3:1 on `#25292E`): there it needs the
+white edge the share bar gives every segment.
 
 There are no success, warning or error colors. A failed load is said in words, in the place where the content would
 be ("Prévisions indisponibles", "Carte indisponible."), in `text-muted` or `text-on-dark-muted`.
@@ -421,12 +430,12 @@ popups.
 
 Corners are large and there are only four values:
 
-| Token  | Value  | Used for                                                   |
-| ------ | ------ | ---------------------------------------------------------- |
-| `md`   | `16px` | Day tabs in the band, forecast table and its day cards     |
-| `lg`   | `20px` | Kept in the scale; no component uses it today              |
-| `xl`   | `28px` | Large blocks: map, country cards                           |
-| `full` | `99px` | Everything pill-shaped: buttons, filters, search, markers  |
+| Token  | Value  | Used for                                                                       |
+| ------ | ------ | ------------------------------------------------------------------------------ |
+| `md`   | `16px` | Day tabs in the band, forecast table and its day cards                         |
+| `lg`   | `20px` | Kept in the scale; no component uses it today                                  |
+| `xl`   | `28px` | Large blocks: map, country cards                                               |
+| `full` | `99px` | Everything pill-shaped: buttons, filters, search, markers, the piste share bar |
 
 The radius grows with the size of the block. Anything that is clicked and fits on one line is a pill. Lists and rows
 have no radius at all: they are ruled lines on the page. The piste dot is a 12px circle.
@@ -521,9 +530,10 @@ are in the HTML it sends. Nothing of the forecast loads later, and a heading nev
 
 When a whole forecast is missing, the figures of the band show an en dash ("– cm") with their legend, next to the
 sentence that says so. On a station page that has its forecast, a single measure Open-Meteo did not give is left
-out: its tile, its cell or its whole column is absent, and the page never shows a dash or a zero in its place. Only
-the map and the piste table of a station fill in the browser: each holds a sentence until then, and has a `min-height`, so that nothing moves when
-the data lands.
+out: its tile, its cell or its whole column is absent, and the page never shows a dash or a zero in its place. The
+piste share bar is written by the server too, from the domain file of the station. Only the map and the piste table
+of a station fill in the browser: each holds a sentence until then, and has a `min-height`, so that nothing moves
+when the data lands.
 
 ### Country cards (`.pays-cartes`)
 
@@ -546,6 +556,27 @@ with `gap:18px`. An optional overline (`.surtitre`) in `#B3261E` sits above a he
 
 Same ruled-list language as the station list: piste dot, label (500), length in Bricolage Grotesque 800 22px,
 `padding:14px 0`.
+
+### Piste share bar (`.shares`)
+
+A stacked horizontal bar above the ski area table: one segment per piste color, as wide as its share of the
+kilometres of pistes, in the order green, blue, red, black, other. Lifts are not pistes and have no segment. A
+color that the table leaves out (less than 0.05 km, which would read "0 km") has no segment either, and a domain
+without a piste has no bar. The bar answers "mostly blue or mostly red?" at a glance; the table under it keeps the
+names and the figures.
+
+- 16px tall, the full width of its column, `99px` radius, no label on the segments.
+- The server writes it as an inline `<svg class="shares" role="img">` with one `<rect>` per color. The start and the
+  width of a segment are the `x` and `width` attributes, in percent with one decimal: the Content-Security-Policy
+  refuses a `style` attribute, and no script is needed. The fill comes from the class of the segment.
+- The shares are tenths of a percent that add up to exactly 100 %.
+- Every segment has a 2px white stroke. On white it separates two neighbours (green next to red when a resort has
+  no blue piste); on a dark ground it would keep black apart from the ground.
+- Color is never the only signal: the `aria-label` of the bar names every color with its share ("Part de chaque
+  couleur dans les kilomètres de pistes : Vertes 15,2 %, Bleues 33,6 %, Rouges 43,4 %, Noires 7,8 %."), each
+  segment holds the same words in a `<title>`, and the table under the bar pairs every dot with its label and its
+  length.
+- A share too small to draw (under about 1 % of the bar) is only a gap: the bar is not stretched to show it.
 
 ### Icons (`.icone`)
 

@@ -144,6 +144,8 @@ pub(super) const MESSAGES: Messages = Messages {
     runs_black: "Black",
     runs_other: "Other",
     lifts: "Lifts",
+    runs_shares: "Share of each colour in the kilometres of pistes: {shares}.",
+    runs_share: "{colour} {share}%",
     area_heading: "The ski area.",
     area_loading: "Loading the ski area…",
     official_map: "Official piste map",

@@ -73,6 +73,7 @@ catalogue! {
     resort_title, resort_description, back_to_country, forecast_around, fresh_today, max_wind,
     now_overline, piste_map_heading, satellite_view, map_view, view_3d, view_flat,
     runs_green, runs_blue, runs_red, runs_black, runs_other, lifts,
+    runs_shares, runs_share,
     area_heading, area_loading, official_map, on_skimap, area_note_lead, osm_contributors,
     resort_heading, summary_source, summary_other_language, summary_unavailable,
     week_overline, week_heading, later_note, week_note, forecast_unavailable,

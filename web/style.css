@@ -130,11 +130,11 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .spaced{padding-top:16px}
 .point{width:12px;height:12px;border-radius:50%;background:var(--c);flex-shrink:0}
 /* Colour of each kind of way: a class, since the policy of the site refuses a style attribute. */
-.point.novice{--c:#1E8E4A}
-.point.easy{--c:#1D6FE0}
-.point.intermediate{--c:#D4322A}
-.point.advanced{--c:#111111}
-.point.autre{--c:#B45309}
+.point.novice,.shares .novice{--c:#1E8E4A}
+.point.easy,.shares .easy{--c:#1D6FE0}
+.point.intermediate,.shares .intermediate{--c:#D4322A}
+.point.advanced,.shares .advanced{--c:#111111}
+.point.autre,.shares .autre{--c:#B45309}
 .point.remontee{--c:#4A5D78}
 .marque{display:block;font-size:14px;font-weight:800;line-height:1;white-space:nowrap;padding:8px 12px;border-radius:99px;background:var(--nuit);color:#fff;border:2px solid #fff;text-decoration:none;box-shadow:0 2px 8px #0006}
 .marque:hover{background:var(--accent);color:var(--nuit)}
@@ -142,6 +142,9 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 /* Fiche station : domaine, description, semaine */
 .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:32px}
 .duo>*{display:flex;flex-direction:column;gap:16px;min-width:0}
+/* Share of each piste colour in the kilometres of pistes, above the list that names them: an SVG, since the width of a <rect> is an attribute and the policy of the site refuses a style attribute. The colours are those of the dots. The white stroke keeps two colours apart, and black apart from a dark ground. */
+.shares{display:block;width:100%;height:16px;border-radius:99px}
+.shares rect{fill:var(--c);stroke:#fff;stroke-width:2}
 .domaine{list-style:none;margin:0;padding:0;border-top:1px solid var(--trait)}
 .domaine li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--trait)}
 .domaine span:nth-child(2){flex:1;font-weight:500}
