@@ -63,7 +63,10 @@ pub static FIRST_STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
 /// `make stations` writes them from the OpenSkiData dump, one file per country: a new country is
 /// one line here. Their domain files are not in the repository: the server reads them from
 /// where its `DomainFiles` says.
-const CATALOGUES: &[&str] = &[include_str!("../../../data/stations/fr.json")];
+const CATALOGUES: &[&str] = &[
+    include_str!("../../../data/stations/fr.json"),
+    include_str!("../../../data/stations/ad.json"),
+];
 
 /// The stations of `first` followed by those of each text of `catalogues` the list does not hold
 /// yet. A station of a catalogue is left out when a station before it has its slug or its ski
@@ -343,6 +346,48 @@ mod tests {
         assert_eq!(names, ["Gourette", "Artouste"]);
         assert_eq!(stations[1].region.as_deref(), Some("FR-64"));
         assert!(with_catalogues(Vec::new(), &["{"]).is_err());
+    }
+
+    // Issue #93: the Andorran catalogue is embedded whole, each station with the slug the lock
+    // `data/slugs.json` keeps for its ski area.
+    #[test]
+    fn andorra_catalogue_adds_its_four_stations() {
+        let expected = [
+            ("canaro", "openstreetmap:relation/5381952"),
+            ("grandvalira", "openstreetmap:relation/3445954"),
+            ("ordino-arcalis", "openstreetmap:relation/4638282"),
+            ("pal-arinsal", "openstreetmap:relation/4638280"),
+        ];
+
+        let andorran = stations_in_country("ad");
+
+        let found: Vec<(&str, &str)> = andorran
+            .iter()
+            .map(|station| {
+                let ski_area = station.ski_area.as_deref().unwrap_or_default();
+                (station.slug.as_str(), ski_area)
+            })
+            .collect();
+        assert_eq!(found, expected);
+        for station in &andorran {
+            assert_eq!(station.pays, "AD", "{}", station.slug);
+            assert!(
+                station
+                    .region
+                    .as_deref()
+                    .is_some_and(|region| region.starts_with("AD-")),
+                "should be in an Andorran parish: {}",
+                station.slug
+            );
+            assert!(
+                station_par_slug(&station.slug).is_some_and(|found| found.nom == station.nom),
+                "should be reached by its slug: {}",
+                station.slug
+            );
+        }
+        assert_eq!(country_name(Lang::Fr, "ad"), "Andorre");
+        assert_eq!(country_name(Lang::En, "AD"), "Andorra");
+        assert_eq!(country_name(Lang::Es, "AD"), "Andorra");
     }
 
     #[test]

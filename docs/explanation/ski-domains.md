@@ -86,7 +86,7 @@ them the Worker was 2 961 KiB (950 KiB gzipped) instead of 2 535 KiB (824 KiB), 
 weigh. On 2026-12-16, eight of the eleven have the link to Skimap.org; Ax 3 Domaines, Les Angles and Saint-Lary do
 not.
 
-The site now covers every resort of a country, and its catalogue is built to hold more countries. Their files are too many for the
+The site now covers every resort of France and Andorra, and its catalogue is built to hold more countries. Their files are too many for the
 repository and for a Worker. So the catalogue of a country is written from the dump (`make stations`), its domain
 files are written out of the repository (`make domains-catalogue`) and sent to an R2 bucket
 (`make domains-publish`), and the Worker reads a file there when a station has no embedded one. A weekly workflow

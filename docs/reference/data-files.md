@@ -13,7 +13,7 @@ The files of `data/`, which are committed, and of `.cache/`, which git ignores.
 | `.cache/openskidata/`                              | the generator            | no                                             | the OpenSkiData dump and its markers            |
 | `.cache/domains/{slug}.json`                       | `make domains-catalogue` | no                                             | the domain of every station of the catalogue    |
 
-On this branch `CATALOGUES` holds `data/stations/fr.json`.
+On this branch `CATALOGUES` holds `data/stations/fr.json` and `data/stations/ad.json`: France and Andorra.
 
 ## Station
 

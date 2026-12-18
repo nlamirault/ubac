@@ -556,6 +556,27 @@ async fn country_bulletin_holds_the_stations_of_its_country_only() {
     assert_eq!(bulletin["dates"].as_array().map(Vec::len), Some(7));
 }
 
+/// The slugs of the Andorran catalogue, `data/stations/ad.json`, in its order (issue #93). They
+/// are public addresses: a new build of the catalogue must keep them.
+const ANDORRAN_SLUGS: [&str; 4] = ["canaro", "grandvalira", "ordino-arcalis", "pal-arinsal"];
+
+#[tokio::test]
+async fn andorra_bulletin_holds_its_four_stations() {
+    let files = files_answering(ONE_STATION);
+
+    let response = answer(forecasts_from(&files), "/api/stations/AD").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let bulletin = json(response).await;
+    let slugs: Vec<&str> = bulletin["stations"]
+        .as_array()
+        .expect("should list the stations")
+        .iter()
+        .map(|station| station["slug"].as_str().expect("should give the slug"))
+        .collect();
+    assert_eq!(slugs, ANDORRAN_SLUGS);
+}
+
 #[tokio::test]
 async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
     let files = files_answering(ONE_STATION);
@@ -1036,6 +1057,55 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
         );
     }
     assert!(spanish.len() < STATIONS.len());
+}
+
+// Issue #93: the page of Andorra lists every station of its catalogue in each language of the
+// site, under the name the CLDR gives the country in that language.
+#[tokio::test]
+async fn andorra_country_page_lists_its_four_stations_in_every_language() {
+    let files = files_answering(ONE_STATION);
+
+    for (lang, country) in [("fr", "Andorre"), ("en", "Andorra"), ("es", "Andorra")] {
+        let path = format!("/{lang}/country/ad");
+
+        let response = answer(forecasts_from(&files), &path).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+        let page = text(response).await;
+        assert_eq!(
+            page.matches("<li data-lat=").count(),
+            ANDORRAN_SLUGS.len(),
+            "{path}: one card per Andorran station"
+        );
+        for slug in ANDORRAN_SLUGS {
+            let card = format!("<a class=\"station\" href=\"/{lang}/resort/{slug}\">");
+            assert!(page.contains(&card), "{path} lacks: {card}");
+        }
+        let current = format!("<a href=\"{path}\" aria-current=\"page\">{country}</a>");
+        assert!(page.contains(&current), "{path} lacks: {current}");
+    }
+}
+
+// Each Andorran station has its page in every language, which leads back to the page of its
+// country, even before a forecast pass or a domain file knows the station.
+#[tokio::test]
+async fn andorra_station_pages_answer_in_every_language() {
+    for slug in ANDORRAN_SLUGS {
+        let station =
+            station_par_slug(slug).expect("should be a station of the Andorran catalogue");
+        for lang in ["fr", "en", "es"] {
+            let path = format!("/{lang}/resort/{slug}");
+
+            let response = answer(router_with(offline()), &path).await;
+
+            assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+            let page = text(response).await;
+            let name = format!("<h1 class=\"mot\">{}</h1>", station.nom);
+            assert!(page.contains(&name), "{path} lacks: {name}");
+            let back = format!("<a class=\"retour\" href=\"/{lang}/country/ad\">");
+            assert!(page.contains(&back), "{path} lacks: {back}");
+        }
+    }
 }
 
 #[tokio::test]
