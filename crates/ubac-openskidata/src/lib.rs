@@ -13,7 +13,9 @@
 //!
 //! A domain file also holds the key figures of the header of the station page: the altitude of
 //! the bottom and of the top of the pistes, and the number of lifts. See [`domains_from_dump`]
-//! for what each one counts.
+//! for what each one counts. The catalogue of the stations (`make stations`, [`catalogue`])
+//! holds the same figures, with the kilometres by category and the date of the dump, computed by
+//! the same code, so the site reads them without the domain file.
 //!
 //! A domain file is dated: it holds the time OpenSkiData finished building the dump it was
 //! written from, which the station page shows with the domain. The time is read from the
@@ -1104,16 +1106,7 @@ impl Generator {
                 fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
             let listed: Vec<catalogue::CatalogueStation> = serde_json::from_str(&text)
                 .with_context(|| format!("reading {}", path.display()))?;
-            stations.extend(listed.into_iter().map(|station| Station {
-                slug: station.slug,
-                nom: station.nom,
-                pays: station.pays,
-                lat: station.lat,
-                lon: station.lon,
-                alt: station.alt,
-                ski_area: Some(station.ski_area),
-                region: station.region,
-            }));
+            stations.extend(listed.iter().map(catalogue::CatalogueStation::station));
         }
         let directory = self
             .cache_dir
@@ -1146,11 +1139,23 @@ impl Generator {
     /// The lock of the slugs is `slugs.json` as it stands, with the slugs of the stations of
     /// `data/stations.json` added: a station already published keeps its address.
     ///
+    /// Each station holds the figures of its domain, dated by the build time of the dump when
+    /// the cache knows it: see [`catalogue::with_domain_figures`]. They are computed like the
+    /// domain files, so the station and its domain file agree when both are written from the
+    /// same dump.
+    ///
     /// # Errors
     ///
     /// When the dump cannot be downloaded or read, and when a file cannot be read or written.
     pub async fn write_stations(&self, countries: &[&str]) -> Result<catalogue::Catalogue> {
         self.refresh_dump().await?;
+        let built_at = self.cached_build_time();
+        if built_at.is_none() {
+            journal(
+                "the build of the dump in the cache is not known: the figures of the stations \
+                 are written without a date",
+            );
+        }
         let data_dir = self
             .output_dir
             .parent()
@@ -1170,7 +1175,14 @@ impl Generator {
                     .or_insert_with(|| station.slug.clone());
             }
         }
-        let found = catalogue::catalogue(self.open(SKI_AREAS)?, countries, &lock)?;
+        let mut found = catalogue::catalogue(self.open(SKI_AREAS)?, countries, &lock)?;
+        found.without_figures = catalogue::with_domain_figures(
+            found.stations.values_mut().flatten(),
+            self.open(SKI_AREAS)?,
+            self.open(RUNS)?,
+            self.open(LIFTS)?,
+            built_at.as_ref(),
+        )?;
         let directory = data_dir.join("stations");
         fs::create_dir_all(&directory)
             .with_context(|| format!("creating {}", directory.display()))?;
@@ -1378,6 +1390,7 @@ mod tests {
         Position, REQUEST_MARKER, build_time_of, distance_metres, domain_file, domain_of,
         domains_from_dump, lift_count,
     };
+    use crate::catalogue::{CatalogueStation, with_domain_figures};
     use axum::Router;
     use axum::extract::{Path, State};
     use axum::http::{HeaderMap, StatusCode, header};
@@ -2005,6 +2018,90 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    /// A line of the catalogue for the ski area `ski_area`, without figures yet.
+    fn catalogue_station(slug: &str, ski_area: &str) -> CatalogueStation {
+        serde_json::from_value(serde_json::json!({
+            "slug": slug, "nom": slug, "pays": "FR", "lat": 42.9, "lon": 0.0, "alt": 1800,
+            "ski_area": ski_area
+        }))
+        .expect("should read the station")
+    }
+
+    // Issue #101: a station of the catalogue holds the figures of the domain file the same dump
+    // gives it, computed by the same code, and dated by that dump. They follow the source in its
+    // line, in the order of the domain file.
+    #[test]
+    fn catalogue_station_holds_the_figures_of_its_domain_file() {
+        let mut listed = [
+            catalogue_station("gourette", "openstreetmap:relation/4631854"),
+            catalogue_station("saint-lary", "openstreetmap:relation/2926613"),
+        ];
+        let built_at = DumpTime::try_from("2026-12-16T23:43:57.227Z".to_owned())
+            .expect("should be a UTC time");
+
+        let without = with_domain_figures(
+            listed.iter_mut(),
+            SKI_AREAS.as_bytes(),
+            RUNS.as_bytes(),
+            LIFTS.as_bytes(),
+            Some(&built_at),
+        )
+        .expect("should read the dump");
+
+        let domains =
+            sample_domains(&stations(&[GOURETTE, SAINT_LARY])).expect("should build the domains");
+        assert!(without.is_empty(), "{without:?}");
+        for (station, (slug, domain)) in listed.iter().zip(&domains) {
+            assert_eq!(&station.slug, slug);
+            let mut expected = domain.figures();
+            expected.dump_built_at = Some(built_at.clone());
+            assert_eq!(station.station().domain_figures(), Some(expected), "{slug}");
+        }
+        let line = serde_json::to_string(&listed[1]).expect("should write the line");
+        assert!(
+            line.contains(r#""ski_area":"openstreetmap:relation/2926613","km":{""#),
+            "{line}"
+        );
+        assert!(
+            line.ends_with(r#","lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"}"#),
+            "{line}"
+        );
+    }
+
+    // A ski area without a lift in operation has no domain file: its station keeps its line in
+    // the catalogue, without a figure, and is named with the reason.
+    #[test]
+    fn catalogue_station_without_a_domain_keeps_its_line_without_figures() {
+        let mut listed = [catalogue_station(
+            "gourette",
+            "openstreetmap:relation/4631854",
+        )];
+
+        let without = with_domain_figures(
+            listed.iter_mut(),
+            SKI_AREAS.as_bytes(),
+            RUNS.as_bytes(),
+            NO_FEATURE.as_bytes(),
+            None,
+        )
+        .expect("should read the dump");
+
+        assert_eq!(listed[0].station().domain_figures(), None);
+        assert_eq!(without.len(), 1, "{without:?}");
+        assert!(
+            without[0].starts_with(
+                "station gourette: the ski area openstreetmap:relation/4631854 has no lift in \
+                 operation"
+            ),
+            "{without:?}"
+        );
+        let line = serde_json::to_string(&listed[0]).expect("should write the line");
+        assert!(
+            line.ends_with(r#""ski_area":"openstreetmap:relation/4631854"}"#),
+            "{line}"
+        );
     }
 
     #[test]

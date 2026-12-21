@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The stations and the countries: the embedded data files, the slugs and the country names.
+use crate::domain::{DomainFigures, DumpTime, WayCategory};
 use crate::lang::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -37,6 +38,64 @@ pub struct Station {
     /// /api/stations, which keep their shape.
     #[serde(default, skip_serializing)]
     pub ski_area: Option<String>,
+    /// Kilometres of ways of each category of the domain of the station, the lifts among them:
+    /// the `km` of its domain file. This member and the four after it are the figures of the
+    /// domain a station page shows and a forecast pass reads ([`DomainFigures`]), so neither
+    /// reads the domain file (issue #101). `make stations` writes them into each station of the
+    /// catalogue from the same computation as its domain file; a station of `stations.json`
+    /// takes those of its station of the catalogue (see [`STATIONS`]). Each one is absent when
+    /// the generator could not compute it. None of them is written: a station is a part of the
+    /// answers of /api/stations, which keep their shape.
+    #[serde(default, skip_serializing)]
+    pub km: BTreeMap<WayCategory, f64>,
+    /// Altitude of the lowest point of the pistes, in metres: the `bottom_m` of the domain file.
+    #[serde(default, skip_serializing)]
+    pub bottom_m: Option<i32>,
+    /// Altitude of the highest point of the pistes, in metres: the `top_m` of the domain file.
+    #[serde(default, skip_serializing)]
+    pub top_m: Option<i32>,
+    /// Number of lifts in operation: the `lifts` of the domain file.
+    #[serde(default, skip_serializing)]
+    pub lifts: Option<u32>,
+    /// When OpenSkiData finished building the dump the figures come from: the `dump_built_at`
+    /// of the domain file.
+    #[serde(default, skip_serializing)]
+    pub dump_built_at: Option<DumpTime>,
+}
+
+impl Station {
+    /// The figures of the domain of the station, `None` when it has none.
+    pub fn domain_figures(&self) -> Option<DomainFigures> {
+        self.has_domain_figures().then(|| DomainFigures {
+            km: self.km.clone(),
+            bottom_m: self.bottom_m,
+            top_m: self.top_m,
+            lifts: self.lifts,
+            dump_built_at: self.dump_built_at.clone(),
+        })
+    }
+
+    /// Whether the station holds a figure of its domain.
+    fn has_domain_figures(&self) -> bool {
+        !self.km.is_empty()
+            || self.bottom_m.is_some()
+            || self.top_m.is_some()
+            || self.lifts.is_some()
+            || self.dump_built_at.is_some()
+    }
+
+    /// Takes the figures of the domain of `twin`, a station of the same ski area, when `self`
+    /// holds none of its own.
+    fn inherit_domain_figures(&mut self, twin: Station) {
+        if self.has_domain_figures() {
+            return;
+        }
+        self.km = twin.km;
+        self.bottom_m = twin.bottom_m;
+        self.top_m = twin.top_m;
+        self.lifts = twin.lifts;
+        self.dump_built_at = twin.dump_built_at;
+    }
 }
 
 /// Fichier des stations, embarqué à la compilation : ajouter une station ne demande aucun
@@ -51,7 +110,9 @@ pub fn lire_stations(texte: &str) -> serde_json::Result<Vec<Station>> {
 }
 
 /// The stations of `stations.json`, read once: the first stations of the site, written by hand.
-/// Their domain files are in the repository (`data/domains`) and embedded in the server.
+/// Their domain files are in the repository (`data/domains`) and embedded in the server. They
+/// hold no figure of their domain: each takes those of its station of the catalogue in
+/// [`STATIONS`].
 ///
 /// La lecture ne peut pas échouer à l'exécution : le texte est figé dans le binaire à la
 /// compilation, et le test `le_fichier_des_stations_est_lisible_et_sans_doublon` le lit en entier.
@@ -72,15 +133,22 @@ const CATALOGUES: &[&str] = &[
 /// The stations of `first` followed by those of each text of `catalogues` the list does not hold
 /// yet. A station of a catalogue is left out when a station before it has its slug or its ski
 /// area: the hand-written station stays, with its own place and altitude.
+///
+/// A station before it with the same ski area, its twin, takes the figures of its domain when
+/// it has none of its own: the stations of `stations.json` hold none, and each has a twin in a
+/// catalogue, whose figures `make stations` writes (issue #101).
 fn with_catalogues(first: Vec<Station>, catalogues: &[&str]) -> serde_json::Result<Vec<Station>> {
     let mut stations = first;
     for catalogue in catalogues {
         for station in lire_stations(catalogue)? {
-            let known = stations.iter().any(|other| {
-                other.slug == station.slug
-                    || (station.ski_area.is_some() && other.ski_area == station.ski_area)
+            let twin = station.ski_area.as_ref().and_then(|ski_area| {
+                stations
+                    .iter_mut()
+                    .find(|other| other.ski_area.as_ref() == Some(ski_area))
             });
-            if !known {
+            if let Some(twin) = twin {
+                twin.inherit_domain_figures(station);
+            } else if !stations.iter().any(|other| other.slug == station.slug) {
                 stations.push(station);
             }
         }
@@ -89,7 +157,8 @@ fn with_catalogues(first: Vec<Station>, catalogues: &[&str]) -> serde_json::Resu
 }
 
 /// Every station of the site, read once, at the first access: the stations of `stations.json`,
-/// then those of the catalogues.
+/// each with the figures of the domain of its station of the catalogue, then those of the
+/// catalogues.
 ///
 /// The reading cannot fail at run time: the texts are fixed in the binary at compile time, and
 /// the test `every_catalogue_is_read_and_adds_stations` reads them whole.
@@ -202,6 +271,7 @@ mod tests {
         country_data, country_name, lire_pays, lire_stations, nom_pays, slug_ancienne_position,
         station_par_slug, stations_in_country, with_catalogues,
     };
+    use crate::domain::DumpTime;
     use crate::lang::Lang;
     use std::collections::HashSet;
 
@@ -347,6 +417,91 @@ mod tests {
         assert_eq!(names, ["Gourette", "Artouste"]);
         assert_eq!(stations[1].region.as_deref(), Some("FR-64"));
         assert!(with_catalogues(Vec::new(), &["{"]).is_err());
+    }
+
+    // Issue #101: a station written by hand takes the figures of its twin of the catalogue, the
+    // station of the same ski area, and keeps its own name, place and altitude. A station of
+    // the same slug and another ski area is another domain: it gives nothing.
+    #[test]
+    fn station_written_by_hand_takes_the_figures_of_its_twin() {
+        let first = lire_stations(
+            r#"[
+                {"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "ski_area": "openstreetmap:relation/1"},
+                {"slug": "artouste", "nom": "Artouste", "pays": "FR", "lat": 42.9, "lon": -0.4, "alt": 1900, "ski_area": "openstreetmap:relation/3"}
+            ]"#,
+        )
+        .expect("should read the first stations");
+        let catalogue = r#"[
+            {"slug": "gourette", "nom": "Twin", "pays": "FR", "region": "FR-64", "lat": 1.0, "lon": 1.0, "alt": 1904, "ski_area": "openstreetmap:relation/1", "km": {"easy": 9.921, "remontee": 8.276}, "bottom_m": 1353, "top_m": 2455, "lifts": 12, "dump_built_at": "2026-12-16T23:43:57.227Z"},
+            {"slug": "artouste", "nom": "Same slug", "pays": "FR", "lat": 2.0, "lon": 2.0, "alt": 2, "ski_area": "openstreetmap:relation/9", "bottom_m": 1, "top_m": 2, "lifts": 3}
+        ]"#;
+
+        let stations = with_catalogues(first, &[catalogue]).expect("should read the catalogue");
+
+        let gourette = &stations[0];
+        assert_eq!(
+            (
+                gourette.nom.as_str(),
+                gourette.alt,
+                gourette.region.as_deref()
+            ),
+            ("Gourette", 1800, None),
+            "the station written by hand keeps its own name, altitude and region"
+        );
+        let figures = gourette
+            .domain_figures()
+            .expect("should take the figures of its twin");
+        assert_eq!(
+            (figures.bottom_m, figures.top_m, figures.lifts),
+            (Some(1353), Some(2455), Some(12))
+        );
+        assert_eq!(figures.piste_km(), Some(9.921));
+        assert_eq!(
+            figures.dump_built_at.as_ref().map(DumpTime::utc_day),
+            Some("2026-12-16")
+        );
+        assert_eq!(stations.len(), 2);
+        assert_eq!(
+            stations[1].domain_figures(),
+            None,
+            "a station of the same slug and another ski area gives nothing"
+        );
+    }
+
+    // A station that holds figures of its own keeps them, whatever its twin says.
+    #[test]
+    fn station_with_figures_of_its_own_keeps_them() {
+        let first = lire_stations(
+            r#"[{"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "ski_area": "openstreetmap:relation/1", "lifts": 11}]"#,
+        )
+        .expect("should read the first stations");
+        let catalogue = r#"[{"slug": "gourette", "nom": "Twin", "pays": "FR", "lat": 1.0, "lon": 1.0, "alt": 1, "ski_area": "openstreetmap:relation/1", "bottom_m": 1353, "lifts": 12}]"#;
+
+        let stations = with_catalogues(first, &[catalogue]).expect("should read the catalogue");
+
+        assert_eq!((stations[0].lifts, stations[0].bottom_m), (Some(11), None));
+    }
+
+    // Issue #101, on the catalogues as `make stations` wrote them: every station written by
+    // hand takes the figures of its twin, so its page and its forecast need no domain file.
+    #[test]
+    fn every_first_station_has_the_figures_of_its_domain() {
+        for first in FIRST_STATIONS.iter() {
+            assert_eq!(first.domain_figures(), None, "{}", first.slug);
+            let station = station_par_slug(&first.slug).expect("should be a station");
+            let figures = station
+                .domain_figures()
+                .unwrap_or_else(|| panic!("{} has no figure: run `make stations`", first.slug));
+            assert!(
+                figures.bottom_m.is_some()
+                    && figures.top_m.is_some()
+                    && figures.lifts.is_some()
+                    && figures.piste_km().is_some()
+                    && figures.dump_built_at.is_some(),
+                "{}: {figures:?}",
+                first.slug
+            );
+        }
     }
 
     // Issue #93: the Andorran catalogue is embedded whole, each station with the slug the lock
@@ -533,6 +688,31 @@ mod tests {
             )
             .is_err(),
             "champ inconnu"
+        );
+        assert!(
+            lire_stations(
+                r#"[{"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "bottom_m": 1353, "dump_built_at": "yesterday"}]"#
+            )
+            .is_err(),
+            "a dump time that is no UTC time"
+        );
+    }
+
+    // Issue #101: the figures of the domain are read, and never written, so the answers of
+    // /api/stations, which flatten a station, keep their shape.
+    #[test]
+    fn domain_figures_are_read_and_never_written() {
+        let stations = lire_stations(
+            r#"[{"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "km": {"easy": 9.921}, "bottom_m": 1353, "top_m": 2455, "lifts": 12, "dump_built_at": "2026-12-16T23:43:57.227Z"}]"#,
+        )
+        .expect("should read the figures");
+
+        let written = serde_json::to_string(&stations[0]).expect("should write the station");
+
+        assert_eq!(stations[0].lifts, Some(12));
+        assert_eq!(
+            written,
+            r#"{"slug":"gourette","nom":"Gourette","pays":"FR","lat":42.958,"lon":-0.333,"alt":1800}"#
         );
     }
 

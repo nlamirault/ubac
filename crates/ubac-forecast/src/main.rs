@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result};
 use core::time::Duration;
 use std::path::{Path, PathBuf};
 use ubac_core::USER_AGENT;
-use ubac_core::stations::{STATIONS, Station};
+use ubac_core::stations::STATIONS;
 use ubac_core::status::Timestamp;
 use ubac_forecast::open_meteo::FORECAST_ENDPOINT;
 use ubac_forecast::{Altitudes, Services, Target, pass};
@@ -61,28 +61,6 @@ impl Services for Local {
     }
 }
 
-/// The altitudes of `station`, read from its domain file in the first of `directories` that
-/// holds one. A station without a file is asked at its reference altitude, as its page says.
-/// `None` when a file is there and cannot be read: the pass then leaves the forecast of the
-/// station as it is, rather than ask it at the wrong altitudes.
-fn altitudes(directories: &[PathBuf], station: &Station) -> Option<Altitudes> {
-    for directory in directories {
-        let path = directory.join(format!("{}.json", station.slug));
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => {
-                eprintln!("{}: {error}", path.display());
-                return None;
-            }
-        };
-        return Altitudes::from_domain_file(station.alt, &text)
-            .inspect_err(|error| eprintln!("{}: {error}", path.display()))
-            .ok();
-    }
-    Some(Altitudes::Reference(station.alt))
-}
-
 /// The root of the repository, two directories above the manifest of this crate.
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -91,14 +69,13 @@ fn repository() -> PathBuf {
 #[tokio::main]
 async fn main() -> Result<()> {
     let root = repository();
-    // The domain files of the first stations are in the repository; `make domains-catalogue`
-    // writes those of the catalogue under `.cache/domains`.
-    let domains = [root.join("data/domains"), root.join(".cache/domains")];
+    // The ends of the pistes are those each station holds, as in the Worker: no domain file is
+    // read.
     let targets: Vec<Target<'_>> = STATIONS
         .iter()
         .map(|station| Target {
             station,
-            altitudes: altitudes(&domains, station),
+            altitudes: Some(Altitudes::for_station(station)),
         })
         .collect();
     let local = Local {
@@ -128,9 +105,8 @@ async fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Local, altitudes};
-    use ubac_core::stations::station_par_slug;
-    use ubac_forecast::{Altitudes, Services as _};
+    use super::Local;
+    use ubac_forecast::Services as _;
 
     fn local(directory: &std::path::Path) -> Local {
         Local {
@@ -168,32 +144,5 @@ mod tests {
             .expect("should list the directory")
             .collect();
         assert_eq!(left.len(), 1, "no partial file is left");
-    }
-
-    #[test]
-    fn altitudes_come_from_the_first_directory_that_holds_the_domain_file() {
-        let first = tempfile::tempdir().expect("should create a directory");
-        let second = tempfile::tempdir().expect("should create a directory");
-        let directories = [first.path().to_path_buf(), second.path().to_path_buf()];
-        let gourette = station_par_slug("gourette").expect("should be a known station");
-        let ends = Altitudes::BottomAndTop {
-            bottom: 1353,
-            top: 2455,
-        };
-
-        let without_file = altitudes(&directories, gourette);
-        std::fs::write(
-            second.path().join("gourette.json"),
-            r#"{"km":{},"bottom_m":1353,"top_m":2455,"ways":[]}"#,
-        )
-        .expect("should write the file");
-        let from_second = altitudes(&directories, gourette);
-        std::fs::write(first.path().join("gourette.json"), "not JSON")
-            .expect("should write the file");
-        let unreadable = altitudes(&directories, gourette);
-
-        assert_eq!(without_file, Some(Altitudes::Reference(1800)));
-        assert_eq!(from_second, Some(ends));
-        assert_eq!(unreadable, None, "never a forecast at the wrong altitudes");
     }
 }

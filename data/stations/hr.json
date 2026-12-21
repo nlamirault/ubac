@@ -1,7 +1,7 @@
 [
-  {"slug":"mukinje-plitvice","nom":"Mukinje Plitvice","pays":"HR","region":"HR-09","lat":44.871,"lon":15.63,"alt":671,"ski_area":"skimap.org:13271"},
-  {"slug":"platak","nom":"Platak","pays":"HR","region":"HR-08","lat":45.43,"lon":14.573,"alt":1222,"ski_area":"openstreetmap:relation/3908738"},
-  {"slug":"rudnik-trsce","nom":"Rudnik Tršće","pays":"HR","region":"HR-08","lat":45.568,"lon":14.616,"alt":925,"ski_area":"openstreetmap:way/664670006"},
-  {"slug":"skijaliste-vucici","nom":"skijalište Vučići","pays":"HR","region":"HR-04","lat":45.252,"lon":15.216,"alt":367,"ski_area":"openstreetmap:way/996237022"},
-  {"slug":"sljeme","nom":"Sljeme","pays":"HR","region":"HR-21","lat":45.903,"lon":15.948,"alt":882,"ski_area":"openstreetmap:relation/3908684"}
+  {"slug":"mukinje-plitvice","nom":"Mukinje Plitvice","pays":"HR","region":"HR-09","lat":44.871,"lon":15.63,"alt":671,"ski_area":"skimap.org:13271","km":{"easy":0.335,"remontee":0.323},"bottom_m":645,"top_m":697,"lifts":1,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"platak","nom":"Platak","pays":"HR","region":"HR-08","lat":45.43,"lon":14.573,"alt":1222,"ski_area":"openstreetmap:relation/3908738","km":{"novice":0.51,"easy":5.194,"intermediate":2.938,"autre":0.347,"remontee":2.374},"bottom_m":1085,"top_m":1359,"lifts":6,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"rudnik-trsce","nom":"Rudnik Tršće","pays":"HR","region":"HR-08","lat":45.568,"lon":14.616,"alt":925,"ski_area":"openstreetmap:way/664670006","km":{"easy":1.16,"intermediate":0.443,"remontee":0.916},"bottom_m":828,"top_m":1022,"lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"skijaliste-vucici","nom":"skijalište Vučići","pays":"HR","region":"HR-04","lat":45.252,"lon":15.216,"alt":367,"ski_area":"openstreetmap:way/996237022","km":{"easy":0.341,"remontee":0.275},"bottom_m":332,"top_m":402,"lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"sljeme","nom":"Sljeme","pays":"HR","region":"HR-21","lat":45.903,"lon":15.948,"alt":882,"ski_area":"openstreetmap:relation/3908684","km":{"novice":0.653,"easy":1.619,"intermediate":1.227,"remontee":6.465},"bottom_m":735,"top_m":1029,"lifts":5,"dump_built_at":"2026-12-16T23:43:57.227Z"}
 ]

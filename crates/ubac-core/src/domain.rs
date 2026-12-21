@@ -248,11 +248,65 @@ impl SkiDomain {
             lifts: self.lifts,
         }
     }
+
+    /// What a station page shows of the domain, without its ways: the figures `make stations`
+    /// copies into the station of the catalogue (issue #101).
+    pub fn figures(&self) -> DomainFigures {
+        DomainFigures {
+            km: self.km.clone(),
+            bottom_m: self.bottom_m,
+            top_m: self.top_m,
+            lifts: self.lifts,
+            dump_built_at: self.dump_built_at.clone(),
+        }
+    }
+}
+
+/// The figures of a ski domain that a station page shows and a forecast pass reads, without its
+/// ways: the kilometres by category, the [`KeyFigures`] and the date of the dump.
+///
+/// A station carries them (`ubac_core::stations::Station`): `make stations` writes them into
+/// each station of the catalogue from the same computation as its domain file, so the page and
+/// the forecast never read the domain file, which only the map needs. Each member has the
+/// meaning of the member of [`SkiDomain`] with the same name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DomainFigures {
+    /// Kilometres of ways of each category that has at least one way, the lifts among them.
+    pub km: BTreeMap<WayCategory, f64>,
+    /// Altitude of the lowest point of the pistes, in metres.
+    pub bottom_m: Option<i32>,
+    /// Altitude of the highest point of the pistes, in metres.
+    pub top_m: Option<i32>,
+    /// Number of lifts in operation.
+    pub lifts: Option<u32>,
+    /// When OpenSkiData finished building the dump the figures were computed from.
+    pub dump_built_at: Option<DumpTime>,
+}
+
+impl DomainFigures {
+    /// Whether no figure is known: the station has no domain the generator could compute.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Kilometres of pistes, the lifts left out. `None` for a domain without a piste.
+    pub fn piste_km(&self) -> Option<f64> {
+        let mut pistes = self
+            .km
+            .iter()
+            .filter(|(category, _)| **category != WayCategory::Lift)
+            .map(|(_, km)| *km)
+            .peekable();
+        pistes.peek().is_some().then(|| pistes.sum())
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{DumpTime, InvalidDumpTime, InvalidSkimapId, KeyFigures, SkiDomain, SkimapId};
+    use super::{
+        DomainFigures, DumpTime, InvalidDumpTime, InvalidSkimapId, KeyFigures, SkiDomain, SkimapId,
+        WayCategory,
+    };
 
     #[test]
     fn skimap_identifier_is_digits_only() {
@@ -390,5 +444,42 @@ mod tests {
             serde_json::from_str::<SkiDomain>(r#"{"km":{},"dump_built_at":"yesterday","ways":[]}"#)
                 .expect_err("should refuse the time");
         assert!(error.to_string().contains("is not a UTC time"), "{error}");
+    }
+
+    // Issue #101: the figures are the file without its ways, the skimap identifier left out.
+    #[test]
+    fn figures_of_a_domain_are_its_file_without_the_ways() {
+        let text = r#"{"km":{"easy":1.25,"autre":0.5,"remontee":3.0},"skimap":"863","bottom_m":1353,"top_m":2455,"lifts":12,"dump_built_at":"2026-12-16T23:43:57.227Z","ways":[]}"#;
+        let domain: SkiDomain = serde_json::from_str(text).expect("should parse");
+
+        let figures = domain.figures();
+
+        assert_eq!(
+            figures.km.keys().copied().collect::<Vec<_>>(),
+            [WayCategory::Easy, WayCategory::Other, WayCategory::Lift]
+        );
+        assert_eq!(
+            (figures.bottom_m, figures.top_m, figures.lifts),
+            (Some(1353), Some(2455), Some(12))
+        );
+        assert_eq!(
+            figures.dump_built_at.as_ref().map(DumpTime::as_str),
+            Some("2026-12-16T23:43:57.227Z")
+        );
+        assert_eq!(figures.piste_km(), Some(1.75), "the lifts are left out");
+        assert!(!figures.is_empty());
+    }
+
+    // A domain of lifts alone has no length of pistes, and a station without a domain has no
+    // figure at all.
+    #[test]
+    fn figures_without_a_piste_have_no_length_and_none_are_empty() {
+        let lifts_only: SkiDomain =
+            serde_json::from_str(r#"{"km":{"remontee":3},"ways":[]}"#).expect("should parse");
+
+        assert_eq!(lifts_only.figures().piste_km(), None);
+        assert!(!lifts_only.figures().is_empty());
+        assert_eq!(DomainFigures::default().piste_km(), None);
+        assert!(DomainFigures::default().is_empty());
     }
 }

@@ -57,10 +57,10 @@ pub trait Services {
 pub struct Target<'a> {
     /// The station.
     pub station: &'a Station,
-    /// The altitudes of its detailed forecast. `None` when they could not be read, as when the
-    /// place the domain files are kept in did not answer: the station is in the bulletins,
-    /// which need its reference altitude alone, and its detailed forecast stays the one of the
-    /// pass before, rather than one asked at the wrong altitudes.
+    /// The altitudes of its detailed forecast, which the Worker and `make forecasts` take from
+    /// the station ([`Altitudes::for_station`]). `None` when they are not known: the station is
+    /// in the bulletins, which need its reference altitude alone, and its detailed forecast
+    /// stays the one of the pass before, rather than one asked at the wrong altitudes.
     pub altitudes: Option<Altitudes>,
 }
 

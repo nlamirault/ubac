@@ -20,7 +20,6 @@ mod search;
 mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
-use crate::domain::{DomainSummary, stored_summary};
 use crate::forecast::{Reponse, StationBulletin, page_bulletins, page_station_bulletin};
 use crate::i18n::Lang;
 use crate::security::AsksPosition;
@@ -250,23 +249,9 @@ pub(crate) fn page_station(
     station_html(lang, station, origin, bulletin, summary)
 }
 
-/// The page of [`page_station`] for `station`, with the key figures of `domain`: those of a
-/// domain file kept out of the binary, which the handler has read.
-fn page_station_with_domain(
-    lang: Lang,
-    station: &Station,
-    origin: &str,
-    bulletin: Option<&StationBulletin>,
-    summary: Option<&Summary>,
-    domain: Option<&DomainSummary>,
-) -> Result<String, PageError> {
-    let page = station::StationPage::with_domain(lang, station, origin, bulletin, summary, domain);
-    Ok(page.render()?)
-}
-
 /// HTML of the page of `station`. Every value written into it is escaped, in the head (title,
-/// description, Open Graph tags, canonical URL) as in the body.
-#[cfg(test)]
+/// description, Open Graph tags, canonical URL) as in the body. The key figures of its domain
+/// are those the station holds: no domain file is read.
 fn station_html(
     lang: Lang,
     station: &Station,
@@ -501,13 +486,8 @@ pub(crate) async fn fiche(
     let (Ok(lang), Some(station)) = (language(&lang), station_par_slug(&slug)) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    // The key figures come from the domain file. When the place it is kept in does not answer,
-    // the page is written without them and is not kept.
-    let domain = stored_summary(&upstream.domains, &station.slug)
-        .await
-        .inspect_err(|e| journal(&format!("station page {slug}, domain: {e}")));
-    let domain_answered = domain.is_ok();
-    let domain = domain.ok().flatten();
+    // The key figures of the domain are those the station holds (issue #101): the page reads
+    // no domain file, so it shows them when the bucket of the domain files does not answer.
     let summary_key = route_key(&uri, &summary_path(&slug, lang));
     let (bulletins, summary) = join(
         page_station_bulletin(&upstream.forecasts, station),
@@ -530,15 +510,8 @@ pub(crate) async fn fiche(
         .flatten();
     let origin = origin(&uri, &headers).unwrap_or_default();
     page_response(
-        page_station_with_domain(
-            lang,
-            station,
-            &origin,
-            bulletins.as_ref(),
-            summary.as_ref(),
-            domain.as_ref(),
-        ),
-        bulletins.is_some() && answered && domain_answered,
+        station_html(lang, station, &origin, bulletins.as_ref(), summary.as_ref()),
+        bulletins.is_some() && answered,
     )
 }
 
@@ -595,6 +568,7 @@ mod tests {
     use crate::summary::Summary;
     use askama::Template as _;
     use axum::http::{HeaderMap, HeaderValue, Uri, header};
+    use std::collections::BTreeMap;
     use ubac_core::stations::{Station, stations_in_country};
 
     /// The bulletins of the recorded answer for the stations of France only, as a country page
@@ -1300,6 +1274,11 @@ mod tests {
             alt: 1500,
             ski_area: None,
             region: None,
+            km: BTreeMap::new(),
+            bottom_m: None,
+            top_m: None,
+            lifts: None,
+            dump_built_at: None,
         }
     }
 

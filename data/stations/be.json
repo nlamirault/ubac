@@ -1,9 +1,9 @@
 [
-  {"slug":"baraque-de-fraiture","nom":"Baraque de Fraiture","pays":"BE","region":"BE-WLG","lat":50.254,"lon":5.735,"alt":595,"ski_area":"skimap.org:1799"},
-  {"slug":"lierneux-le-monty","nom":"Lierneux (Le monty)","pays":"BE","region":"BE-WLG","lat":50.282,"lon":5.777,"alt":470,"ski_area":"skimap.org:5084"},
-  {"slug":"mont-des-brumes-piste-de-ski","nom":"Mont des Brumes Piste de Ski","pays":"BE","region":"BE-WLG","lat":50.429,"lon":5.913,"alt":453,"ski_area":"openstreetmap:relation/6903270"},
-  {"slug":"ski-alpin-ovivat","nom":"Ski Alpin Ovivat","pays":"BE","region":"BE-WLG","lat":50.474,"lon":6.1,"alt":564,"ski_area":"openstreetmap:relation/18413603"},
-  {"slug":"ski-val-de-wanne","nom":"Ski Val de Wanne","pays":"BE","region":"BE-WLG","lat":50.356,"lon":5.915,"alt":433,"ski_area":"openstreetmap:relation/18398705"},
-  {"slug":"snow-valley-peer-ski-snowboardcentre","nom":"Snow Valley Peer Ski & Snowboardcentre","pays":"BE","region":"BE-VLI","lat":51.123,"lon":5.469,"alt":67,"ski_area":"openstreetmap:way/1266095516"},
-  {"slug":"snowworld-antwerpen","nom":"SnowWorld Antwerpen","pays":"BE","region":"BE-VAN","lat":51.16,"lon":4.374,"alt":19,"ski_area":"openstreetmap:way/23172829"}
+  {"slug":"baraque-de-fraiture","nom":"Baraque de Fraiture","pays":"BE","region":"BE-WLG","lat":50.254,"lon":5.735,"alt":595,"ski_area":"skimap.org:1799","km":{"easy":1.432,"remontee":1.425},"bottom_m":558,"top_m":647,"lifts":3,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"lierneux-le-monty","nom":"Lierneux (Le monty)","pays":"BE","region":"BE-WLG","lat":50.282,"lon":5.777,"alt":470,"ski_area":"skimap.org:5084","km":{"easy":0.752,"remontee":0.752},"bottom_m":441,"top_m":500,"lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"mont-des-brumes-piste-de-ski","nom":"Mont des Brumes Piste de Ski","pays":"BE","region":"BE-WLG","lat":50.429,"lon":5.913,"alt":453,"ski_area":"openstreetmap:relation/6903270","km":{"easy":0.088,"intermediate":0.504,"remontee":0.918},"bottom_m":383,"top_m":523,"lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"ski-alpin-ovivat","nom":"Ski Alpin Ovivat","pays":"BE","region":"BE-WLG","lat":50.474,"lon":6.1,"alt":564,"ski_area":"openstreetmap:relation/18413603","km":{"novice":0.51,"easy":0.603,"intermediate":0.352,"remontee":1.513},"bottom_m":521,"top_m":606,"lifts":4,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"ski-val-de-wanne","nom":"Ski Val de Wanne","pays":"BE","region":"BE-WLG","lat":50.356,"lon":5.915,"alt":433,"ski_area":"openstreetmap:relation/18398705","km":{"easy":0.887,"intermediate":0.915,"remontee":0.989},"bottom_m":364,"top_m":475,"lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"snow-valley-peer-ski-snowboardcentre","nom":"Snow Valley Peer Ski & Snowboardcentre","pays":"BE","region":"BE-VLI","lat":51.123,"lon":5.469,"alt":67,"ski_area":"openstreetmap:way/1266095516","km":{"novice":0.075,"easy":0.289,"remontee":0.682},"bottom_m":67,"top_m":67,"lifts":5,"dump_built_at":"2026-12-16T23:43:57.227Z"},
+  {"slug":"snowworld-antwerpen","nom":"SnowWorld Antwerpen","pays":"BE","region":"BE-VAN","lat":51.16,"lon":4.374,"alt":19,"ski_area":"openstreetmap:way/23172829","km":{"easy":0.184,"remontee":0.361},"bottom_m":18,"top_m":20,"lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"}
 ]
