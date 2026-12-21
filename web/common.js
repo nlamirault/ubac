@@ -123,6 +123,12 @@ function withOverlays(previous, next, own) {
  * the terrain, the satellite layer and whatever the script of the page added are put back on
  * the new basemap. The text credit and the logo follow the basemap shown. A Winter style that
  * does not load leaves the default basemap, with a sentence in #basemap-status.
+ *
+ * Over the page, the map asks for two fingers on a touch screen and for Ctrl or ⌘ with the
+ * wheel, so the page still scrolls past it. A button of the map puts it on the whole screen,
+ * where one finger moves it: MapLibre turns the two-finger rule off while the map is full
+ * screen. The frame `.cadre` of the page, when the map has one, goes full screen with it, so
+ * the tools drawn over the map stay at hand.
  */
 function carteStation(conteneur, lat, lon) {
   // CSP build of MapLibre: its worker is a file of the site, not a blob: URL.
@@ -136,8 +142,24 @@ function carteStation(conteneur, lat, lon) {
   const carte = new maplibregl.Map({
     container: conteneur, center: [lon, lat], zoom: 12.5, maxPitch: 75, cooperativeGestures: true,
     attributionControl: false, ...(shown === WINTER ? {} : {style: basemapUrl(CARTO)}),
+    // The texts MapLibre writes itself, in the language of the page.
+    locale: {
+      'FullscreenControl.Enter': T.map_fullscreen,
+      'FullscreenControl.Exit': T.map_fullscreen_exit,
+      'CooperativeGesturesHandler.MobileHelpText': T.map_two_fingers,
+      'CooperativeGesturesHandler.WindowsHelpText': T.map_ctrl_scroll,
+      'CooperativeGesturesHandler.MacHelpText': T.map_cmd_scroll,
+    },
   });
   carte.addControl(new maplibregl.NavigationControl({visualizePitch: true}));
+  // Where the browser cannot put an element on the whole screen, as Safari on iPhone, the
+  // container is fixed over the page instead (`maplibregl-pseudo-fullscreen`). The choice is made
+  // here, once: MapLibre picks that way out for entering by the element, but for leaving by the
+  // document, and a document that has `exitFullscreen` would leave the map stuck over the page.
+  const frame = carte.getContainer().closest('.cadre') ?? carte.getContainer();
+  const native = (document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+    (frame.requestFullscreen || frame.webkitRequestFullscreen);
+  carte.addControl(new maplibregl.FullscreenControl({container: frame, pseudo: !native}));
 
   // The credit and the logo of the basemap shown. Under Carto the credit is the control MapLibre
   // adds by default, which folds on a narrow map. Maptoolkit asks for a credit that never folds

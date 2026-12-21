@@ -511,6 +511,11 @@ impl<'a> CountryPage<'a> {
                 "basemap_winter": t.basemap_winter,
                 "basemap_default": t.basemap_default,
                 "basemap_failed": t.basemap_failed,
+                "map_fullscreen": t.map_fullscreen,
+                "map_fullscreen_exit": t.map_fullscreen_exit,
+                "map_two_fingers": t.map_two_fingers,
+                "map_ctrl_scroll": t.map_ctrl_scroll,
+                "map_cmd_scroll": t.map_cmd_scroll,
             })
             .to_string(),
             countries: country_codes(stations)

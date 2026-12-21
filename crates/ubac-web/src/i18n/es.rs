@@ -77,6 +77,11 @@ pub(super) const MESSAGES: Messages = Messages {
     catalogue_overline: "Catálogo de dominios",
     map_overline: "Mapa de OpenSnowMap",
     map_loading: "Cargando el mapa…",
+    map_fullscreen: "Mapa a pantalla completa",
+    map_fullscreen_exit: "Salir de la pantalla completa",
+    map_two_fingers: "Mueve el mapa con dos dedos, o ábrelo a pantalla completa.",
+    map_ctrl_scroll: "Ctrl + rueda para hacer zoom en el mapa",
+    map_cmd_scroll: "⌘ + rueda para hacer zoom en el mapa",
 
     home_title: "Ubac: todas las estaciones de esquí, pista a pista",
     home_description: "Ubac reúne las estaciones de esquí, sus previsiones de nieve a 7 días y sus mapas de pistas, a partir de datos abiertos.",

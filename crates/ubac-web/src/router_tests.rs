@@ -2519,3 +2519,52 @@ async fn catalogue_station_reads_its_key_figures_from_the_directory_given() {
     assert_eq!(forecast["levels"][1]["altitude"], 1689);
     assert_eq!(bare_forecast.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
+
+/// The object a page writes in `data-messages` for its scripts, read back from the attribute.
+fn script_messages(page: &str) -> Value {
+    let marker = "data-messages=\"";
+    let start = page
+        .find(marker)
+        .expect("should give its scripts their messages")
+        + marker.len();
+    let end = start + page[start..].find('"').expect("should close the attribute");
+    let attribute = page[start..end]
+        .replace("&#34;", "\"")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    serde_json::from_str(&attribute).expect("should be JSON")
+}
+
+// Each page with a map gives `common.js` every message it reads. MapLibre takes some of them
+// as its own texts (the full screen button, the two-finger notice): a page that left one out
+// would hand it an undefined text.
+#[tokio::test]
+async fn every_map_page_gives_common_js_the_messages_it_reads() {
+    let read: Vec<String> = crate::assets::SCRIPT_COMMON
+        .split("T.")
+        .skip(1)
+        .map(|part| {
+            part.chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect()
+        })
+        .collect();
+    assert!(read.iter().any(|key| key == "map_fullscreen"));
+
+    for path in ["/en/resort/gourette", "/fr/country/fr", "/es/map"] {
+        let page = text(answer(router_with(offline()), path).await).await;
+        let messages = script_messages(&page);
+        for key in &read {
+            assert!(
+                messages
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|message| !message.is_empty()),
+                "{path} does not give T.{key}"
+            );
+        }
+    }
+}

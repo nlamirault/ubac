@@ -293,6 +293,9 @@ nav a:not(.logo) .icone,.filtres .icone,.bouton .icone,.pilules .icone,.station 
 .station .haut b .icone{width:.45em;height:.45em;vertical-align:.08em;color:var(--clair)}
 .plein .cadre{position:relative}
 .plein .carte{height:max(420px,calc(100dvh - var(--bande,260px)));border:0;border-radius:0}
+/* A map on the whole screen, after a click on its button: the full screen of the browser, or the container MapLibre fixes over the page when the browser has none (Safari on iPhone). A map in a frame fills the frame. */
+.carte:fullscreen,.carte.maplibregl-pseudo-fullscreen{border:0;border-radius:0}
+.cadre:fullscreen .carte,.cadre.maplibregl-pseudo-fullscreen .carte{height:100%;min-height:0;border:0;border-radius:0}
 /* Over the map, top left: the MapLibre controls keep the top right. Only the button takes the clicks. */
 .outils{position:absolute;top:16px;left:16px;right:64px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:none}
 .outils>*{pointer-events:auto}
