@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/nlamirault/ubac/compare/v0.5.0...v0.6.0) (2026-12-21)
+
+
+### 🚀 Features
+
+* **station:** cover the ski resorts of Spain ([#109](https://github.com/nlamirault/ubac/issues/109)) ([90af3b4](https://github.com/nlamirault/ubac/commit/90af3b4cdb09215d74c4081d176252d58d0b6a86)), closes [#92](https://github.com/nlamirault/ubac/issues/92)
+
 ## [0.5.0](https://github.com/nlamirault/ubac/compare/v0.4.0...v0.5.0) (2026-12-18)
 
 
