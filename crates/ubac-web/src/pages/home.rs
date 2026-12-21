@@ -4,7 +4,7 @@
 //! The home page: the bulletin of the day over every station, and one card per country.
 use super::frame::{Frame, localized};
 use super::milliers;
-use crate::forecast::{Bulletin, Reponse};
+use crate::forecast::{Bulletin, Reponse, bulletin_altitude};
 use crate::format::{
     MISSING, highest, highest_first, leads, long_day, number, signed, sky, temperatures,
 };
@@ -151,7 +151,10 @@ impl<'a> HomePage<'a> {
             &[
                 ("name", &station.station.nom),
                 ("country", country_name(lang, &station.station.pays)),
-                ("altitude", &milliers(lang, station.station.alt)),
+                (
+                    "altitude",
+                    &milliers(lang, bulletin_altitude(station.station)),
+                ),
             ],
         );
         let sentence = if snowing.is_some() {
@@ -258,7 +261,7 @@ mod tests {
             page.detail,
             Some(Detail {
                 sentence: "Aucune chute de neige attendue. Le plus de neige au sol : \
-                           Baqueira Beret (Espagne), vers 2\u{202f}000 m."
+                           Baqueira Beret (Espagne), vers 2\u{202f}600 m."
                     .to_owned(),
                 href: "/fr/resort/baqueira-beret".to_owned(),
             })
@@ -309,7 +312,7 @@ mod tests {
         assert_eq!(page.figure, "+12");
         assert_eq!(
             page.detail.as_ref().map(|detail| detail.sentence.as_str()),
-            Some("Neige fraîche attendue à Gourette (France), vers 1\u{202f}800 m."),
+            Some("Neige fraîche attendue à Gourette (France), vers 2\u{202f}455 m."),
             "the first of two equal snowfalls keeps the lead"
         );
         assert_eq!(page.highest_ground, "95 cm");

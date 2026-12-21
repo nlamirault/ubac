@@ -40,6 +40,10 @@ A day of `jours`:
 
 The forecast covers 7 days. Two stations of distant time zones share 6 days during a part of the day.
 
+The days of a station are read at the top of its pistes when its bottom and its top are more than 200 m apart, and
+at `alt` otherwise: the levels of [`/api/forecast/{slug}`](#apiforecastslug) give both altitudes. A station whose
+request failed in the last pass keeps its days of the pass before; a day they did not hold has every measure `null`.
+
 ## `/api/forecast/{slug}`
 
 The forecast of one station over 14 days, at one or two altitudes.

@@ -7,7 +7,7 @@ use super::frame::{Frame, MAP_PATH, localized};
 use super::home::{RIBBON_STATIONS, Tag, country_codes};
 use super::milliers;
 use super::search::folded;
-use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse};
+use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse, bulletin_altitude};
 use crate::format::{
     highest, highest_first, leads, long_day, number, short_day, signed, sky, temperatures, weekday,
 };
@@ -345,7 +345,7 @@ fn detail(lang: Lang, measure: Measure, station: &Station, day: &Jour) -> String
         t.country_place,
         &[
             ("name", &station.nom),
-            ("altitude", &milliers(lang, station.alt)),
+            ("altitude", &milliers(lang, bulletin_altitude(station))),
         ],
     );
     let weather = fill(
@@ -412,7 +412,7 @@ impl<'a> Card<'a> {
                 t.card_overline,
                 &[
                     ("country", country_name(lang, &station.pays)),
-                    ("altitude", &milliers(lang, station.alt)),
+                    ("altitude", &milliers(lang, bulletin_altitude(station))),
                 ],
             ),
             other_name,
@@ -790,7 +790,7 @@ mod tests {
         assert_eq!(card.unit, "cm attendus");
         assert_eq!(card.marker, "+12 cm");
         assert_eq!(card.sky, "Soleil");
-        assert_eq!(card.overline, "France · vers 1\u{202f}800 m");
+        assert_eq!(card.overline, "France · vers 2\u{202f}455 m");
         assert_eq!(
             (card.other_name, card.other.as_str()),
             ("Au sol", "1\u{202f}234 cm")
@@ -816,12 +816,12 @@ mod tests {
 
         assert_eq!(
             detail(Lang::Fr, FRESH, gourette, &snow),
-            "Neige fraîche attendue à Gourette, vers 1\u{202f}800 m. \
+            "Neige fraîche attendue à Gourette, vers 2\u{202f}455 m. \
              -4 / 3 °C, vent 25 km/h, 85 cm au sol."
         );
         assert_eq!(
             detail(Lang::Fr, GROUND, gourette, &snow),
-            "Le plus de neige au sol à Gourette, vers 1\u{202f}800 m. \
+            "Le plus de neige au sol à Gourette, vers 2\u{202f}455 m. \
              -4 / 3 °C, vent 25 km/h, +12 cm attendus."
         );
     }
@@ -852,7 +852,7 @@ mod tests {
         );
         assert_eq!(
             detail(Lang::Fr, GROUND, gourette, &ground_only),
-            "Le plus de neige au sol à Gourette, vers 1\u{202f}800 m. \
+            "Le plus de neige au sol à Gourette, vers 2\u{202f}455 m. \
              -4 / 3 °C, vent 25 km/h, – cm attendus.",
             "a missing snowfall keeps its dash without the sign"
         );

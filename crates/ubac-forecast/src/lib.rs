@@ -9,7 +9,7 @@
 //! answers; the site reads what was stored. The cost is then stations × passes a day, whatever
 //! the traffic.
 //!
-//! - [`open_meteo`]: the two queries, the URL of a request and the types of an answer.
+//! - [`open_meteo`]: the query, the URL of a request and the types of an answer.
 //! - [`Altitudes`]: the altitudes a station is asked its forecast for.
 //! - [`Bulletins`] and [`StationWeather`]: the stored format, which the site reads back.
 //! - [`pass`]: one pass over every station, and [`Services`], what it needs from outside.
@@ -29,7 +29,7 @@ mod station;
 
 pub use crate::altitudes::{Altitudes, Level, MIN_ALTITUDE_SPAN_M};
 pub use crate::bulletins::{
-    BULLETINS_KEY, BULLETINS_VERSION, Bulletins, BulletinsError, Jour, StationDays,
+    BULLETINS_KEY, BULLETINS_VERSION, Bulletins, BulletinsError, DatedDays, Jour, StationDays,
 };
 pub use crate::pass::{PassError, PassReport, Services, Target};
 pub use crate::station::{LevelForecast, STATION_WEATHER_VERSION, StationWeather, station_key};

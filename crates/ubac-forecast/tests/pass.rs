@@ -8,17 +8,19 @@ use core::cell::{Cell, RefCell};
 use core::time::Duration;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use ubac_core::stations::{Station, lire_stations, station_par_slug};
+use ubac_core::stations::{STATIONS, Station, lire_stations, station_par_slug};
 use ubac_core::status::Timestamp;
-use ubac_forecast::open_meteo::{FORECAST_ENDPOINT, MAX_LOCATIONS_PER_REQUEST};
+use ubac_forecast::open_meteo::{
+    FORECAST_DAYS, FORECAST_ENDPOINT, MAX_LOCATIONS_PER_REQUEST, calls_per_location,
+};
 use ubac_forecast::pass::{self, CALLS_PER_MINUTE};
 use ubac_forecast::{
-    Altitudes, BULLETINS_KEY, Bulletins, PassError, Services, StationWeather, Target, station_key,
+    Altitudes, BULLETINS_KEY, BULLETINS_VERSION, Bulletins, Jour, PassError, Services, StationDays,
+    StationWeather, Target, station_key,
 };
 
-/// Recorded answer to the query of the bulletins for Gourette alone: a single object.
-const BULLETIN: &str = include_str!("fixtures/open-meteo-one-station-arome.json");
-/// Recorded answer to the station query for Gourette alone: a single object.
+/// Recorded answer to the station query for Gourette alone: a single object, 14 days from
+/// 2026-12-16.
 const DETAIL: &str = include_str!("fixtures/open-meteo-station-detail.json");
 
 /// The time of the first answer of a pass: 2026-12-17T09:05:00Z.
@@ -35,9 +37,10 @@ fn parameter(url: &str, name: &str) -> Vec<String> {
         .expect("should hold the parameter")
 }
 
-/// Whether `url` is the request of the station pages, and not the one of the bulletins.
-fn is_station_query(url: &str) -> bool {
-    url.contains("&current=")
+/// The dates of the recorded answer, in its order.
+fn answer_dates() -> Vec<String> {
+    let detail: Value = serde_json::from_str(DETAIL).expect("should read the recorded answer");
+    serde_json::from_value(detail["daily"]["time"].clone()).expect("should hold the dates")
 }
 
 /// The services of a pass, in memory.
@@ -47,6 +50,8 @@ struct Memory {
     urls: RefCell<Vec<String>>,
     /// What is stored, by key.
     stored: RefCell<BTreeMap<String, String>>,
+    /// The keys read, in their order.
+    loads: RefCell<Vec<String>>,
     /// The waits asked, in their order.
     pauses: RefCell<Vec<Duration>>,
     /// Minutes since [`FIRST_ANSWER`]: the clock moves a minute with each answer.
@@ -57,6 +62,8 @@ struct Memory {
     short_answers: Vec<usize>,
     /// The keys the store refuses.
     refused_keys: Vec<String>,
+    /// Whether the store refuses every read.
+    refused_loads: bool,
 }
 
 impl Memory {
@@ -67,34 +74,46 @@ impl Memory {
     fn keys(&self) -> Vec<String> {
         self.stored.borrow().keys().cloned().collect()
     }
+
+    fn bulletins(&self) -> Bulletins {
+        Bulletins::read(&self.stored(BULLETINS_KEY).expect("should be stored"))
+            .expect("should read the bulletins")
+    }
 }
 
 impl Services for Memory {
     type Error = String;
 
-    /// Answers as Open-Meteo does: one object for one location, a list for several.
+    /// Answers as Open-Meteo does: one object for one location, a list for several. Each
+    /// location is the recorded answer, with the highest temperature of its first day set to its
+    /// elevation: a bulletin tells which location it was read from.
     async fn fetch(&self, url: String) -> Result<String, String> {
         let position = self.urls.borrow().len();
-        let locations = parameter(&url, "latitude").len();
-        let forecast = if is_station_query(&url) {
-            DETAIL
-        } else {
-            BULLETIN
-        };
+        let elevations = parameter(&url, "elevation");
         self.urls.borrow_mut().push(url);
         if self.failing_requests.contains(&position) {
             return Err("HTTP status server error (503 Service Unavailable)".to_owned());
         }
         self.minutes.set(self.minutes.get() + 1);
         let answered = if self.short_answers.contains(&position) {
-            locations - 1
+            elevations.len() - 1
         } else {
-            locations
+            elevations.len()
         };
+        let detail: Value = serde_json::from_str(DETAIL).expect("should read the recorded answer");
+        let forecasts: Vec<Value> = elevations[..answered]
+            .iter()
+            .map(|elevation| {
+                let mut forecast = detail.clone();
+                let elevation: f64 = elevation.parse().expect("should be a number");
+                forecast["daily"]["temperature_2m_max"][0] = json!(elevation);
+                forecast
+            })
+            .collect();
         Ok(if answered == 1 {
-            forecast.to_owned()
+            forecasts[0].to_string()
         } else {
-            format!("[{}]", vec![forecast; answered].join(","))
+            Value::from(forecasts).to_string()
         })
     }
 
@@ -104,6 +123,15 @@ impl Services for Memory {
         }
         self.stored.borrow_mut().insert(key, body);
         Ok(())
+    }
+
+    async fn load(&self, key: String) -> Result<Option<String>, String> {
+        let stored = self.stored(&key);
+        self.loads.borrow_mut().push(key);
+        if self.refused_loads {
+            return Err("the bucket did not answer".to_owned());
+        }
+        Ok(stored)
     }
 
     async fn pause(&self, duration: Duration) {
@@ -134,10 +162,10 @@ fn at_both_ends(stations: &[Station]) -> Vec<Target<'_>> {
         .iter()
         .map(|station| Target {
             station,
-            altitudes: Some(Altitudes::BottomAndTop {
+            altitudes: Altitudes::BottomAndTop {
                 bottom: 1353,
                 top: 2455,
-            }),
+            },
         })
         .collect()
 }
@@ -146,80 +174,102 @@ fn known(slug: &str) -> &'static Station {
     station_par_slug(slug).expect("should be a known station")
 }
 
+/// The days of the station `slug` in `bulletins`.
+fn days_of<'a>(bulletins: &'a Bulletins, slug: &str) -> &'a [Jour] {
+    &bulletins
+        .stations
+        .iter()
+        .find(|station| station.slug == slug)
+        .expect("should be in the bulletins")
+        .jours
+}
+
+/// The highest temperature of each day of the station `slug` in `bulletins`.
+fn temp_max(bulletins: &Bulletins, slug: &str) -> Vec<Option<f64>> {
+    days_of(bulletins, slug)
+        .iter()
+        .map(|day| day.temp_max)
+        .collect()
+}
+
 #[tokio::test]
-async fn pass_stores_the_bulletins_and_one_forecast_per_station() {
+async fn pass_stores_the_bulletins_and_one_forecast_per_station_from_one_request() {
     let targets = [
         Target {
             station: known("la-pierre-saint-martin"),
-            altitudes: Some(Altitudes::Reference(1850)),
+            altitudes: Altitudes::Reference(1850),
         },
         Target {
             station: known("gourette"),
-            altitudes: Some(Altitudes::BottomAndTop {
+            altitudes: Altitudes::BottomAndTop {
                 bottom: 1353,
                 top: 2455,
-            }),
+            },
         },
         Target {
             station: known("baqueira-beret"),
-            altitudes: None,
+            altitudes: Altitudes::Reference(2000),
         },
     ];
     let memory = Memory::default();
 
     let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
 
-    assert_eq!(report.bulletins, 3, "every station is in the bulletins");
-    assert_eq!(report.stations, 2);
-    assert_eq!(report.without_altitudes, 1);
+    assert!(report.is_complete(), "{:?}", report.failures);
+    assert_eq!((report.bulletins, report.unanswered), (3, 0));
+    assert_eq!(report.stations, 3);
     assert_eq!(
-        report.requests, 2,
-        "one for the bulletins, one for the pages"
+        report.requests, 1,
+        "the bulletins have no request of their own"
     );
+    assert!((report.calls - 4.0 * 1.3).abs() < 1e-9, "{}", report.calls);
     assert!(
-        (report.calls - (3.0 + 3.0 * 1.3)).abs() < 1e-9,
-        "{}",
-        report.calls
+        memory.loads.borrow().is_empty(),
+        "a pass with every answer reads nothing"
     );
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert!(!report.is_complete(), "a station was left out");
     assert_eq!(
         memory.keys(),
         [
             "bulletins.json",
+            "stations/baqueira-beret.json",
             "stations/gourette.json",
             "stations/la-pierre-saint-martin.json"
         ]
     );
     let urls = memory.urls.borrow().clone();
     assert!(urls[0].starts_with("https://api.open-meteo.com/v1/forecast?latitude=42.978,"));
-    assert_eq!(parameter(&urls[0], "elevation"), ["1850", "1800", "2000"]);
-    assert_eq!(parameter(&urls[0], "forecast_days"), ["7"]);
     assert_eq!(
-        parameter(&urls[1], "elevation"),
-        ["1850", "1353", "2455"],
-        "the reference of the first, then both ends of the second"
+        parameter(&urls[0], "elevation"),
+        ["1850", "1353", "2455", "2000"],
+        "the reference of the first, both ends of the second"
     );
-    assert_eq!(parameter(&urls[1], "forecast_days"), ["14"]);
-    let bulletins = Bulletins::read(&memory.stored(BULLETINS_KEY).expect("should be stored"))
-        .expect("should read the bulletins");
+    assert_eq!(parameter(&urls[0], "forecast_days"), ["14"]);
+
+    let bulletins = memory.bulletins();
     assert_eq!(bulletins.fetched_at, Timestamp(FIRST_ANSWER));
-    assert_eq!(bulletins.dates.len(), 7);
+    assert_eq!(bulletins.dates, answer_dates()[..FORECAST_DAYS]);
     let slugs: Vec<&str> = bulletins.stations.iter().map(|s| s.slug.as_str()).collect();
     assert_eq!(
         slugs,
         ["la-pierre-saint-martin", "gourette", "baqueira-beret"]
     );
+    assert_eq!(
+        temp_max(&bulletins, "la-pierre-saint-martin")[0],
+        Some(1850.0)
+    );
+    assert_eq!(
+        temp_max(&bulletins, "gourette")[0],
+        Some(2455.0),
+        "the top of the pistes, not the bottom"
+    );
+    assert_eq!(temp_max(&bulletins, "baqueira-beret")[0], Some(2000.0));
+
     let gourette = memory
         .stored(&station_key("gourette"))
         .and_then(|text| StationWeather::read(&text))
         .expect("should read the forecast of Gourette");
     assert_eq!(gourette.nom, "Gourette");
-    assert_eq!(
-        gourette.fetched_at,
-        Some(Timestamp(FIRST_ANSWER + 60_000)),
-        "the time of its own answer, a minute after the bulletins"
-    );
+    assert_eq!(gourette.fetched_at, Some(Timestamp(FIRST_ANSWER)));
     let levels: Vec<(String, u32)> = gourette
         .levels
         .iter()
@@ -254,14 +304,17 @@ async fn no_request_holds_more_than_a_hundred_locations_and_the_requests_are_spa
         .iter()
         .map(|url| parameter(url, "latitude").len())
         .collect();
-    assert_eq!(sizes, [100, 100, 50, 100, 100, 100, 100, 100]);
-    assert_eq!(report.requests, 8);
-    let asked: Vec<String> = urls[..3]
+    assert_eq!(sizes, [100, 100, 100, 100, 100]);
+    assert_eq!(report.requests, 5);
+    let asked: Vec<String> = urls
         .iter()
         .flat_map(|url| parameter(url, "latitude"))
         .collect();
-    let expected: Vec<String> = stations.iter().map(|s| s.lat.to_string()).collect();
-    assert_eq!(asked, expected, "every station once, in order");
+    let expected: Vec<String> = stations
+        .iter()
+        .flat_map(|s| [s.lat.to_string(), s.lat.to_string()])
+        .collect();
+    assert_eq!(asked, expected, "every station twice, in order");
     for url in &urls {
         assert_eq!(
             parameter(url, "longitude").len(),
@@ -269,28 +322,109 @@ async fn no_request_holds_more_than_a_hundred_locations_and_the_requests_are_spa
         );
         assert!(url.len() < 4000, "URL of {} characters", url.len());
     }
-    // 250 calls for the bulletins and 500 × 1.3 for the pages.
-    assert!((report.calls - 900.0).abs() < 1e-6, "{}", report.calls);
+    // 500 locations at 1.3 calls each.
+    assert!((report.calls - 650.0).abs() < 1e-6, "{}", report.calls);
     let pauses = memory.pauses.borrow().clone();
-    assert_eq!(pauses.len(), 7, "a wait before every request but the first");
+    assert_eq!(pauses.len(), 4, "a wait before every request but the first");
     let after = |calls: f64| Duration::from_secs_f64(calls * 60.0 / CALLS_PER_MINUTE);
-    assert_eq!(pauses[0], after(100.0), "after 100 calls");
-    assert_eq!(pauses[2], after(50.0), "after 50 calls");
-    assert_eq!(pauses[3], after(130.0), "after 130 calls");
+    assert!(pauses.iter().all(|pause| *pause == after(130.0)));
     // The wait before a request pays for the request before it: over the pass, the calls
     // before the last request are spread at the pace of the quota.
     let waited: f64 = pauses.iter().map(Duration::as_secs_f64).sum();
     let paid = (report.calls - 130.0) * 60.0 / CALLS_PER_MINUTE;
     assert!((waited - paid).abs() < 1e-6, "{waited} s for {paid} s");
     assert_eq!(memory.keys().len(), 251);
+    assert_eq!(
+        memory.bulletins().fetched_at,
+        Timestamp(FIRST_ANSWER + 4 * 60_000),
+        "the time of the last answer"
+    );
 }
 
 #[tokio::test]
-async fn failed_request_of_the_bulletins_keeps_the_bulletins_of_the_pass_before() {
-    let stations = many_stations(150);
+async fn failed_request_keeps_the_forecasts_and_the_bulletin_days_of_the_pass_before() {
+    let stations = many_stations(120);
     let targets = at_both_ends(&stations);
     let memory = Memory {
-        // The second of the two requests of the bulletins.
+        // Three requests: the second fails, and the third is answered with a forecast too few.
+        failing_requests: vec![1],
+        short_answers: vec![2],
+        ..Memory::default()
+    };
+    for station in &stations {
+        memory
+            .stored
+            .borrow_mut()
+            .insert(station_key(&station.slug), "the pass before".to_owned());
+    }
+    // The pass before started on the day before the recorded answer, and knew s60 only.
+    let dates = answer_dates();
+    let before = Bulletins {
+        version: BULLETINS_VERSION,
+        fetched_at: Timestamp(FIRST_ANSWER - 8 * 3_600_000),
+        dates: core::iter::once("2026-12-15".to_owned())
+            .chain(dates[..FORECAST_DAYS - 1].iter().cloned())
+            .collect(),
+        stations: vec![StationDays {
+            slug: "s60".to_owned(),
+            jours: (0..FORECAST_DAYS)
+                .map(|day| Jour {
+                    temp_max: Some(day as f64),
+                    ..Jour::default()
+                })
+                .collect(),
+        }],
+    };
+    memory.stored.borrow_mut().insert(
+        BULLETINS_KEY.to_owned(),
+        serde_json::to_string(&before).expect("should write the bulletins"),
+    );
+
+    let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
+
+    assert_eq!(report.requests, 3, "a failure does not stop the pass");
+    assert_eq!(report.stations, 50, "the stations of the first request");
+    let kept = |slug: &str| memory.stored(&station_key(slug)).as_deref() == Some("the pass before");
+    assert!(!kept("s0") && !kept("s49"));
+    assert!(kept("s50") && kept("s99"), "the request that failed");
+    assert!(kept("s100") && kept("s119"), "the answer that was refused");
+    assert!(
+        matches!(&report.failures[0], PassError::Fetch { request, .. }
+        if request == "station forecasts, request 2 of 3")
+    );
+    assert_eq!(
+        report.failures[1].to_string(),
+        "station forecasts, request 3 of 3: Open-Meteo answered for 39 locations out of 40"
+    );
+    assert_eq!(report.failures.len(), 2);
+
+    assert_eq!((report.bulletins, report.unanswered), (120, 70));
+    assert_eq!(*memory.loads.borrow(), [BULLETINS_KEY]);
+    let bulletins = memory.bulletins();
+    assert_eq!(bulletins.dates, dates[..FORECAST_DAYS]);
+    assert_eq!(bulletins.fetched_at, Timestamp(FIRST_ANSWER));
+    assert_eq!(bulletins.stations.len(), 120, "every station stays listed");
+    assert_eq!(temp_max(&bulletins, "s0")[0], Some(2455.0));
+    let mut shifted: Vec<Option<f64>> = (1..FORECAST_DAYS).map(|day| Some(day as f64)).collect();
+    shifted.push(None);
+    assert_eq!(
+        temp_max(&bulletins, "s60"),
+        shifted,
+        "its days of the pass before, by date, and nothing for the day it did not know"
+    );
+    assert!(
+        days_of(&bulletins, "s100")
+            .iter()
+            .all(|day| *day == Jour::default()),
+        "no answer and no day before"
+    );
+}
+
+#[tokio::test]
+async fn unreadable_bulletins_before_count_as_none() {
+    let stations = many_stations(60);
+    let targets = at_both_ends(&stations);
+    let memory = Memory {
         failing_requests: vec![1],
         ..Memory::default()
     };
@@ -301,62 +435,71 @@ async fn failed_request_of_the_bulletins_keeps_the_bulletins_of_the_pass_before(
 
     let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
 
-    assert_eq!(
-        report.bulletins, 0,
-        "a partial list would shift the stations"
+    assert_eq!((report.bulletins, report.unanswered), (60, 10));
+    assert_eq!(report.failures.len(), 1, "{:?}", report.failures);
+    let bulletins = memory.bulletins();
+    assert!(
+        days_of(&bulletins, "s50")
+            .iter()
+            .all(|day| *day == Jour::default())
     );
+}
+
+#[tokio::test]
+async fn failed_read_of_the_bulletins_before_leaves_them_as_they_are() {
+    let stations = many_stations(60);
+    let targets = at_both_ends(&stations);
+    let memory = Memory {
+        failing_requests: vec![1],
+        refused_loads: true,
+        ..Memory::default()
+    };
+    memory
+        .stored
+        .borrow_mut()
+        .insert(BULLETINS_KEY.to_owned(), "the pass before".to_owned());
+
+    let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
+
+    assert_eq!(report.bulletins, 0);
+    assert_eq!(report.stations, 50);
+    let failures: Vec<String> = report.failures.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        failures[1],
+        "reading bulletins.json: the bucket did not answer"
+    );
+    assert_eq!(
+        memory.stored(BULLETINS_KEY).as_deref(),
+        Some("the pass before"),
+        "rather than replaced without the days of the failed request"
+    );
+}
+
+#[tokio::test]
+async fn pass_without_an_answer_leaves_the_bulletins_before() {
+    let stations = many_stations(3);
+    let targets = at_both_ends(&stations);
+    let memory = Memory {
+        failing_requests: vec![0],
+        ..Memory::default()
+    };
+    memory
+        .stored
+        .borrow_mut()
+        .insert(BULLETINS_KEY.to_owned(), "the pass before".to_owned());
+
+    let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
+
+    assert_eq!(
+        (report.bulletins, report.stations, report.unanswered),
+        (0, 0, 3)
+    );
+    assert_eq!(report.failures.len(), 1, "{:?}", report.failures);
+    assert!(memory.loads.borrow().is_empty());
     assert_eq!(
         memory.stored(BULLETINS_KEY).as_deref(),
         Some("the pass before")
     );
-    assert_eq!(report.failures.len(), 1);
-    assert!(
-        matches!(&report.failures[0], PassError::Fetch { request, .. }
-            if request == "bulletins, request 2 of 2"),
-        "{:?}",
-        report.failures
-    );
-    assert_eq!(
-        report.failures[0].to_string(),
-        "bulletins, request 2 of 2: HTTP status server error (503 Service Unavailable)"
-    );
-    assert_eq!(report.stations, 150, "the station forecasts go on");
-    assert!(!report.is_complete());
-}
-
-#[tokio::test]
-async fn failed_request_of_the_stations_keeps_their_forecasts_and_the_others_are_written() {
-    let stations = many_stations(120);
-    let targets = at_both_ends(&stations);
-    let memory = Memory {
-        // Two requests for the bulletins, then three for the pages: the second of the three
-        // fails, and the third is answered with a forecast too few.
-        failing_requests: vec![3],
-        short_answers: vec![4],
-        ..Memory::default()
-    };
-    for station in &stations {
-        memory
-            .stored
-            .borrow_mut()
-            .insert(station_key(&station.slug), "the pass before".to_owned());
-    }
-
-    let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
-
-    assert_eq!(report.bulletins, 120);
-    assert_eq!(report.stations, 50, "the stations of the first request");
-    assert_eq!(report.requests, 5, "a failure does not stop the pass");
-    let kept = |slug: &str| memory.stored(&station_key(slug)).as_deref() == Some("the pass before");
-    assert!(!kept("s0") && !kept("s49"));
-    assert!(kept("s50") && kept("s99"), "the request that failed");
-    assert!(kept("s100") && kept("s119"), "the answer that was refused");
-    assert!(matches!(&report.failures[0], PassError::Fetch { .. }));
-    assert_eq!(
-        report.failures[1].to_string(),
-        "station forecasts, request 3 of 3: Open-Meteo answered for 39 locations out of 40"
-    );
-    assert_eq!(report.failures.len(), 2);
 }
 
 #[tokio::test]
@@ -375,9 +518,10 @@ async fn refused_write_is_reported_with_its_key_and_the_pass_goes_on() {
     assert_eq!(
         failures,
         [
-            "bulletins.json: the bucket did not answer",
-            "stations/s1.json: the bucket did not answer"
-        ]
+            "stations/s1.json: the bucket did not answer",
+            "bulletins.json: the bucket did not answer"
+        ],
+        "the bulletins are stored last"
     );
     assert_eq!(memory.keys(), ["stations/s0.json", "stations/s2.json"]);
 }
@@ -393,7 +537,23 @@ async fn pass_over_no_station_asks_nothing() {
     assert!(memory.urls.borrow().is_empty() && memory.keys().is_empty());
     assert_eq!(
         report.to_string(),
-        "forecast pass: bulletins of 0 stations and 0 station forecasts stored, 0 requests, \
-         0 Open-Meteo calls, 0 stations without altitudes, 0 failures"
+        "forecast pass: bulletins of 0 stations (0 without an answer) and 0 station forecasts \
+         stored, 0 requests, 0 Open-Meteo calls, 0 failures"
     );
+}
+
+// Issue #114: the free tier of Open-Meteo gives 10 000 calls a day, and the Worker runs three
+// passes a day. A new country changes these figures: update them, with the doc of
+// `CALLS_PER_MINUTE`, of the scheduled event of the Worker and docs/explanation/forecasts.md.
+#[test]
+fn three_passes_over_the_stations_of_the_site_stay_in_the_free_tier() {
+    let locations: usize = STATIONS
+        .iter()
+        .map(|station| Altitudes::for_station(station).levels().len())
+        .sum();
+    let calls = locations as f64 * calls_per_location();
+
+    assert_eq!((STATIONS.len(), locations), (569, 981));
+    assert!((calls - 1275.3).abs() < 1e-6, "{calls}");
+    assert!(3.0 * calls < 10_000.0, "{} calls a day", 3.0 * calls);
 }

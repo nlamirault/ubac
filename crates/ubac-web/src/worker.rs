@@ -88,6 +88,18 @@ impl Services for WorkerServices {
             .map_err(|error| error.to_string())
     }
 
+    /// One R2 read, made only when a request of the pass failed.
+    async fn load(&self, key: String) -> Result<Option<String>, String> {
+        let failed = |error: worker::Error| error.to_string();
+        let Some(object) = self.bucket.get(key).execute().await.map_err(failed)? else {
+            return Ok(None);
+        };
+        match object.body() {
+            Some(body) => body.text().await.map(Some).map_err(failed),
+            None => Ok(None),
+        }
+    }
+
     async fn pause(&self, duration: Duration) {
         worker::Delay::from(duration).await;
     }
@@ -104,17 +116,19 @@ impl Services for WorkerServices {
 /// over every station of the site, stored in the R2 bucket the routes read. No page view and
 /// no route asks Open-Meteo.
 ///
-/// One invocation sends Open-Meteo one request per hundred locations: 16 for the 561 stations
-/// of 2026-12-21, 6 for the bulletins and 10 for the station pages, where 407 stations are asked
-/// at both ends of their pistes and 154 at their reference altitude. The altitudes are those each
-/// station holds (issue #101): the pass reads nothing from R2, and writes one object per station
-/// and one for the bulletins, 562 operations on R2. Before, it also read the domain file of each
-/// of the 550 stations without an embedded one, 1 112 operations in all. The requests and the
-/// operations are under the subrequests of one invocation, on the Free plan (50 to other hosts,
-/// 1 000 to Cloudflare services) as on the Paid one (10 000 in all), read on
+/// One invocation sends Open-Meteo one request per hundred locations: 10 for the 569 stations
+/// of 2026-12-21, where 412 stations are asked at both ends of their pistes and 157 at their
+/// reference altitude. The bulletins are read from the same answers (issue #114): before, 6
+/// more requests asked every station again for them alone. The altitudes are those each
+/// station holds (issue #101): a pass that gets every answer reads nothing from R2, and writes
+/// one object per station and one for the bulletins, 570 operations on R2; a pass with a failed
+/// request also reads the bulletins before. Before issue #101, it also read the domain file of
+/// each of the 550 stations without an embedded one, 1 112 operations in all. The requests and
+/// the operations are under the subrequests of one invocation, on the Free plan (50 to other
+/// hosts, 1 000 to Cloudflare services) as on the Paid one (10 000 in all), read on
 /// developers.cloudflare.com/workers/platform/limits/ on 2026-12-21. The pass spaces its
-/// requests to stay under the calls a minute of Open-Meteo and lasts at most about four and a
-/// half minutes, under the 15 minutes of a scheduled invocation.
+/// requests to stay under the calls a minute of Open-Meteo and lasts about three minutes, under
+/// the 15 minutes of a scheduled invocation.
 ///
 /// A failure is logged and nothing is thrown: what the pass could not write keeps the
 /// forecast of the pass before, and the next trigger tries again.
@@ -135,7 +149,7 @@ async fn scheduled(event: worker::ScheduledEvent, env: worker::Env, _ctx: worker
         .iter()
         .map(|station| Target {
             station,
-            altitudes: Some(Altitudes::for_station(station)),
+            altitudes: Altitudes::for_station(station),
         })
         .collect();
     let report = pass::run(&WorkerServices { bucket }, FORECAST_ENDPOINT, &targets).await;

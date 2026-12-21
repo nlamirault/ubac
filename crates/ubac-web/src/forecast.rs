@@ -34,6 +34,13 @@ use ubac_forecast::open_meteo::{
 };
 use ubac_forecast::{BULLETINS_KEY, Bulletins, Level, LevelForecast, StationWeather, station_key};
 
+/// The altitude the bulletins of `station` are read at: the top of its pistes when it is asked
+/// at both ends, its reference altitude otherwise (issue #114). The pages write it beside the
+/// figures of the bulletins.
+pub(crate) fn bulletin_altitude(station: &Station) -> u32 {
+    Altitudes::for_station(station).bulletin().1
+}
+
 /// Bulletin d'une station : la station et ses prévisions, jour par jour.
 #[derive(Debug, Serialize)]
 pub(crate) struct Bulletin<'a> {

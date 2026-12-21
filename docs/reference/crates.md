@@ -31,11 +31,11 @@ of every station. Its library opens no socket and no file: the caller gives it t
 
 | Item                 | Role                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------------- |
-| `open_meteo`         | the two queries, `forecast_url`, `parse_forecasts`, `Forecast`                                 |
+| `open_meteo`         | the query, `forecast_url`, `parse_forecasts`, `Forecast`                                       |
 | `Altitudes`, `Level` | the altitudes a station is asked at: its reference, or the bottom and the top of its pistes    |
-| `Bulletins`          | the stored bulletins of every station, `bulletins.json`                                        |
+| `Bulletins`          | the stored bulletins of every station, `bulletins.json`, read from the answers of the stations |
 | `StationWeather`     | the stored forecast of a station, `stations/{slug}.json`: the answer of `/api/forecast/{slug}` |
-| `pass::Services`     | what a pass needs from its caller: `fetch`, `store`, `pause`, `now`                            |
+| `pass::Services`     | what a pass needs from its caller: `fetch`, `store`, `load`, `pause`, `now`                    |
 | `pass::run`          | one pass over the stations given; returns a `PassReport` with what failed                      |
 
 The binary `ubac-forecast` runs a pass and writes `.cache/forecasts/`: `make forecasts`. The Worker runs the same

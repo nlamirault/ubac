@@ -3,9 +3,11 @@
 
 //! The bulletins: the forecast of every station, day by day, over the days they share. One
 //! pass stores them as one object, which the home page, the country pages, the map and
-//! /api/stations all read.
-use crate::open_meteo::Forecast;
+//! /api/stations all read. They are read from the answers of the station query (issue #114):
+//! the first [`FORECAST_DAYS`] days, at the level [`crate::Altitudes::bulletin`] names.
+use crate::open_meteo::{FORECAST_DAYS, Forecast};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use ubac_core::stations::Station;
 use ubac_core::status::Timestamp;
 
@@ -70,7 +72,7 @@ pub enum BulletinsError {
         /// The forecasts given.
         forecasts: usize,
     },
-    /// There is no station at all.
+    /// There is no station with an answer.
     #[error("no station in the answer")]
     NoStation,
     /// No day is in the forecast of every station.
@@ -78,33 +80,66 @@ pub enum BulletinsError {
     NoCommonDay,
 }
 
-/// The days every forecast holds. With `timezone=auto`, Open-Meteo counts the days of each
-/// station in its own time zone: at the same instant the first day is not the same everywhere.
-/// Returns these dates and, for each forecast, the position of the first one in its own days.
-fn common_days(forecasts: &[Forecast]) -> Result<(Vec<String>, Vec<usize>), BulletinsError> {
-    let dates: Vec<String> = forecasts
+/// The forecast of one station for each day of one answer, by its date. A pass keeps it from
+/// the answer of the station until every answer is in and the days of the bulletins are known:
+/// a few hundred bytes, where the answer holds the hourly series of fourteen days.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DatedDays(Vec<(String, Jour)>);
+
+impl DatedDays {
+    /// Every day of `forecast`, read as the bulletins read it.
+    #[must_use]
+    pub fn of(forecast: &Forecast) -> Self {
+        Self(
+            forecast
+                .daily
+                .time
+                .iter()
+                .enumerate()
+                .map(|(position, date)| (date.clone(), forecast.day(date, position)))
+                .collect(),
+        )
+    }
+
+    /// The days of one station of stored bulletins, by the dates of these bulletins.
+    fn stored(dates: &[String], station: StationDays) -> Self {
+        Self(dates.iter().cloned().zip(station.jours).collect())
+    }
+
+    /// The dates of the days, in their order.
+    fn dates(&self) -> impl Iterator<Item = &String> {
+        self.0.iter().map(|(date, _)| date)
+    }
+
+    /// The forecast of the day `date`, if this station has one.
+    fn on(&self, date: &str) -> Option<&Jour> {
+        self.0
+            .iter()
+            .find_map(|(day, jour)| (day == date).then_some(jour))
+    }
+}
+
+/// The first [`FORECAST_DAYS`] days every station holds. With `timezone=auto`, Open-Meteo
+/// counts the days of each station in its own time zone: at the same instant the first day is
+/// not the same everywhere, so each station is read by date, never by position.
+fn common_days(stations: &[&DatedDays]) -> Result<Vec<String>, BulletinsError> {
+    let dates: Vec<String> = stations
         .first()
         .ok_or(BulletinsError::NoStation)?
-        .daily
-        .time
-        .iter()
-        .filter(|date| forecasts.iter().all(|f| f.daily.time.contains(date)))
+        .dates()
+        .filter(|date| stations.iter().all(|days| days.on(date).is_some()))
+        .take(FORECAST_DAYS)
         .cloned()
         .collect();
-    let first = dates.first().ok_or(BulletinsError::NoCommonDay)?;
-    let starts = forecasts
-        .iter()
-        .map(|forecast| forecast.daily.time.iter().position(|date| date == first))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(BulletinsError::NoCommonDay)?;
-    Ok((dates, starts))
+    if dates.is_empty() {
+        return Err(BulletinsError::NoCommonDay);
+    }
+    Ok(dates)
 }
 
 impl Bulletins {
     /// The bulletins of `stations` from their `forecasts`, given in the same order and received
-    /// at `fetched_at`. A measure that is missing for one station on one day is `None` in its
-    /// bulletin: the other figures are kept. Two stations of distant time zones share only six
-    /// of their seven days during a part of the day.
+    /// at `fetched_at`. See [`Bulletins::assemble`], here with every station answered.
     ///
     /// # Errors
     ///
@@ -114,24 +149,67 @@ impl Bulletins {
         forecasts: &[Forecast],
         fetched_at: Timestamp,
     ) -> Result<Self, BulletinsError> {
-        if stations.len() != forecasts.len() {
+        let answered: Vec<Option<DatedDays>> =
+            forecasts.iter().map(|f| Some(DatedDays::of(f))).collect();
+        Self::assemble(stations, answered, None, fetched_at)
+    }
+
+    /// The bulletins of `stations`, each with the days of its answer, given in the same order,
+    /// or `None` when its request failed. The last answer was received at `fetched_at`.
+    ///
+    /// The dates are the first [`FORECAST_DAYS`] days every answered station holds: two
+    /// stations of distant time zones share only six of their seven days during a part of the
+    /// day. A measure that is missing for one station on one day is `None` in its bulletin: the
+    /// other figures are kept.
+    ///
+    /// A station without an answer keeps its days of `before`, the bulletins of the pass before,
+    /// matched by date: a pass may start on the day after the one before. It has a day without
+    /// a measure on a date `before` lacks, and on every date when `before` does not hold it. The
+    /// bulletins list every station, in its order, so none of them leaves the pages.
+    ///
+    /// # Errors
+    ///
+    /// When there is not one entry per station, no answered station, or no day the answered
+    /// stations all share.
+    pub fn assemble(
+        stations: &[&Station],
+        answered: Vec<Option<DatedDays>>,
+        before: Option<Self>,
+        fetched_at: Timestamp,
+    ) -> Result<Self, BulletinsError> {
+        if stations.len() != answered.len() {
             return Err(BulletinsError::CountMismatch {
                 stations: stations.len(),
-                forecasts: forecasts.len(),
+                forecasts: answered.len(),
             });
         }
-        let (dates, starts) = common_days(forecasts)?;
+        let fresh: Vec<&DatedDays> = answered.iter().flatten().collect();
+        let dates = common_days(&fresh)?;
+        let mut kept: HashMap<String, DatedDays> = before
+            .map(|before| {
+                let Self {
+                    dates, stations, ..
+                } = before;
+                stations
+                    .into_iter()
+                    .map(|station| (station.slug.clone(), DatedDays::stored(&dates, station)))
+                    .collect()
+            })
+            .unwrap_or_default();
         let stations = stations
             .iter()
-            .zip(forecasts)
-            .zip(&starts)
-            .map(|((station, forecast), start)| StationDays {
-                slug: station.slug.clone(),
-                jours: dates
-                    .iter()
-                    .enumerate()
-                    .map(|(day, date)| forecast.day(date, start + day))
-                    .collect(),
+            .zip(answered)
+            .map(|(station, days)| {
+                let days = days
+                    .or_else(|| kept.remove(&station.slug))
+                    .unwrap_or_default();
+                StationDays {
+                    slug: station.slug.clone(),
+                    jours: dates
+                        .iter()
+                        .map(|date| days.on(date).cloned().unwrap_or_default())
+                        .collect(),
+                }
             })
             .collect();
         Ok(Self {
@@ -163,8 +241,8 @@ impl Bulletins {
 
 #[cfg(test)]
 mod tests {
-    use super::{BULLETINS_VERSION, Bulletins, BulletinsError, Jour, common_days};
-    use crate::open_meteo::{Forecast, parse_forecasts};
+    use super::{BULLETINS_VERSION, Bulletins, BulletinsError, DatedDays, Jour, common_days};
+    use crate::open_meteo::{FORECAST_DAYS, parse_forecasts};
     use serde_json::{Value, json};
     use ubac_core::stations::{Station, station_par_slug};
     use ubac_core::status::Timestamp;
@@ -197,50 +275,236 @@ mod tests {
             .expect("should build the bulletins")
     }
 
-    /// An Open-Meteo answer for one station, cut down to its days.
-    fn days(dates: &[&str]) -> Forecast {
-        serde_json::from_value(json!({"hourly": {"time": []}, "daily": {"time": dates}}))
-            .expect("should read the test forecast")
+    /// Real answer for Gourette to the station query: 14 days, read in `open_meteo` too.
+    const STATION_DETAIL: &str = include_str!("../tests/fixtures/open-meteo-station-detail.json");
+
+    /// The days of one station on `dates`, each without a measure but its `temp_max`, set to
+    /// `temp_max`.
+    fn days_with(dates: &[&str], temp_max: f64) -> DatedDays {
+        DatedDays(
+            dates
+                .iter()
+                .map(|date| {
+                    let jour = Jour {
+                        temp_max: Some(temp_max),
+                        ..Jour::default()
+                    };
+                    ((*date).to_owned(), jour)
+                })
+                .collect(),
+        )
+    }
+
+    /// The days of one station on `dates`, without a measure.
+    fn days(dates: &[&str]) -> DatedDays {
+        DatedDays(
+            dates
+                .iter()
+                .map(|date| ((*date).to_owned(), Jour::default()))
+                .collect(),
+        )
     }
 
     #[test]
     fn common_days_keep_everything_in_one_time_zone() {
-        let forecasts = [
-            days(&["2026-12-14", "2026-12-15", "2026-12-16"]),
-            days(&["2026-12-14", "2026-12-15", "2026-12-16"]),
-        ];
+        let both = days(&["2026-12-14", "2026-12-15", "2026-12-16"]);
 
-        let (dates, starts) = common_days(&forecasts).expect("should find the common days");
+        let dates = common_days(&[&both, &both]).expect("should find the common days");
 
         assert_eq!(dates, ["2026-12-14", "2026-12-15", "2026-12-16"]);
-        assert_eq!(starts, [0, 0]);
     }
 
     #[test]
     fn common_days_align_two_time_zones_a_day_apart() {
         // Around 17:00 UTC, Tokyo is already on the day after the one of Paris.
-        let forecasts = [
-            days(&["2026-12-14", "2026-12-15", "2026-12-16"]),
-            days(&["2026-12-15", "2026-12-16", "2026-12-17"]),
-        ];
+        let paris = days(&["2026-12-14", "2026-12-15", "2026-12-16"]);
+        let tokyo = days(&["2026-12-15", "2026-12-16", "2026-12-17"]);
 
-        let (dates, starts) = common_days(&forecasts).expect("should find the common days");
+        let dates = common_days(&[&paris, &tokyo]).expect("should find the common days");
 
         assert_eq!(dates, ["2026-12-15", "2026-12-16"]);
-        assert_eq!(starts, [1, 0], "each station starts from its own day");
+    }
+
+    // Issue #114: the answers hold the 14 days of the station pages, and the bulletins keep the
+    // days the country pages link to.
+    #[test]
+    fn common_days_are_the_first_days_of_the_bulletins() {
+        let fourteen: Vec<String> = (10..24).map(|day| format!("2026-12-{day}")).collect();
+        let fourteen: Vec<&str> = fourteen.iter().map(String::as_str).collect();
+        let station = days(&fourteen);
+
+        let dates = common_days(&[&station]).expect("should find the common days");
+
+        assert_eq!(dates, fourteen[..FORECAST_DAYS]);
     }
 
     #[test]
     fn common_days_refuse_an_answer_without_a_shared_day() {
         assert_eq!(common_days(&[]), Err(BulletinsError::NoStation));
         assert_eq!(
-            common_days(&[days(&["2026-12-14"]), days(&[])]),
+            common_days(&[&days(&["2026-12-14"]), &days(&[])]),
             Err(BulletinsError::NoCommonDay),
             "a station without a day"
         );
         assert_eq!(
-            common_days(&[days(&["2026-12-14"]), days(&["2026-12-16"])]),
+            common_days(&[&days(&["2026-12-14"]), &days(&["2026-12-16"])]),
             Err(BulletinsError::NoCommonDay)
+        );
+    }
+
+    // Issue #114: the bulletins of a station asked at one altitude are the days of its station
+    // answer, read as the request of the bulletins was read: the first seven, by date.
+    #[test]
+    fn bulletins_of_a_station_answer_are_its_first_days() {
+        let forecast = parse_forecasts(STATION_DETAIL, 1)
+            .expect("should read the answer")
+            .remove(0);
+        let gourette = station_par_slug("gourette").expect("should be a known station");
+
+        let bulletins = Bulletins::new(&[gourette], core::slice::from_ref(&forecast), FETCHED_AT)
+            .expect("should build the bulletins");
+
+        assert_eq!(forecast.daily.time.len(), 14);
+        assert_eq!(bulletins.dates, forecast.daily.time[..FORECAST_DAYS]);
+        let expected: Vec<Jour> = bulletins
+            .dates
+            .iter()
+            .enumerate()
+            .map(|(position, date)| forecast.day(date, position))
+            .collect();
+        assert_eq!(bulletins.stations[0].jours, expected);
+        assert!(
+            expected
+                .iter()
+                .all(|day| day.neige_cm.is_some() && day.temp_max.is_some() && day.code.is_some()),
+            "every measure of the bulletins is in the answer"
+        );
+    }
+
+    /// The recorded station answer cut to what the former request of the bulletins asked:
+    /// `hourly=snow_depth`, the five daily series of a day and seven days, without the current
+    /// conditions.
+    fn as_the_bulletin_request_answered(detail: &str) -> String {
+        let mut answer: serde_json::Value =
+            serde_json::from_str(detail).expect("should read the answer");
+        let object = answer.as_object_mut().expect("should be an object");
+        object.remove("current");
+        object.remove("current_units");
+        let cut = |series: &serde_json::Value, count: usize| -> serde_json::Value {
+            let values = series.as_array().expect("should be a series");
+            values[..count.min(values.len())].to_vec().into()
+        };
+        let hourly = &object["hourly"];
+        object["hourly"] = json!({
+            "time": cut(&hourly["time"], FORECAST_DAYS * 24),
+            "snow_depth": cut(&hourly["snow_depth"], FORECAST_DAYS * 24),
+        });
+        let daily = &object["daily"];
+        object["daily"] = json!({
+            "time": cut(&daily["time"], FORECAST_DAYS),
+            "weather_code": cut(&daily["weather_code"], FORECAST_DAYS),
+            "snowfall_sum": cut(&daily["snowfall_sum"], FORECAST_DAYS),
+            "wind_speed_10m_max": cut(&daily["wind_speed_10m_max"], FORECAST_DAYS),
+            "temperature_2m_min": cut(&daily["temperature_2m_min"], FORECAST_DAYS),
+            "temperature_2m_max": cut(&daily["temperature_2m_max"], FORECAST_DAYS),
+        });
+        answer.to_string()
+    }
+
+    // Issue #114, "on a recorded answer, the bulletins of a station asked at one altitude equal
+    // those the bulletin request gave": the two requests asked the same point at the same
+    // elevation, so the request of the bulletins answered the first seven days of the station
+    // answer, with fewer series.
+    #[test]
+    fn bulletins_of_a_station_answer_equal_those_of_the_former_request() {
+        let gourette = station_par_slug("gourette").expect("should be a known station");
+        let station = parse_forecasts(STATION_DETAIL, 1).expect("should read the answer");
+        let former = parse_forecasts(&as_the_bulletin_request_answered(STATION_DETAIL), 1)
+            .expect("should read the cut answer");
+
+        let from_station = Bulletins::new(&[gourette], &station, FETCHED_AT);
+        let from_former = Bulletins::new(&[gourette], &former, FETCHED_AT);
+
+        assert_eq!(former[0].daily.time.len(), FORECAST_DAYS);
+        assert_eq!(from_station, from_former);
+    }
+
+    // Issue #114: a station whose request failed keeps its days of the pass before, by date,
+    // and the order of the stations stays the one asked.
+    #[test]
+    fn station_without_an_answer_keeps_its_days_of_the_pass_before() {
+        let stations = three_stations();
+        let before = Bulletins {
+            version: BULLETINS_VERSION,
+            fetched_at: FETCHED_AT,
+            // The pass before started on the day before.
+            dates: vec!["2026-12-14".to_owned(), "2026-12-15".to_owned()],
+            stations: vec![
+                super::StationDays {
+                    slug: "gourette".to_owned(),
+                    jours: vec![
+                        Jour {
+                            temp_max: Some(14.0),
+                            ..Jour::default()
+                        },
+                        Jour {
+                            temp_max: Some(15.0),
+                            ..Jour::default()
+                        },
+                    ],
+                },
+                super::StationDays {
+                    slug: "baqueira-beret".to_owned(),
+                    jours: vec![Jour::default(), Jour::default()],
+                },
+            ],
+        };
+        let today = ["2026-12-15", "2026-12-16"];
+        let answered = vec![
+            Some(days_with(&today, 1.0)),
+            None,
+            Some(days_with(&today, 3.0)),
+        ];
+
+        let bulletins = Bulletins::assemble(&stations, answered, Some(before), FETCHED_AT)
+            .expect("should build the bulletins");
+
+        assert_eq!(bulletins.dates, today);
+        let slugs: Vec<&str> = bulletins.stations.iter().map(|s| s.slug.as_str()).collect();
+        assert_eq!(
+            slugs,
+            ["la-pierre-saint-martin", "gourette", "baqueira-beret"]
+        );
+        let temp_max = |station: usize| -> Vec<Option<f64>> {
+            bulletins.stations[station]
+                .jours
+                .iter()
+                .map(|day| day.temp_max)
+                .collect()
+        };
+        assert_eq!(temp_max(0), [Some(1.0), Some(1.0)]);
+        assert_eq!(
+            temp_max(1),
+            [Some(15.0), None],
+            "the 15th of the pass before, nothing for the 16th"
+        );
+        assert_eq!(temp_max(2), [Some(3.0), Some(3.0)], "its own answer");
+    }
+
+    #[test]
+    fn station_without_an_answer_or_a_pass_before_has_days_without_a_measure() {
+        let stations = three_stations();
+        let answered = vec![Some(days(&["2026-12-15"])), None, None];
+
+        let bulletins = Bulletins::assemble(&stations, answered, None, FETCHED_AT)
+            .expect("should build the bulletins");
+
+        assert_eq!(bulletins.stations.len(), 3, "every station stays listed");
+        assert_eq!(bulletins.stations[1].jours, [Jour::default()]);
+        assert_eq!(
+            Bulletins::assemble(&stations, vec![None, None, None], None, FETCHED_AT),
+            Err(BulletinsError::NoStation),
+            "no answer at all"
         );
     }
 

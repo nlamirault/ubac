@@ -6,6 +6,7 @@
 //! page comes from another service: the names are those of the embedded station files.
 use super::frame::{Frame, localized};
 use super::milliers;
+use crate::forecast::bulletin_altitude;
 use crate::i18n::{Lang, Messages, fill, messages, plural};
 use askama::Template;
 use ubac_core::stations::{Station, country_name};
@@ -227,7 +228,7 @@ impl<'a> SearchPage<'a> {
                         t.card_overline,
                         &[
                             ("country", country_name(lang, &station.pays)),
-                            ("altitude", &milliers(lang, station.alt)),
+                            ("altitude", &milliers(lang, bulletin_altitude(station))),
                         ],
                     ),
                 })
