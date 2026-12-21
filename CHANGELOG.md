@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/nlamirault/ubac/compare/v0.4.0...v0.5.0) (2026-12-18)
+
+
+### 🚀 Features
+
+* **forecast:** fetch the forecasts on a schedule ([#105](https://github.com/nlamirault/ubac/issues/105)) ([9ae9b32](https://github.com/nlamirault/ubac/commit/9ae9b3290040750bf796ec9dbaff25dec6271f11)), closes [#100](https://github.com/nlamirault/ubac/issues/100)
+* **station:** cover every French ski resort from OpenSkiData ([#103](https://github.com/nlamirault/ubac/issues/103)) ([c1b0d1f](https://github.com/nlamirault/ubac/commit/c1b0d1f20275f08bf3993704428e2251f9fdca68)), closes [#91](https://github.com/nlamirault/ubac/issues/91)
+* **station:** cover the ski resorts of Andorra ([#106](https://github.com/nlamirault/ubac/issues/106)) ([13fd742](https://github.com/nlamirault/ubac/commit/13fd7426842de003e492a457cc961d1083297d0b)), closes [#93](https://github.com/nlamirault/ubac/issues/93)
+
+
+### 🐛 Bug Fixes
+
+* **openskidata:** compute the same domain kilometres on every platform ([#89](https://github.com/nlamirault/ubac/issues/89)) ([1784687](https://github.com/nlamirault/ubac/commit/17846877519dd16bf01da594a3a00eadc5fb2722))
+
+
+### 📚 Documentation
+
+* add Diataxis documentation and shorten the README ([#104](https://github.com/nlamirault/ubac/issues/104)) ([e7c8235](https://github.com/nlamirault/ubac/commit/e7c82358d9fc15884d0925472ebc08066ad976ba))
+
 ## [0.4.0](https://github.com/nlamirault/ubac/compare/v0.3.0...v0.4.0) (2026-12-17)
 
 
