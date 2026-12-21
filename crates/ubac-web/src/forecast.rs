@@ -15,7 +15,6 @@
 //! the pages keep their frame and say that the forecast is unavailable, and the routes answer
 //! 503.
 use crate::cache::{CACHE_BULLETINS, CACHE_FORECAST, Cached, cached};
-use crate::domain::DomainSummary;
 use crate::upstream::{Upstream, journal};
 use anyhow::{Context, Result};
 use axum::{
@@ -256,16 +255,6 @@ pub(crate) async fn api_country(
         return Err(StatusCode::NOT_FOUND);
     }
     bulletin_response(&upstream.forecasts, &stations).await
-}
-
-/// The altitudes the pass asks the forecast of `station` for, whose domain file says `domain`:
-/// both ends of its pistes, or its reference altitude for a station without a domain file.
-pub(crate) fn altitudes_of(station: &Station, domain: Option<&DomainSummary>) -> Altitudes {
-    Altitudes::new(
-        station.alt,
-        domain.and_then(|domain| domain.bottom_m),
-        domain.and_then(|domain| domain.top_m),
-    )
 }
 
 /// The forecast the last pass stored for `station` in `files`, with its text.
@@ -829,10 +818,7 @@ mod forecast_tests {
         BOTTOM_TOP, FETCHED_AT, GOURETTE_ENDS, GOURETTE_REFERENCE_M,
         ONE_STATION as ONE_STATION_AROME, STATION_DETAIL, stored_gourette,
     };
-    use super::{
-        FetchTime, STATION_FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, WeekSnow, altitudes_of,
-    };
-    use crate::domain::domain_summary;
+    use super::{FetchTime, STATION_FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, WeekSnow};
     use serde_json::{Value, json};
     use ubac_core::stations::{FIRST_STATIONS, station_par_slug};
     use ubac_forecast::open_meteo::{Forecast, parse_forecasts};
@@ -1043,26 +1029,22 @@ mod forecast_tests {
         stored_gourette(BOTTOM_TOP, GOURETTE_ENDS).levels
     }
 
-    // The stations that keep one altitude are named in the summary of the change: on the embedded
-    // domain files of 2026-12-17, none. A station of a catalogue has no embedded file: the
-    // pass reads its altitudes from the file kept out of the binary.
+    // The stations that keep one altitude are named in the summary of the change: on the figures
+    // of the dump of 2026-12-16, none of the stations written by hand. Each holds the figures of
+    // its station of the catalogue, as every station of the catalogue holds its own: the pass
+    // reads no domain file (issue #101).
     #[test]
-    fn every_station_with_an_embedded_domain_is_asked_at_both_ends_of_its_pistes() {
-        let altitudes = |station| altitudes_of(station, domain_summary(&station.slug).as_ref());
+    fn every_station_written_by_hand_is_asked_at_both_ends_of_its_pistes() {
         let single: Vec<&str> = FIRST_STATIONS
             .iter()
-            .filter(|station| matches!(altitudes(station), Altitudes::Reference(_)))
+            .filter_map(|first| station_par_slug(&first.slug))
+            .filter(|station| matches!(Altitudes::for_station(station), Altitudes::Reference(_)))
             .map(|station| station.slug.as_str())
             .collect();
 
         assert_eq!(single, Vec::<&str>::new());
         let gourette = station_par_slug("gourette").expect("should be a known station");
-        assert_eq!(altitudes(gourette), GOURETTE_ENDS);
-        assert_eq!(
-            altitudes_of(gourette, None),
-            Altitudes::Reference(GOURETTE_REFERENCE_M),
-            "a station without a domain file"
-        );
+        assert_eq!(Altitudes::for_station(gourette), GOURETTE_ENDS);
     }
 
     #[test]

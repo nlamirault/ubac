@@ -6,10 +6,8 @@
 //! to the script of the page, which reads where the station is in the page.
 use super::frame::{Frame, localized};
 use super::milliers;
-use crate::domain::DomainSummary;
 use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay,
-    altitudes_of,
 };
 use crate::format::{
     SnowHeadline, date_time, known_sky, long_date, number, short_day, signed, sky_icon,
@@ -19,7 +17,7 @@ use crate::i18n::{Lang, Messages, fill, language_in, messages, plural};
 use crate::summary::Summary;
 use askama::Template;
 use std::collections::BTreeMap;
-use ubac_core::domain::WayCategory;
+use ubac_core::domain::{DomainFigures, WayCategory};
 use ubac_core::stations::{Station, country_name};
 
 /// Icon of the bottom of the pistes: the one of its key figure.
@@ -162,9 +160,9 @@ fn tiles<const N: usize>(measures: [(&'static str, &'static str, Option<String>)
 
 /// The key figures of a ski domain, for the strip of the header: the altitudes of the bottom and
 /// of the top of its pistes, its kilometres of pistes and the number of its lifts, written in
-/// `lang`. A figure the domain file does not hold is left out, and so are pistes that do not
-/// round to a kilometre: the strip never shows a zero or a dash. Without `domain` it is empty.
-fn key_figures(lang: Lang, domain: Option<&DomainSummary>) -> Vec<Tile> {
+/// `lang`. A figure the station does not hold is left out, and so are pistes that do not round
+/// to a kilometre: the strip never shows a zero or a dash. Without `domain` it is empty.
+fn key_figures(lang: Lang, domain: Option<&DomainFigures>) -> Vec<Tile> {
     let Some(domain) = domain else {
         return Vec::new();
     };
@@ -722,10 +720,10 @@ fn forecast_fetched(lang: Lang, bulletin: &StationBulletin) -> Option<String> {
 /// The sentence that dates the ski domain, written in `lang`: the day OpenSkiData finished
 /// building the dump its file was written from, such as `Export OpenSkiData du 16 décembre 2026
 /// (UTC).` The day is the UTC one, and the sentence says so: a dump is built once for the whole
-/// world, and its day in the zone of the station would need an offset the domain file does not
-/// hold. `None` for a station without a domain file and for a file without a date: the page then
+/// world, and its day in the zone of the station would need an offset the station does not
+/// hold. `None` for a station without figures and for figures without a date: the page then
 /// names the sources of the domain alone.
-fn domain_dated(lang: Lang, domain: Option<&DomainSummary>) -> Option<String> {
+fn domain_dated(lang: Lang, domain: Option<&DomainFigures>) -> Option<String> {
     let built_at = domain?.dump_built_at.as_ref()?;
     let date = long_date(lang, built_at.utc_day())?;
     Some(fill(messages(lang).area_dump_date, &[("date", &date)]))
@@ -780,8 +778,8 @@ pub(super) struct StationPage<'a> {
     description: String,
     /// The link back to the country, such as `France : toutes les stations`.
     back: String,
-    /// The key figures of the ski domain, under the name. Empty for a station without a domain
-    /// file: the strip is then left out.
+    /// The key figures of the ski domain, under the name. Empty for a station without figures:
+    /// the strip is then left out.
     key_figures: Vec<Tile>,
     /// The altitude of the forecast, as a note under the key figures, which are altitudes too:
     /// `Prévisions vers 1 800 m`, or both ends of the pistes for a station forecast at both.
@@ -794,7 +792,7 @@ pub(super) struct StationPage<'a> {
     /// comes from one fetch, so the other blocks do not repeat it. `None` when it is not known.
     forecast_fetched: Option<String>,
     /// The date of the OpenSkiData dump, written after the sources of the domain. `None` when
-    /// the domain file holds none.
+    /// the station holds none.
     domain_dated: Option<String>,
     lat: f64,
     lon: f64,
@@ -810,8 +808,8 @@ pub(super) struct StationPage<'a> {
 
 impl<'a> StationPage<'a> {
     /// The page of `station` in `lang`, with the figures of `bulletin` (its own bulletin) and
-    /// `summary` when the services answered.
-    #[cfg(test)]
+    /// `summary` when the services answered. The key figures, the colours of the pistes and the
+    /// date of the domain are those the station holds: the page reads no domain file.
     pub(super) fn new(
         lang: Lang,
         station: &'a Station,
@@ -819,20 +817,8 @@ impl<'a> StationPage<'a> {
         bulletin: Option<&StationBulletin>,
         summary: Option<&'a Summary>,
     ) -> Self {
-        let domain = crate::domain::domain_summary(&station.slug);
-        Self::with_domain(lang, station, origin, bulletin, summary, domain.as_ref())
-    }
-
-    /// The page of [`StationPage::new`], with the key figures of `domain` in place of those of
-    /// the embedded domain file: for a station whose file is kept out of the binary.
-    pub(super) fn with_domain(
-        lang: Lang,
-        station: &'a Station,
-        origin: &str,
-        bulletin: Option<&StationBulletin>,
-        summary: Option<&'a Summary>,
-        domain: Option<&DomainSummary>,
-    ) -> Self {
+        let domain = station.domain_figures();
+        let domain = domain.as_ref();
         let t = messages(lang);
         let country = country_name(lang, &station.pays);
         let altitude = milliers(lang, station.alt);
@@ -841,7 +827,7 @@ impl<'a> StationPage<'a> {
         // forecast pass asks for otherwise, so the notes never name another altitude than
         // the figures next to them.
         let altitudes = bulletin.map_or_else(
-            || altitudes_of(station, domain),
+            || Altitudes::for_station(station),
             |bulletin| match &bulletin.lower {
                 Some(lower) => Altitudes::BottomAndTop {
                     bottom: lower.altitude_m,
@@ -889,7 +875,7 @@ impl<'a> StationPage<'a> {
             lon: station.lon,
             figures: bulletin.and_then(|bulletin| Figures::new(lang, bulletin)),
             summary: summary.map(|summary| SummaryView::new(lang, summary)),
-            piste_bar: domain.and_then(|domain| PisteBar::new(lang, domain.km())),
+            piste_bar: domain.and_then(|domain| PisteBar::new(lang, &domain.km)),
             // The keys of `runs` are the fields of `km` in the answer of /api/domain/{slug}.
             script_messages: serde_json::json!({
                 "runs": {
@@ -928,7 +914,6 @@ mod tests {
         Cell, Ends, Figures, PisteBar, StationPage, Table, Tile, WHOLE, domain_dated,
         forecast_fetched, key_figures, shares,
     };
-    use crate::domain::{DomainSummary, domain_summary};
     use crate::forecast::tests_support::{
         day, gourette_bottom_top_bulletin, gourette_bulletin, gourette_detailed_bulletin,
         station_days, three_stations,
@@ -939,8 +924,8 @@ mod tests {
     use crate::pages::tests_support::{icon_names, symbol_names, without_icons};
     use askama::Template as _;
     use std::collections::BTreeMap;
-    use ubac_core::domain::WayCategory;
-    use ubac_core::stations::FIRST_STATIONS;
+    use ubac_core::domain::{DomainFigures, SkiDomain, WayCategory};
+    use ubac_core::stations::{FIRST_STATIONS, Station, station_par_slug};
     use ubac_core::status::Timestamp;
 
     /// Labels and values of some tiles.
@@ -965,12 +950,14 @@ mod tests {
             .collect()
     }
 
-    /// The lengths of the domain file of the station `slug`.
+    /// The figures of the domain the station `slug` holds.
+    fn domain_figures(slug: &str) -> Option<DomainFigures> {
+        station_par_slug(slug).and_then(Station::domain_figures)
+    }
+
+    /// The lengths of the domain the station `slug` holds.
     fn domain_km(slug: &str) -> BTreeMap<WayCategory, f64> {
-        domain_summary(slug)
-            .expect("should have a domain file")
-            .km()
-            .clone()
+        domain_figures(slug).expect("should hold figures").km
     }
 
     /// The lengths of a domain, from its categories and their kilometres.
@@ -1002,7 +989,7 @@ mod tests {
         units * 10 + decimal
     }
 
-    // The domain file of Gourette of the dump of 2026-12-16: 4.499, 9.921, 12.817 and 2.292 km
+    // The figures Gourette holds, from the dump of 2026-12-16: 4.499, 9.921, 12.817 and 2.292 km
     // of pistes, 13 m of another kind, which are written `0 km`, and 8.276 km of lifts.
     #[test]
     fn bar_of_gourette_gives_each_colour_its_share_of_the_pistes() {
@@ -1470,9 +1457,11 @@ mod tests {
         assert_eq!(Figures::new(Lang::Fr, &bulletin), None);
     }
 
-    /// The summary of a domain file whose text is `json`.
-    fn summary(json: &str) -> DomainSummary {
-        serde_json::from_str(json).expect("should read the summary")
+    /// The figures of a domain file whose text is `json`.
+    fn summary(json: &str) -> DomainFigures {
+        serde_json::from_str::<SkiDomain>(json)
+            .expect("should read the domain file")
+            .figures()
     }
 
     /// Icons, legends and values of some key figures.
@@ -1551,7 +1540,7 @@ mod tests {
                 );
             }
         }
-        assert!(key_figures(Lang::Fr, None).is_empty(), "no domain file");
+        assert!(key_figures(Lang::Fr, None).is_empty(), "no figures");
     }
 
     #[test]
@@ -1570,10 +1559,10 @@ mod tests {
         }
     }
 
-    // The strip is written by the server from the embedded domain file of the station, with or
-    // without a forecast; it takes the place of the pills of the first version.
+    // The strip is written by the server from the figures the station holds, with or without a
+    // forecast; it takes the place of the pills of the first version.
     #[test]
-    fn page_shows_the_key_figures_of_its_domain_file_under_the_name() {
+    fn page_shows_the_key_figures_of_its_domain_under_the_name() {
         let station = three_stations()[1];
         assert_eq!(station.slug, "gourette");
 
@@ -2349,10 +2338,10 @@ mod tests {
         assert!(!page.contains("récupérée"), "a date without a fetch time");
     }
 
-    // The files of `data/domains` are those of the dump built at 2026-12-16T23:43:57.227Z.
+    // The figures of the stations come from the dump built at 2026-12-16T23:43:57.227Z.
     #[test]
     fn domain_is_dated_by_its_dump_in_each_language() {
-        let domain = domain_summary("gourette");
+        let domain = domain_figures("gourette");
 
         let sentences = Lang::ALL.map(|lang| domain_dated(lang, domain.as_ref()));
         let page = StationPage::new(Lang::Fr, three_stations()[1], "", None, None)
@@ -2386,7 +2375,7 @@ mod tests {
                 None,
                 "{lang}: no 30 February"
             );
-            assert_eq!(domain_dated(lang, None), None, "{lang}: no domain file");
+            assert_eq!(domain_dated(lang, None), None, "{lang}: no figures");
         }
         page.domain_dated = domain_dated(Lang::Fr, Some(&old));
         let html = page.render().expect("should write the page");

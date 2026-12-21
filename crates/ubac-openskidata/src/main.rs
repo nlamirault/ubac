@@ -48,12 +48,17 @@ async fn main() -> anyhow::Result<()> {
         }
         let total: usize = found.stations.values().map(Vec::len).sum();
         println!(
-            "{total} stations of {} countries written, {} ski areas left out",
+            "{total} stations of {} countries written, {} ski areas left out, {} stations \
+             without the figures of a domain",
             found.stations.len(),
-            found.skipped.len()
+            found.skipped.len(),
+            found.without_figures.len()
         );
         for (name, reason) in &found.skipped {
             println!("left out: {name} ({reason:?})");
+        }
+        for reason in &found.without_figures {
+            println!("without figures: {reason}");
         }
         return Ok(());
     }

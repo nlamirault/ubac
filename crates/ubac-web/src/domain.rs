@@ -16,18 +16,17 @@
 //! without an embedded file is read from where [`DomainFiles`] says: the R2 bucket of the
 //! Worker, or a directory for the local server.
 //!
-//! The header of a station page shows the key figures of a file, which the server reads when it
-//! writes the page: see [`domain_summary`].
+//! Only the map of a station page reads a domain file, for its pistes and its lifts. The header
+//! of the page and the forecast pass read the figures of the domain the station itself holds,
+//! which `make stations` writes from the same computation (issue #101): a page then shows them
+//! when the bucket does not answer, and a forecast pass reads nothing from it.
 use crate::cache::{CACHE_DAY, Cached, cached};
 use crate::upstream::{Upstream, journal};
 use axum::{
     extract::{Path, State},
     http::{StatusCode, header},
 };
-use serde::Deserialize;
 use std::borrow::Cow;
-use std::collections::BTreeMap;
-use ubac_core::domain::{DumpTime, WayCategory};
 
 /// The domain files of the stations named, embedded at compile time, each with its slug.
 macro_rules! embedded_domains {
@@ -61,61 +60,6 @@ pub(crate) fn domain_json(slug: &str) -> Option<&'static str> {
         .iter()
         .find(|(station, _)| *station == slug)
         .map(|(_, json)| *json)
-}
-
-/// What a station page shows of a domain file: the kilometres and the key figures of its
-/// header, and the date of the dump under its domain, without the ways. The lines of the ways are most of a file and are skipped as they are read,
-/// so nothing of them is kept in memory.
-#[derive(Debug, Default, Deserialize, PartialEq)]
-pub(crate) struct DomainSummary {
-    /// Kilometres of ways of each category.
-    km: BTreeMap<WayCategory, f64>,
-    /// Altitude of the lowest point of the pistes, in metres.
-    #[serde(default)]
-    pub(crate) bottom_m: Option<i32>,
-    /// Altitude of the highest point of the pistes, in metres.
-    #[serde(default)]
-    pub(crate) top_m: Option<i32>,
-    /// Number of lifts in operation.
-    #[serde(default)]
-    pub(crate) lifts: Option<u32>,
-    /// When OpenSkiData finished building the dump the file was written from. `None` for a file
-    /// that holds no date: the page then names the source of the domain without one.
-    #[serde(default)]
-    pub(crate) dump_built_at: Option<DumpTime>,
-}
-
-impl DomainSummary {
-    /// Kilometres of ways of each category, the lifts among them: the lengths the bar of the
-    /// piste colours is drawn from.
-    pub(crate) const fn km(&self) -> &BTreeMap<WayCategory, f64> {
-        &self.km
-    }
-
-    /// Kilometres of pistes, the lifts left out. `None` for a domain without a piste.
-    pub(crate) fn piste_km(&self) -> Option<f64> {
-        let mut pistes = self
-            .km
-            .iter()
-            .filter(|(category, _)| **category != WayCategory::Lift)
-            .map(|(_, km)| *km)
-            .peekable();
-        pistes.peek().is_some().then(|| pistes.sum())
-    }
-}
-
-/// The summary of `json`, the text of a domain file.
-fn summary_of(json: &str) -> serde_json::Result<DomainSummary> {
-    serde_json::from_str(json)
-}
-
-/// The key figures of the domain of a station, read from its embedded file. `None` for a
-/// station without a file, and for a file that cannot be read, which the tests refuse: the page
-/// then has no figure, and never a wrong one.
-pub(crate) fn domain_summary(slug: &str) -> Option<DomainSummary> {
-    summary_of(domain_json(slug)?)
-        .inspect_err(|error| journal(&format!("domain file of {slug}: {error}")))
-        .ok()
 }
 
 /// Name of the R2 binding of the domain files in `wrangler.jsonc`.
@@ -199,28 +143,6 @@ impl DomainFiles {
     }
 }
 
-/// The key figures of the domain of the station `slug`: read from its embedded file when it has
-/// one, and otherwise from the file kept where `domains` says, which is one read of it per
-/// call. `Ok(None)` for a station without a file, and for a file whose text cannot be read as a
-/// domain: the page then has no figure, and never a wrong one. An error when the place the
-/// files are kept in did not answer.
-pub(crate) async fn stored_summary(
-    domains: &DomainFiles,
-    slug: &str,
-) -> Result<Option<DomainSummary>, DomainFileError> {
-    if domain_json(slug).is_some() {
-        return Ok(domain_summary(slug));
-    }
-    if !well_formed(slug) {
-        return Ok(None);
-    }
-    Ok(domains.read(slug).await?.and_then(|json| {
-        summary_of(&json)
-            .inspect_err(|error| journal(&format!("domain file of {slug}: {error}")))
-            .ok()
-    }))
-}
-
 /// The JSON text of a domain file, sent as it is.
 type DomainJson = ([(header::HeaderName, &'static str); 1], Cow<'static, str>);
 
@@ -255,9 +177,10 @@ pub(crate) async fn ski_domain(
 
 #[cfg(test)]
 mod tests {
-    use super::{DOMAINS, DomainSummary, domain_json, domain_summary, summary_of};
+    use super::{DOMAINS, domain_json};
+    use serde_json::{Value, json};
     use ubac_core::domain::{SkiDomain, WayCategory};
-    use ubac_core::stations::FIRST_STATIONS;
+    use ubac_core::stations::{FIRST_STATIONS, Station, lire_stations, station_par_slug};
 
     #[test]
     fn every_station_has_a_domain_file() {
@@ -291,12 +214,88 @@ mod tests {
         assert_eq!(skimap_of("saint-lary"), None);
     }
 
+    /// What differs between the figures `station` holds and those of the domain file `json`,
+    /// `None` when they are the same.
+    fn disagreement(station: &Station, json: &str) -> Option<String> {
+        let domain: SkiDomain = serde_json::from_str(json).expect("should parse the domain file");
+        let (held, filed) = (station.domain_figures(), Some(domain.figures()));
+        (held != filed).then(|| format!("the station holds {held:?}, its domain file {filed:?}"))
+    }
+
+    /// A station of the ski area of Gourette that holds `members`, those of a domain file but
+    /// its identifier and its ways.
+    fn gourette_holding(members: &Value) -> Station {
+        let mut station = json!({
+            "slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333,
+            "alt": 1800, "ski_area": "openstreetmap:relation/4631854"
+        });
+        for (member, value) in members.as_object().expect("should be an object") {
+            if member != "skimap" && member != "ways" {
+                station[member] = value.clone();
+            }
+        }
+        lire_stations(&Value::from(vec![station]).to_string())
+            .expect("should read the station")
+            .remove(0)
+    }
+
+    // Issue #101. A station holds the figures of its domain, which its page and its forecast
+    // read in place of the file: they must be those of the file, or the header of the page
+    // would not describe the map under it. Each station with an embedded file takes them from
+    // its station of the catalogue, so `make stations` and `make domains` must run on the same
+    // dump.
+    #[test]
+    fn every_station_holds_the_figures_of_its_domain_file() {
+        for (slug, json) in DOMAINS {
+            let station = station_par_slug(slug).expect("should be a station");
+
+            if let Some(difference) = disagreement(station, json) {
+                panic!(
+                    "{slug}: run `make stations` and `make domains` on the same dump: {difference}"
+                );
+            }
+        }
+    }
+
+    // The test above refuses a station whose figures differ from its file in any member, or
+    // that holds none.
+    #[test]
+    fn station_whose_figures_differ_from_its_domain_file_is_refused() {
+        let json = domain_json("gourette").expect("should have a domain file");
+        let members: Value = serde_json::from_str(json).expect("should parse the domain file");
+
+        assert_eq!(disagreement(&gourette_holding(&members), json), None);
+        for (member, value) in [
+            ("bottom_m", json!(1354)),
+            ("top_m", Value::Null),
+            ("lifts", json!(13)),
+            ("km", json!({"easy": 9.921})),
+            ("dump_built_at", json!("2026-12-17T23:43:57.227Z")),
+        ] {
+            let mut changed = members.clone();
+            changed[member] = value;
+
+            let difference = disagreement(&gourette_holding(&changed), json);
+
+            assert!(difference.is_some(), "a station with another {member}");
+        }
+        assert!(
+            disagreement(&gourette_holding(&json!({})), json).is_some(),
+            "a station without figures"
+        );
+    }
+
     // Issue #62, on the files of the dump of 2026-12-17. Wikipedia gives Gourette from 1 350 m
     // to 2 450 m with 12 lifts, and Baqueira Beret from 1 500 m to 2 610 m with 36 lifts.
     #[test]
-    fn summary_of_a_domain_file_holds_its_key_figures_without_its_ways() {
-        let gourette = domain_summary("gourette").expect("should read the file");
-        let baqueira = domain_summary("baqueira-beret").expect("should read the file");
+    fn domain_files_hold_the_key_figures_of_their_station() {
+        let figures = |slug: &str| {
+            let json = domain_json(slug).expect("should have a domain file");
+            let domain: SkiDomain = serde_json::from_str(json).expect("should parse");
+            domain.figures()
+        };
+
+        let (gourette, baqueira) = (figures("gourette"), figures("baqueira-beret"));
 
         assert_eq!(
             (gourette.bottom_m, gourette.top_m, gourette.lifts),
@@ -308,25 +307,16 @@ mod tests {
         );
         let pistes = gourette.piste_km().expect("should have pistes");
         assert!((29.0..30.0).contains(&pistes), "{pistes} km of pistes");
-        assert_eq!(domain_summary("unknown"), None);
     }
 
-    // The summary is the same reading of the file as the whole domain, for every station: no
-    // figure of the header differs from the file the page serves.
+    // The figures of each file are sound: the bottom under the top, and the lifts counted from
+    // the lines of the lifts.
     #[test]
-    fn every_summary_agrees_with_its_domain_file() {
+    fn every_domain_file_holds_sound_key_figures() {
         for (slug, json) in DOMAINS {
             let domain: SkiDomain = serde_json::from_str(json).expect("should parse");
-            let summary = domain_summary(slug).expect("should read the summary");
             let figures = domain.key_figures();
 
-            assert_eq!(
-                (summary.bottom_m, summary.top_m, summary.lifts),
-                (figures.bottom_m, figures.top_m, figures.lifts),
-                "{slug}"
-            );
-            assert_eq!(summary.km, domain.km, "{slug}");
-            assert_eq!(summary.dump_built_at, domain.dump_built_at, "{slug}");
             let (bottom, top) = (
                 figures.bottom_m.expect("should have a bottom"),
                 figures.top_m.expect("should have a top"),
@@ -348,32 +338,16 @@ mod tests {
         }
     }
 
-    // A file written before the key figures existed, and a domain of lifts alone.
-    #[test]
-    fn summary_of_an_old_file_has_no_figure_and_no_piste_has_no_length() {
-        let old = summary_of(r#"{"km":{"easy":1.25,"autre":0.5,"remontee":3},"ways":[]}"#)
-            .expect("should read an old file");
-        let lifts_only = summary_of(r#"{"km":{"remontee":3},"ways":[]}"#).expect("should read");
-
-        assert_eq!((old.bottom_m, old.top_m, old.lifts), (None, None, None));
-        assert_eq!(old.dump_built_at, None);
-        assert_eq!(old.piste_km(), Some(1.75));
-        assert_eq!(lifts_only.piste_km(), None);
-        assert_eq!(DomainSummary::default().piste_km(), None);
-        assert!(summary_of("not JSON").is_err());
-    }
-
     // Issue #64, on the files of the dump whose `metadata.json` gave
     // `"finishedAt": "2026-12-16T23:43:57.227Z"` on 2026-12-17. Every file of one generation
-    // comes from one dump, so they all hold the same date; and a date that is no UTC time
-    // refuses the whole summary, so the page shows no figure rather than a wrong date.
+    // comes from one dump, so they all hold the same date.
     #[test]
     fn every_domain_file_is_dated_by_the_same_dump() {
         let dates: Vec<Option<String>> = DOMAINS
             .iter()
-            .map(|(slug, _)| {
-                domain_summary(slug)
-                    .expect("should read the summary")
+            .map(|(_, json)| {
+                let domain: SkiDomain = serde_json::from_str(json).expect("should parse");
+                domain
                     .dump_built_at
                     .map(|built_at| built_at.utc_day().to_owned())
             })
@@ -381,7 +355,6 @@ mod tests {
 
         assert!(dates[0].is_some(), "the domain files hold no date");
         assert!(dates.iter().all(|date| *date == dates[0]), "{dates:?}");
-        assert!(summary_of(r#"{"km":{},"dump_built_at":"yesterday","ways":[]}"#).is_err());
     }
 
     #[test]

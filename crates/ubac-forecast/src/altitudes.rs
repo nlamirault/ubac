@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! The altitudes a station is asked its forecast for: both ends of its pistes when its domain
-//! file gives them, its reference altitude otherwise.
+//! The altitudes a station is asked its forecast for: both ends of its pistes when the station
+//! holds them, its reference altitude otherwise.
 use serde::{Deserialize, Serialize};
+use ubac_core::stations::Station;
 
 /// Smallest difference of altitude between the bottom and the top of the pistes, in metres, for
 /// which a station is asked a forecast at both: the difference must be greater. Under it the
@@ -18,9 +19,9 @@ pub const MIN_ALTITUDE_SPAN_M: u32 = 200;
 pub enum Level {
     /// The reference altitude of the station, the `alt` of `stations.json`.
     Reference,
-    /// The lowest point of the pistes, the `bottom_m` of the domain file.
+    /// The lowest point of the pistes, the `bottom_m` of the station.
     Bottom,
-    /// The highest point of the pistes, the `top_m` of the domain file.
+    /// The highest point of the pistes, the `top_m` of the station.
     Top,
 }
 
@@ -38,21 +39,11 @@ pub enum Altitudes {
     },
 }
 
-/// What a domain file says of the two ends of the pistes. A file written before these figures
-/// existed holds neither.
-#[derive(Debug, Deserialize)]
-struct PisteEnds {
-    #[serde(default)]
-    bottom_m: Option<i32>,
-    #[serde(default)]
-    top_m: Option<i32>,
-}
-
 impl Altitudes {
-    /// The altitudes of a station whose reference altitude is `reference` and whose domain file
-    /// gives `bottom` and `top`. Both ends of the pistes when the file holds the two and they are
-    /// more than [`MIN_ALTITUDE_SPAN_M`] apart; the reference altitude otherwise, as for a
-    /// station without a domain file.
+    /// The altitudes of a station whose reference altitude is `reference` and whose pistes go
+    /// from `bottom` to `top`. Both ends of the pistes when both are known and they are more
+    /// than [`MIN_ALTITUDE_SPAN_M`] apart; the reference altitude otherwise, as for a station
+    /// without a domain.
     #[must_use]
     pub fn new(reference: u32, bottom: Option<i32>, top: Option<i32>) -> Self {
         let metres = |altitude: Option<i32>| altitude.and_then(|metres| u32::try_from(metres).ok());
@@ -68,16 +59,12 @@ impl Altitudes {
         }
     }
 
-    /// The altitudes of a station whose reference altitude is `reference`, read from `text`,
-    /// the text of its domain file: its `bottom_m` and its `top_m`, when it holds them. The
-    /// ways of the file are skipped as they are read.
-    ///
-    /// # Errors
-    ///
-    /// When `text` is not the JSON of a domain file.
-    pub fn from_domain_file(reference: u32, text: &str) -> serde_json::Result<Self> {
-        let ends: PisteEnds = serde_json::from_str(text)?;
-        Ok(Self::new(reference, ends.bottom_m, ends.top_m))
+    /// The altitudes of `station`, from the bottom and the top of its pistes it holds, which
+    /// `make stations` writes from the same computation as its domain file (issue #101): no
+    /// domain file is read, so a forecast pass never waits for the place they are kept in.
+    #[must_use]
+    pub fn for_station(station: &Station) -> Self {
+        Self::new(station.alt, station.bottom_m, station.top_m)
     }
 
     /// The locations of the request, in its order: the bottom before the top.
@@ -93,6 +80,7 @@ impl Altitudes {
 #[cfg(test)]
 mod tests {
     use super::{Altitudes, Level, MIN_ALTITUDE_SPAN_M};
+    use ubac_core::stations::{lire_stations, station_par_slug};
 
     /// The bottom and the top of the pistes of Gourette in its domain file of the dump of
     /// 2026-12-16.
@@ -126,7 +114,7 @@ mod tests {
     #[test]
     fn altitudes_fall_back_to_the_reference_altitude() {
         for (bottom, top, why) in [
-            (None, None, "no domain file, or one without altitudes"),
+            (None, None, "a station without the ends of its pistes"),
             (Some(1353), None, "no top"),
             (None, Some(2455), "no bottom"),
             (Some(1500), Some(1700), "exactly the threshold"),
@@ -143,20 +131,17 @@ mod tests {
         assert_eq!(REFERENCE.levels(), [(Level::Reference, 1800)]);
     }
 
+    // Issue #101: the altitudes are those the station holds, the figures of its domain file;
+    // a station that lacks one end is asked at its reference altitude.
     #[test]
-    fn altitudes_are_read_from_a_domain_file_without_its_ways() {
-        let gourette = include_str!("../../../data/domains/gourette.json");
-        let old = r#"{"km":{"easy":1.25},"ways":[]}"#;
+    fn altitudes_of_a_station_are_the_ends_of_the_pistes_it_holds() {
+        let gourette = station_par_slug("gourette").expect("should be a known station");
+        let bare = lire_stations(
+            r#"[{"slug": "bare", "nom": "Bare", "pays": "FR", "lat": 42.9, "lon": 0.0, "alt": 1800, "top_m": 2455}]"#,
+        )
+        .expect("should read the station");
 
-        assert_eq!(
-            Altitudes::from_domain_file(1800, gourette).expect("should read the file"),
-            GOURETTE_ENDS
-        );
-        assert_eq!(
-            Altitudes::from_domain_file(1800, old).expect("should read an old file"),
-            REFERENCE,
-            "a file written before the key figures"
-        );
-        assert!(Altitudes::from_domain_file(1800, "not JSON").is_err());
+        assert_eq!(Altitudes::for_station(gourette), GOURETTE_ENDS);
+        assert_eq!(Altitudes::for_station(&bare[0]), REFERENCE, "no bottom");
     }
 }

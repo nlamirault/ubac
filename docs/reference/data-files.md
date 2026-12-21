@@ -5,7 +5,7 @@ The files of `data/`, which are committed, and of `.cache/`, which git ignores.
 | Path                                               | Written by               | Embedded in                                    | Content                                         |
 | -------------------------------------------------- | ------------------------ | ---------------------------------------------- | ----------------------------------------------- |
 | `data/stations.json`                               | hand                     | `ubac-core`                                    | the first stations of the site                  |
-| `data/stations/{country}.json`                     | `make stations`          | `ubac-core`, for the countries of `CATALOGUES` | the catalogue of a country                      |
+| `data/stations/{country}.json`                     | `make stations`          | `ubac-core`, for the countries of `CATALOGUES` | the catalogue of a country, with its figures    |
 | `data/slugs.json`                                  | `make stations`          | no                                             | the slug of each ski area source                |
 | `data/domains/{slug}.json`                         | `make domains`           | `ubac-web`                                     | the domain of a station of `data/stations.json` |
 | `data/pays.json`                                   | from the Unicode CLDR    | `ubac-core`                                    | French names of the countries                   |
@@ -21,23 +21,40 @@ On this branch `CATALOGUES` holds `data/stations/fr.json`, `data/stations/ad.jso
 
 A station of `data/stations.json` or of a catalogue file. An unknown member is refused.
 
-| Member     | Type   | Content                                                                                    |
-| ---------- | ------ | ------------------------------------------------------------------------------------------ |
-| `slug`     | string | public address of the station: lowercase ASCII letters, digits and hyphens                 |
-| `nom`      | string | name of the station                                                                        |
-| `pays`     | string | two-letter country code                                                                    |
-| `lat`      | number | latitude, in degrees                                                                       |
-| `lon`      | number | longitude, in degrees                                                                      |
-| `alt`      | number | reference altitude, in metres                                                              |
-| `region`   | string | ISO 3166-2 code of the region, such as `FR-64`; catalogue files only                       |
-| `ski_area` | string | a source of its OpenSkiData ski area: `openstreetmap:relation/4631854` or `skimap.org:863` |
+| Member          | Type   | Content                                                                                    |
+| --------------- | ------ | ------------------------------------------------------------------------------------------ |
+| `slug`          | string | public address of the station: lowercase ASCII letters, digits and hyphens                 |
+| `nom`           | string | name of the station                                                                        |
+| `pays`          | string | two-letter country code                                                                    |
+| `region`        | string | ISO 3166-2 code of the region, such as `FR-64`; catalogue files only                       |
+| `lat`           | number | latitude, in degrees                                                                       |
+| `lon`           | number | longitude, in degrees                                                                      |
+| `alt`           | number | reference altitude, in metres                                                              |
+| `ski_area`      | string | a source of its OpenSkiData ski area: `openstreetmap:relation/4631854` or `skimap.org:863` |
+| `km`            | object | kilometres of ways of each category of its domain; catalogue files only                    |
+| `bottom_m`      | number | altitude of the lowest point of the pistes, in metres; catalogue files only                |
+| `top_m`         | number | altitude of the highest point of the pistes, in metres; catalogue files only               |
+| `lifts`         | number | lifts in operation, a lift drawn as several ways counted once; catalogue files only        |
+| `dump_built_at` | string | when OpenSkiData finished building the dump of these figures, UTC; catalogue files only    |
 
-`region` and `ski_area` are read and never written: the answers of `/api/stations` do not hold them.
+The members are listed in the order `make stations` writes them. `km`, `bottom_m`, `top_m`, `lifts` and
+`dump_built_at` are the figures of the domain of the station: they have the meaning and the value of the members of
+its [domain file](#domain-file) with the same name, computed by the same code. The resort page and the forecast pass
+read them in place of the domain file. A figure the generator could not compute is left out, and a station whose ski
+area has no downhill piste or no lift in operation has none.
+
+`region`, `ski_area` and the figures are read and never written: the answers of `/api/stations` do not hold them.
 
 The list of the site, `STATIONS`, is the stations of `data/stations.json` followed by those of each catalogue. A
 station of a catalogue is left out when a station before it has its slug or its `ski_area`. A station of
-`data/stations.json` takes the `region` of the catalogue station of its `ski_area`: a country page groups its
-stations by region.
+`data/stations.json` takes from the catalogue station of its `ski_area` the `region` it lacks, as a country page groups
+its stations by region, and the figures it lacks: this is how each station of `data/stations.json` gets its own.
+
+Example, the line of Gourette in `data/stations/fr.json`:
+
+```json
+{"slug":"gourette","nom":"Gourette","pays":"FR","region":"FR-64","lat":42.946,"lon":-0.336,"alt":1904,"ski_area":"openstreetmap:relation/4631854","km":{"novice":4.499,"easy":9.921,"intermediate":12.817,"advanced":2.292,"autre":0.013,"remontee":8.276},"bottom_m":1353,"top_m":2455,"lifts":12,"dump_built_at":"2026-12-16T23:43:57.227Z"}
+```
 
 ## Slug lock
 
@@ -89,7 +106,8 @@ The answer of `/api/domain/{slug}`. An unknown member is refused.
 | `dump_built_at` | string           | when OpenSkiData finished building the dump, UTC: `2026-12-16T23:43:57.227Z` | yes      |
 | `ways`          | array of objects | the pistes and the lifts                                                     | no       |
 
-An optional member the generator could not compute is left out of the file.
+An optional member the generator could not compute is left out of the file. Only the map of the resort page reads a
+domain file; its figures are also in the station (see [Station](#station)).
 
 A way:
 

@@ -60,7 +60,8 @@ pub fn routeur(keys: &Keys) -> Router {
 
 /// The routes of [`routeur`], which read what is kept out of the binary from an R2 bucket of
 /// the Worker, or from a directory for the local server: `domains` holds the domain file of a
-/// station without an embedded one, and `forecasts` what the last forecast pass stored.
+/// station without an embedded one, which only /api/domain/{slug} reads for the map, and
+/// `forecasts` what the last forecast pass stored.
 pub fn router_with_files(keys: &Keys, domains: DomainFiles, forecasts: ForecastFiles) -> Router {
     router_with(Upstream {
         domains,

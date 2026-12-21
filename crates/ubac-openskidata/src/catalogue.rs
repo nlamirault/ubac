@@ -8,8 +8,14 @@
 //! A ski area becomes a station when it is in operation, has a name (the first one, when the
 //! dump gives several joined by commas), the `downhill` activity,
 //! at least one downhill run and one lift in its statistics, and a source no other ski area
-//! has: the `ski_area` of a station must name exactly one ski area. Only `ski_areas.geojson` is
-//! read; the runs and the lifts stay for the domain files.
+//! has: the `ski_area` of a station must name exactly one ski area. The stations come from
+//! `ski_areas.geojson` alone.
+//!
+//! Each station then gets the figures of its domain, which the station page and the forecast
+//! read instead of the domain file (issue #101): the kilometres by category, the altitudes of
+//! the bottom and of the top of the pistes, the number of lifts and the build time of the dump.
+//! They are computed from the runs and the lifts by the code that writes the domain files, never
+//! from the statistics of the ski area, which count otherwise: see [`with_domain_figures`].
 //!
 //! The name of a station is the one of the dump, unless [`COMMON_NAMES`] gives the shorter name
 //! skiers use for its ski area. A ski area of [`EXCLUDED`] is never a station: a fragment, a
@@ -17,10 +23,12 @@
 //!
 //! A slug is a public address and never changes once given: `data/slugs.json` keeps the slug of
 //! each source, and a ski area that has a source of the lock keeps the slug of that source.
-use super::{DumpError, SKI_AREAS, SKIMAP_SOURCE, Source, for_each_feature};
+use super::{DumpError, SKI_AREAS, SKIMAP_SOURCE, Source, domain_of_each, for_each_feature};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read;
+use ubac_core::domain::{DumpTime, SkiDomain, WayCategory};
+use ubac_core::stations::Station;
 
 /// The countries of Europe a ski area is looked for in, by ISO 3166-1 alpha-2 code. Russia,
 /// Turkey and the Caucasus are left out.
@@ -130,7 +138,7 @@ fn common_name(sources: &[Source]) -> Option<&'static str> {
 }
 
 /// A station of a catalogue file, in the shape of a station of `data/stations.json` with the
-/// region added.
+/// region and the figures of its domain added.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct CatalogueStation {
     /// Stable address of the station.
@@ -150,6 +158,90 @@ pub struct CatalogueStation {
     pub alt: u32,
     /// The source that names the ski area: `openstreetmap:relation/4631854`.
     pub ski_area: String,
+    /// Kilometres of ways of each category of its domain. This member and the four after it
+    /// are the figures of its domain file, in the order of that file, computed the same way
+    /// ([`with_domain_figures`]): the station page and the forecast read them here and never
+    /// the domain file (issue #101). Each one is left out when it is not known, all of them for
+    /// a ski area without a domain.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub km: BTreeMap<WayCategory, f64>,
+    /// Altitude of the lowest point of the pistes, in metres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom_m: Option<i32>,
+    /// Altitude of the highest point of the pistes, in metres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_m: Option<i32>,
+    /// Number of lifts in operation, a lift drawn as several ways counted once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifts: Option<u32>,
+    /// When OpenSkiData finished building the dump the figures come from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dump_built_at: Option<DumpTime>,
+}
+
+impl CatalogueStation {
+    /// The station of the site this line of the catalogue describes.
+    pub(crate) fn station(&self) -> Station {
+        Station {
+            slug: self.slug.clone(),
+            nom: self.nom.clone(),
+            pays: self.pays.clone(),
+            lat: self.lat,
+            lon: self.lon,
+            alt: self.alt,
+            region: self.region.clone(),
+            ski_area: Some(self.ski_area.clone()),
+            km: self.km.clone(),
+            bottom_m: self.bottom_m,
+            top_m: self.top_m,
+            lifts: self.lifts,
+            dump_built_at: self.dump_built_at.clone(),
+        }
+    }
+
+    /// Writes the figures of `domain` into the station, dated by `built_at`.
+    fn set_domain_figures(&mut self, domain: &SkiDomain, built_at: Option<&DumpTime>) {
+        let figures = domain.figures();
+        self.km = figures.km;
+        self.bottom_m = figures.bottom_m;
+        self.top_m = figures.top_m;
+        self.lifts = figures.lifts;
+        self.dump_built_at = built_at.cloned();
+    }
+}
+
+/// Writes into each station of `stations` the figures of its domain, from the three files of one
+/// build of the dump, dated by `built_at`, the build time of that dump. The domain is the one
+/// [`domain_of_each`] gives the domain file of the station, so a station and its file hold the
+/// same figures when they are written from the same dump.
+///
+/// A station whose ski area lacks a piste or a lift in operation has no domain file: it keeps
+/// its place in the catalogue, without figures, and is returned with the reason.
+///
+/// # Errors
+///
+/// When a file of the dump cannot be read, and when a station does not name exactly one ski
+/// area of the dump: the catalogue was written from another dump.
+pub(crate) fn with_domain_figures<'a>(
+    stations: impl IntoIterator<Item = &'a mut CatalogueStation>,
+    ski_areas: impl Read,
+    runs: impl Read,
+    lifts: impl Read,
+    built_at: Option<&DumpTime>,
+) -> Result<Vec<String>, DumpError> {
+    let mut stations: Vec<&mut CatalogueStation> = stations.into_iter().collect();
+    let listed: Vec<Station> = stations.iter().map(|station| station.station()).collect();
+    // One reading of the runs and the lifts for every station: the runs alone weigh 867 MB once
+    // decompressed.
+    let domains = domain_of_each(ski_areas, runs, lifts, &listed)?;
+    let mut without = Vec::new();
+    for (station, (_, domain)) in stations.iter_mut().zip(domains) {
+        match domain {
+            Ok(domain) => station.set_domain_figures(&domain, built_at),
+            Err(error) => without.push(error.to_string()),
+        }
+    }
+    Ok(without)
 }
 
 /// Why a ski area that passed the filter is not a station.
@@ -176,6 +268,9 @@ pub struct Catalogue {
     pub slugs: BTreeMap<String, String>,
     /// The ski areas left out after the filter, by name.
     pub skipped: Vec<(String, Skipped)>,
+    /// Why each station without figures has none: its ski area lacks a piste or a lift in
+    /// operation, so it has no domain file either.
+    pub without_figures: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -464,6 +559,12 @@ pub(crate) fn catalogue(
                 lon: three_decimals(lon),
                 alt,
                 ski_area: own,
+                // Written by `with_domain_figures`, which reads the runs and the lifts.
+                km: BTreeMap::new(),
+                bottom_m: None,
+                top_m: None,
+                lifts: None,
+                dump_built_at: None,
             },
             references: sources.iter().map(reference).collect(),
             km: statistics.downhill_km(),

@@ -14,20 +14,26 @@ times in a day.
 
 ## Refresh the embedded files
 
-1. Write the files:
+1. Write the files, and the catalogue from the same dump:
 
     ```sh
     make domains
+    make stations
     ```
 
     The generator prints one line per station, with its ways, its kilometres of pistes, its altitudes, its lifts and
-    its Skimap.org identifier, then says whether the files are dated by their dump.
+    its Skimap.org identifier, then says whether the files are dated by their dump. Each station of the catalogue
+    holds the figures of its domain, and a station of `data/stations.json` takes those of its twin in the catalogue:
+    the tests refuse an embedded domain file whose figures differ from those of its station.
 
 2. Read the changes:
 
     ```sh
-    git diff --stat data/domains
+    git diff --stat data/domains data/stations data/slugs.json
     ```
+
+    A new figure changes many lines of `data/stations/`. A station or a slug that appears, disappears or is renamed
+    is a change of the catalogue: check it before keeping it.
 
 3. Run the tests:
 
@@ -81,6 +87,8 @@ it by hand:
   when it has one, and otherwise says how long to wait.
 - **A station of the catalogue names no ski area of the dump, or several**: run `make stations` on the same dump
   first.
+- **The tests say a station does not hold the figures of its domain file**: `make domains` and `make stations` ran on
+  different dumps. Run both again on the dump of the cache.
 
 ## If the files have no date
 

@@ -62,6 +62,30 @@ The altitudes have a second use. When the bottom and the top are more than 200 m
 Open-Meteo for the forecast at both, and shows the top with the bottom beside it: see
 [Forecasts](forecasts.md).
 
+## The figures travel with the station
+
+The header of a resort page and its forecast need five things from a domain: the kilometres by category, the
+bottom, the top, the lifts and the date of the dump. A domain file holds them, but it also holds every point of
+every piste, up to 884 kB for Dolomiti Superski, and the files of the catalogue live in R2. Reading one there to
+get five numbers cost a resort page a read of the bucket, and each forecast pass one read per station; the page
+lost its figures when the bucket did not answer.
+
+So `make stations` writes the same figures into each station of the catalogue file: `km`, `bottom_m`, `top_m`,
+`lifts` and `dump_built_at`, about 150 bytes a station. They are not a second computation. The generator builds the
+domain of each station with the code that writes the domain files, from the runs and the lifts of the same dump,
+and copies its figures, so a station and its domain file agree when both come from the same dump. The statistics
+OpenSkiData gives with each ski area are not used: the figures of a station are those of its domain file, computed
+the same way.
+
+The site reads the figures from the station it embeds. The resort page and the forecast pass then read no domain
+file, and only the map asks `/api/domain/{slug}` for the pistes. A station whose ski area has no downhill piste or
+no lift in operation has no domain file and no figures, and its page shows none.
+
+The stations written by hand in `data/stations.json` hold no figures. Each one has a twin in a catalogue, the
+station of the same ski area, and takes its figures when the site reads its stations. Their domain files are
+embedded, and a test compares the figures of each with its file: `make stations` and `make domains` must run on the
+same dump, or the test says which station differs.
+
 ## A date that is not the day the generator ran
 
 A domain file holds the time OpenSkiData finished building the dump it was written from, and the resort page prints
@@ -89,8 +113,10 @@ not.
 The site now covers every resort of France, Andorra, Spain and Switzerland, and its catalogue is built to hold
 more countries. Their files are too many for the repository and for a Worker. So the catalogue of a country is
 written from the dump (`make stations`), its domain files are written out of the repository
-(`make domains-catalogue`) and sent to an R2 bucket (`make domains-publish`), and the Worker reads a file there when
-a station has no embedded one. A weekly workflow does the same, well within the once-a-day rule.
+(`make domains-catalogue`) and sent to an R2 bucket (`make domains-publish`), and the Worker reads a file there for
+the map of a station that has no embedded one. A weekly workflow does the same, well within the once-a-day rule. It
+does not rewrite the catalogue: until the next `make stations`, the figures of a page, and the date under them, may
+come from a dump older than its map.
 
 The slug of a station is a public address, and the catalogue is rebuilt from data that changes. `data/slugs.json`
 is the lock that keeps the two apart: it records the slug given to each ski area source, so a resort keeps its
@@ -120,4 +146,4 @@ contributors and Skimap.org.
 ## Related
 
 - [Refresh the ski domains](../how-to/refresh-ski-domains.md)
-- [Data files](../reference/data-files.md): the members of a domain file.
+- [Data files](../reference/data-files.md): the members of a station and of a domain file.

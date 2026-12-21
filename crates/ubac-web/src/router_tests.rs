@@ -398,8 +398,8 @@ async fn stored_forecast_of_another_version_is_no_forecast() {
     );
 }
 
-// A station whose domain file does not give both ends of its pistes: the pass stored one
-// forecast, at its reference altitude, and the route and the page hold that one.
+// A station that does not hold both ends of its pistes: the pass stored one forecast, at its
+// reference altitude, and the route and the page hold that one.
 #[tokio::test]
 async fn station_stored_at_its_reference_altitude_has_one_level() {
     let files = files_with(&stored_gourette(STATION_DETAIL, Altitudes::Reference(1800)));
@@ -2714,54 +2714,69 @@ async fn domain_without_an_embedded_file_is_read_from_the_directory_given() {
     std::fs::remove_dir_all(&directory).expect("should remove the directory");
 }
 
-// A station of the catalogue has no embedded file either for its key figures: its page reads
-// the bottom and the top of its pistes from the file kept out of the binary, and its forecast is
-// the one a pass stored at those altitudes. Without that file the station is still a page.
+// Issue #101. A station of the catalogue holds the figures of its domain: its page shows them
+// when no domain file can be read, and never those of a file kept out of the binary, which only
+// the map reads. Its forecast is the one a pass stored at the ends of its pistes.
 #[tokio::test]
-async fn catalogue_station_reads_its_key_figures_from_the_directory_given() {
+async fn catalogue_station_shows_its_key_figures_without_its_domain_file() {
     let station = station_par_slug("abondance").expect("should be a station of the catalogue");
-    let directory = tempfile::tempdir().expect("should create a directory");
-    std::fs::write(
-        directory.path().join("abondance.json"),
-        r#"{"km":{"easy":5.5,"remontee":6.2},"bottom_m":920,"top_m":1689,"lifts":9,"ways":[]}"#,
-    )
-    .expect("should write the file");
+    let ends = Altitudes::for_station(station);
     let forecasts = parse_forecasts(BOTTOM_TOP, 2).expect("should read the answer");
-    let ends = Altitudes::BottomAndTop {
-        bottom: 920,
-        top: 1689,
-    };
     let stored = StationWeather::at(station, ends, forecasts, FETCHED_AT);
     let files = ForecastFiles::Memory(Arc::new(HashMap::from([(
         station_key("abondance"),
         stored_json(&stored),
     )])));
-    let with_file = router_with(Upstream {
+    // A domain file whose figures are not those of the station.
+    let other = r#"{"km":{"easy":1.5},"bottom_m":1111,"top_m":2222,"lifts":3,"ways":[]}"#;
+    let directory = tempfile::tempdir().expect("should create a directory");
+    std::fs::write(directory.path().join("abondance.json"), other).expect("should write the file");
+    let without_file = router_with(Upstream {
+        forecasts: files.clone(),
+        ..offline()
+    });
+    let beside_file = router_with(Upstream {
         forecasts: files,
         domains: crate::DomainFiles::Directory(directory.path().to_path_buf()),
         ..offline()
     });
 
-    let page = answer(with_file.clone(), "/fr/resort/abondance").await;
-    let forecast = answer(with_file, "/api/forecast/abondance").await;
-    let bare_page = answer(router_with(offline()), "/fr/resort/abondance").await;
-    let bare_forecast = answer(router_with(offline()), "/api/forecast/abondance").await;
+    let page = answer(without_file.clone(), "/fr/resort/abondance").await;
+    let page_beside_file = answer(beside_file.clone(), "/fr/resort/abondance").await;
+    let forecast = answer(without_file, "/api/forecast/abondance").await;
+    let map = answer(beside_file, "/api/domain/abondance").await;
 
-    assert_eq!(page.status(), StatusCode::OK);
-    assert_eq!(bare_page.status(), StatusCode::OK);
-    let (page, bare_page) = (text(page).await, text(bare_page).await);
-    assert!(
-        page.contains("920"),
-        "the page lacks the bottom of the pistes"
+    assert_eq!(
+        ends,
+        Altitudes::BottomAndTop {
+            bottom: 920,
+            top: 1689
+        }
     );
-    assert!(page.contains("1\u{202f}689 m"), "the top of the forecast");
-    assert!(!bare_page.contains("920"), "a figure without a domain file");
-    assert!(bare_page.contains("Abondance"));
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page_beside_file.status(), StatusCode::OK);
+    let (page, page_beside_file) = (text(page).await, text(page_beside_file).await);
+    for page in [&page, &page_beside_file] {
+        for figure in [
+            "<dd>920 m</dd>",
+            "<dd>1\u{202f}689 m</dd>",
+            "<dd>10 km</dd>",
+            "<dd>9</dd>",
+        ] {
+            assert!(page.contains(figure), "the page lacks {figure}");
+        }
+        assert!(page.contains("Export OpenSkiData du 16 décembre 2026 (UTC)."));
+        assert!(
+            !page.contains("1\u{202f}111") && !page.contains("2\u{202f}222"),
+            "a figure of the domain file"
+        );
+    }
     assert_eq!(forecast.status(), StatusCode::OK);
     let forecast = json(forecast).await;
     assert_eq!(forecast["levels"][0]["altitude"], 920);
     assert_eq!(forecast["levels"][1]["altitude"], 1689);
-    assert_eq!(bare_forecast.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(map.status(), StatusCode::OK, "the map still reads the file");
+    assert_eq!(text(map).await, other);
 }
 
 /// The object a page writes in `data-messages` for its scripts, read back from the attribute.
