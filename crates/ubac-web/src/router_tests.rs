@@ -1232,6 +1232,126 @@ async fn baqueira_beret_keeps_its_page_and_its_name() {
     }
 }
 
+/// `name` as a page writes it: the Swiss names hold apostrophes, such as `L'Abbaye`.
+fn escaped(name: &str) -> String {
+    name.replace('&', "&#38;").replace('\'', "&#39;")
+}
+
+// Issue #94: the bulletin of Switzerland holds its 292 stations, each with the slug the lock
+// `data/slugs.json` keeps for its ski area (the test `every_station_has_the_slug_of_the_lock`
+// of `ubac-core` pins them).
+#[tokio::test]
+async fn switzerland_bulletin_holds_every_swiss_station() {
+    let files = files_answering(ONE_STATION);
+    let expected: Vec<&str> = stations_in_country("ch")
+        .iter()
+        .map(|station| station.slug.as_str())
+        .collect();
+
+    let response = answer(forecasts_from(&files), "/api/stations/CH").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let bulletin = json(response).await;
+    let slugs: Vec<&str> = bulletin["stations"]
+        .as_array()
+        .expect("should list the stations")
+        .iter()
+        .map(|station| station["slug"].as_str().expect("should give the slug"))
+        .collect();
+    assert_eq!(slugs.len(), 292);
+    assert_eq!(slugs, expected);
+}
+
+// The page of Switzerland lists every Swiss station in each language of the site, in the 23
+// cantons, each under its name in the language of the page.
+#[tokio::test]
+async fn switzerland_country_page_groups_every_swiss_station_by_canton() {
+    let files = files_answering(ONE_STATION);
+    let swiss = stations_in_country("ch");
+
+    for (lang, country, graubunden) in [
+        ("fr", "Suisse", "Grisons"),
+        ("en", "Switzerland", "Graubünden"),
+        ("es", "Suiza", "Grisones"),
+    ] {
+        let path = format!("/{lang}/country/ch");
+
+        let response = answer(forecasts_from(&files), &path).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+        let page = text(response).await;
+        assert_eq!(
+            page.matches("<li data-lat=").count(),
+            292,
+            "{path}: one card per Swiss station"
+        );
+        assert_eq!(
+            page.matches("<section class=\"region\" id=\"region-ch-")
+                .count(),
+            23,
+            "{path}: one group per canton"
+        );
+        for station in &swiss {
+            let card = format!(
+                "<a class=\"station\" href=\"/{lang}/resort/{}\">",
+                station.slug
+            );
+            assert!(page.contains(&card), "{path} lacks: {card}");
+        }
+        for expected in [
+            format!("<a href=\"{path}\" aria-current=\"page\">{country}</a>"),
+            format!(
+                "<section class=\"region\" id=\"region-ch-gr\">\n<h3 class=\"moyen\">\
+                 <svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-region\"/></svg>\
+                 {graubunden}<span>"
+            ),
+        ] {
+            assert!(page.contains(&expected), "{path} lacks: {expected}");
+        }
+    }
+}
+
+// Each Swiss station has its page in every language, which leads back to the page of
+// Switzerland, even before a forecast pass or a domain file knows the station.
+#[tokio::test]
+async fn switzerland_station_pages_answer_in_every_language() {
+    for station in stations_in_country("ch") {
+        for lang in ["fr", "en", "es"] {
+            let path = format!("/{lang}/resort/{}", station.slug);
+
+            let response = answer(router_with(offline()), &path).await;
+
+            assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+            let page = text(response).await;
+            let name = format!("<h1 class=\"mot\">{}</h1>", escaped(&station.nom));
+            assert!(page.contains(&name), "{path} lacks: {name}");
+            let back = format!("<a class=\"retour\" href=\"/{lang}/country/ch\">");
+            assert!(page.contains(&back), "{path} lacks: {back}");
+        }
+    }
+}
+
+// Issue #94: the slugs of the ski areas left out of the catalogue by the exclusions of the
+// generator, and the long slugs replaced before they became public, lead nowhere.
+#[tokio::test]
+async fn excluded_and_replaced_swiss_slugs_have_no_page() {
+    for slug in [
+        "grindelwald-mannlichen-schlittelpiste",
+        "les-pleiades-ch",
+        "oberwil-rossberg",
+        "pradaschier",
+        "4-vallees-verbier-la-tzoumaz-nendaz-veysonnaz-thyon",
+        "grindelwald-wengen-kleine-scheidegg-mannlichen",
+        "schonried-saanenmoser-zweisimmen-st-stephan",
+    ] {
+        let path = format!("/en/resort/{slug}");
+
+        let response = answer(router_with(offline()), &path).await;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "status of {path}");
+    }
+}
+
 #[tokio::test]
 async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
     let endpoint = files_answering(ONE_STATION);

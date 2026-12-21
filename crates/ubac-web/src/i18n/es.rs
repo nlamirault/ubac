@@ -144,6 +144,9 @@ pub(super) const MESSAGES: Messages = Messages {
     count_other: "{count} estaciones, ordenadas por {sorted}",
     sorted_by: "{measure}, {day}",
     no_match: "Ninguna estación coincide con esta búsqueda.",
+    region_other: "Otras estaciones",
+    region_count_one: "{count} estación",
+    region_count_other: "{count} estaciones",
     map_note: "{measure} de cada estación, {day}. Un clic abre su ficha.",
     map_unsupported: "El mapa no funciona en este navegador.",
 
