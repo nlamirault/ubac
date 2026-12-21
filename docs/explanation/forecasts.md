@@ -33,9 +33,9 @@ at the day before: every day is written with its date.
 Open-Meteo counts the free tier in calls: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute",
 where each location is a call and "more than 10 weather variables or … more than 2 weeks for a single location are
 considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location of the
-bulletins is one call and a location of a resort, with its 13 variables, 1.3: a pass is about 840 calls, and three
-passes about 2 530 a day. The pass spaces its requests so that no minute holds 600 calls, and lasts about two
-minutes.
+bulletins is one call and a location of a resort, with its 13 variables, 1.3: with the 269 resorts of France,
+Andorra and Spain, a pass is at most about 970 calls, and three passes about 2 900 a day. The pass spaces its
+requests so that no minute holds 600 calls, and lasts a little over two minutes.
 
 Workers share their outgoing addresses, and the terms answer that: "Consider using Cloudflare Workers, as we apply
 limits per Cloudflare user". The free tier is for non-commercial use. The stations of a continent would need more

@@ -11,6 +11,9 @@
 //! has: the `ski_area` of a station must name exactly one ski area. Only `ski_areas.geojson` is
 //! read; the runs and the lifts stay for the domain files.
 //!
+//! The name of a station is the one of the dump, unless [`COMMON_NAMES`] gives the shorter name
+//! skiers use for its ski area.
+//!
 //! A slug is a public address and never changes once given: `data/slugs.json` keeps the slug of
 //! each source, and a ski area that has a source of the lock keeps the slug of that source.
 use super::{DumpError, SKI_AREAS, SKIMAP_SOURCE, Source, for_each_feature};
@@ -25,6 +28,43 @@ pub const EUROPE: [&str; 43] = [
     "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV", "MD", "ME", "MK", "NL", "NO",
     "PL", "PT", "RO", "RS", "SE", "SI", "SK", "UA", "XK", "SM", "MC",
 ];
+
+/// The common name of a ski area whose name in the dump is not the one skiers use, by a source
+/// of the ski area, written as the lock `data/slugs.json` writes it.
+///
+/// The dump takes the `name` of OpenStreetMap, often the official name of the resort with a
+/// generic prefix: "Estación de Esquí y Montaña de Sierra Nevada" for Sierra Nevada, "Estació
+/// d'esquí de Port-Ainé" for Port Ainé, "Aramón Cerler" for Cerler, after the group that runs it.
+/// The name here replaces it before the slug of a new ski area is made from it, so a new run of
+/// `make stations` keeps it. Each one gives the slug its ski area holds in the lock (issue #92).
+/// "Santa Inés" takes back the accent the dump leaves out: the Spanish Wikipedia writes "puerto
+/// de Santa Inés" (article "Vinuesa", read on 2026-12-21).
+const COMMON_NAMES: [(&str, &str); 14] = [
+    ("openstreetmap:relation/1462651", "Valgrande-Pajares"),
+    ("openstreetmap:relation/2641663", "Alto Campoo"),
+    ("openstreetmap:relation/2924735", "Baqueira Beret"),
+    ("openstreetmap:relation/2927134", "Cerler"),
+    ("openstreetmap:relation/3545062", "Santa Inés"),
+    ("openstreetmap:relation/3949536", "Vall de Núria"),
+    ("openstreetmap:relation/4638625", "Port Ainé"),
+    ("openstreetmap:relation/6134892", "Valdesquí"),
+    ("openstreetmap:relation/7811657", "Vallter 2000"),
+    ("openstreetmap:way/13424356", "Fuentes de Invierno"),
+    ("openstreetmap:way/200619909", "Manzaneda"),
+    ("openstreetmap:way/654498540", "Sierra Nevada"),
+    ("openstreetmap:way/738136889", "Port del Comte"),
+    ("openstreetmap:way/843625525", "Valdezcaray"),
+];
+
+/// The common name [`COMMON_NAMES`] gives a ski area with these sources, if any.
+fn common_name(sources: &[Source]) -> Option<&'static str> {
+    sources.iter().find_map(|source| {
+        let reference = reference(source);
+        COMMON_NAMES
+            .iter()
+            .find_map(|&(known, name)| (known == reference).then_some(name))
+    })
+}
 
 /// A station of a catalogue file, in the shape of a station of `data/stations.json` with the
 /// region added.
@@ -307,6 +347,7 @@ pub(crate) fn catalogue(
         // Angles, Els Angles". The first one is the local name.
         let name = name.unwrap_or_default();
         let name = name.split(',').next().unwrap_or_default().trim().to_owned();
+        let name = common_name(&sources).map_or(name, str::to_owned);
         let places = places.unwrap_or_default();
         let statistics = statistics.unwrap_or_default();
         let Some(country) = most_frequent(places.iter().filter_map(|p| p.country.as_deref()))
@@ -430,8 +471,12 @@ pub(crate) fn catalogue_file(stations: &[CatalogueStation]) -> serde_json::Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalogue, Skipped, catalogue, catalogue_file, slug_of};
+    use super::{COMMON_NAMES, Catalogue, Skipped, catalogue, catalogue_file, slug_of};
     use std::collections::BTreeMap;
+    use ubac_core::stations::FIRST_STATIONS;
+
+    /// The lock of the slugs of the repository, as `make stations` last wrote it.
+    const LOCK: &str = include_str!("../../../data/slugs.json");
 
     /// A ski area in operation with 10 km of downhill runs between 1000 m and 2000 m and one
     /// lift, whose other members are `members`.
@@ -505,6 +550,57 @@ mod tests {
         );
         assert_eq!(station.ski_area, "openstreetmap:relation/1");
         assert_eq!(found.slugs["openstreetmap:relation/1"], "gourette");
+    }
+
+    // Issue #92: the common name replaces the official one of the dump, and a ski area the lock
+    // does not know yet takes its slug from the common name.
+    #[test]
+    fn common_name_replaces_the_name_of_the_dump() {
+        let port_aine = area(
+            "Estació d'esquí de Port-Ainé, Port Ainé",
+            "ES",
+            "relation/4638625",
+            10.0,
+            "",
+        );
+        let other = area("Estació d'esquí de Tavascan", "ES", "relation/1", 10.0, "");
+
+        let found = read(&[port_aine, other], &[]);
+
+        let stations: Vec<(&str, &str)> = found.stations["ES"]
+            .iter()
+            .map(|station| (station.slug.as_str(), station.nom.as_str()))
+            .collect();
+        assert_eq!(
+            stations,
+            [
+                ("estacio-d-esqui-de-tavascan", "Estació d'esquí de Tavascan"),
+                ("port-aine", "Port Ainé"),
+            ]
+        );
+        assert_eq!(found.slugs["openstreetmap:relation/4638625"], "port-aine");
+    }
+
+    // A slug is the address a skier types: the common name of a ski area must give the slug the
+    // lock keeps for it, and agree with the station written by hand for the same ski area.
+    #[test]
+    fn every_common_name_gives_the_slug_of_its_ski_area() {
+        let lock: BTreeMap<String, String> =
+            serde_json::from_str(LOCK).expect("should parse data/slugs.json");
+
+        for (source, name) in COMMON_NAMES {
+            assert_eq!(
+                lock.get(source).map(String::as_str),
+                Some(slug_of(name).as_str()),
+                "slug of {name} ({source})"
+            );
+            if let Some(first) = FIRST_STATIONS
+                .iter()
+                .find(|station| station.ski_area.as_deref() == Some(source))
+            {
+                assert_eq!(first.nom, name, "name of {source}");
+            }
+        }
     }
 
     #[test]
