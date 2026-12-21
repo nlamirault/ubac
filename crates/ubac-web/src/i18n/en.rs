@@ -143,6 +143,9 @@ pub(super) const MESSAGES: Messages = Messages {
     count_other: "{count} resorts, sorted by {sorted}",
     sorted_by: "{measure}, {day}",
     no_match: "No resort matches this search.",
+    region_other: "Other resorts",
+    region_count_one: "{count} resort",
+    region_count_other: "{count} resorts",
     map_note: "{measure} of each resort, {day}. Click a resort to open its page.",
     map_unsupported: "The map does not work in this browser.",
 

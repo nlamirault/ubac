@@ -1,7 +1,8 @@
-// The server wrote the bulletin and one card per station. This script adds the search box and
-// the map, which need a browser; the measures and the days are links to other pages.
-const cartes = [...document.querySelectorAll('#liste > li')].map(li => ({
-  li, nom: li.querySelector('h3').textContent, lien: li.querySelector('a').getAttribute('href'),
+// The server wrote the bulletin and one card per station, grouped by region. This script adds
+// the search box and the map, which need a browser; the measures and the days are links to
+// other pages.
+const cartes = [...document.querySelectorAll('#liste li')].map(li => ({
+  li, nom: li.querySelector('h4').textContent, lien: li.querySelector('a').getAttribute('href'),
   position: [Number(li.dataset.lon), Number(li.dataset.lat)], valeur: li.dataset.valeur,
 }));
 
@@ -14,6 +15,10 @@ q.oninput = () => {
   const mot = plain(q.value.trim());
   let n = 0;
   for (const {li, nom} of cartes) n += !(li.hidden = !plain(nom).includes(mot));
+  // A region whose every station is hidden hides its name too.
+  for (const region of document.querySelectorAll('#liste .region')) {
+    region.hidden = !region.querySelector('li:not([hidden])');
+  }
   // The plural rule of the language: French counts zero in the singular, the others do not.
   const one = new Intl.PluralRules(LANG).select(n) === 'one';
   compte.textContent = n ? fill(one ? T.count_one : T.count_other, {count: n, sorted: compte.dataset.sorted})

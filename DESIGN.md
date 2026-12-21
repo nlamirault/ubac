@@ -585,6 +585,21 @@ card is a link: `#111315` background, country name in `#FF4D4F` (800, `clamp(36p
 white, and a 700 call to action pinned to the bottom ("Voir le bulletin →"). Hover: `#25292E`. A card that is not
 available yet (`.bientot`) is `#F0F1F3` with `#555B63` text and is not a link.
 
+### Region groups (`.region`)
+
+A country page lists its stations by region: one `<section class="region">` per region, with the region code as its
+`id` (`region-ch-vs`), so a region can be linked to. The heading is an `<h3 class="moyen">` that opens with a 3px
+`#111315` rule and `padding:16px 0 24px`: the `region` icon at 22px, the name of the region in the language of the
+page, and the number of its stations in 14px 700 `#555B63`. The cards of the region follow, in their grid, and 40px
+separate two regions.
+
+- **Order**: the regions in the alphabetical order of their name in the language of the page, whatever the case
+  and the accents ("Ávila" between "Aragón" and "Barcelona"). A station without a region is in a last group,
+  "Autres stations". Inside a region, the cards keep the order of the measure the page is sorted by.
+- **Names**: from the Unicode CLDR, without the word that opens some of them ("Berne", not "canton de Berne").
+- **Search**: a region whose every card the search hides is hidden too.
+- The station name in a card is an `<h4>`, under the `<h3>` of its region, in the same style as before.
+
 ### Feature columns (`.atouts`)
 
 Columns of 260px minimum with `gap:32px 48px`. Each opens with a 3px `#111315` rule, 20px of padding, a `headline-sm`
@@ -628,25 +643,26 @@ the `<symbol>` elements of `web/icons.html`, written once at the top of the page
 `<svg class="icone" aria-hidden="true"><use href="#i-<name>"/></svg>`: no icon font, no library, no file from
 another site.
 
-| Name                                                        | Stands for                                     |
-| ----------------------------------------------------------- | ---------------------------------------------- |
-| `soleil`, `nuages`, `brouillard`, `pluie`, `neige`, `orage` | The sky, in the six words of the weather codes |
-| `thermometre`, `chaud`, `froid`                             | Temperature now, maximum, minimum              |
-| `flocon`, `sol`                                             | Fresh snow, snow on the ground                 |
-| `vent`, `rafales`                                           | Wind, gusts and the "Vent fort" mark           |
-| `isotherme`                                                 | Altitude of the 0 °C level                     |
-| `bas`, `sommet`                                             | Bottom and top of the pistes                   |
-| `piste`, `remontee`                                         | Kilometres of pistes, number of lifts          |
-| `langue`                                                    | The language switch of the footer (a globe)    |
-| `carte`                                                     | The link to the map of every station           |
-| `position`                                                  | The "Près de moi" button of that map           |
-| `fermer`                                                    | The button that closes the card of a station   |
-| `relief`                                                    | The 3D view button of that map                 |
-| `layers`                                                    | The basemap toggle of every map                |
+| Name                                                        | Stands for                                        |
+| ----------------------------------------------------------- | ------------------------------------------------- |
+| `soleil`, `nuages`, `brouillard`, `pluie`, `neige`, `orage` | The sky, in the six words of the weather codes    |
+| `thermometre`, `chaud`, `froid`                             | Temperature now, maximum, minimum                 |
+| `flocon`, `sol`                                             | Fresh snow, snow on the ground                    |
+| `vent`, `rafales`                                           | Wind, gusts and the "Vent fort" mark              |
+| `isotherme`                                                 | Altitude of the 0 °C level                        |
+| `bas`, `sommet`                                             | Bottom and top of the pistes                      |
+| `piste`, `remontee`                                         | Kilometres of pistes, number of lifts             |
+| `langue`                                                    | The language switch of the footer (a globe)       |
+| `carte`                                                     | The link to the map of every station              |
+| `position`                                                  | The "Près de moi" button of that map              |
+| `region`                                                    | The heading of a region of a country page (a pin) |
+| `fermer`                                                    | The button that closes the card of a station      |
+| `relief`                                                    | The 3D view button of that map                    |
+| `layers`                                                    | The basemap toggle of every map                   |
 
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
-- **Sizes**: 18px in a tile legend, in the legend of a key figure and above a column header, 26px for the sky of a day in the table, 14px in the
+- **Sizes**: 18px in a tile legend, in the legend of a key figure and above a column header, 26px for the sky of a day in the table, 22px in the heading of a region, 14px in the
   "Vent fort" mark and in front of a figure of one end of the pistes (16px in the key of the ends and in a tile), 0.62em before the figure of the week snow headline (the only icon in `#B3261E`).
 - **Always with its words.** Every icon is `aria-hidden` and sits next to the label or the value it illustrates
   ("Nuages", "Rafales"). An icon is never the only signal, and a control is never an icon alone: a link or a
@@ -654,7 +670,8 @@ another site.
 - **Where**: the key figures of the ski domain, the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the figures of the bottom and of the top of the pistes
   (`bas`, `sommet`) and their key, the snow headline, the strong-wind mark, and the language switch of the footer of every page. The link to the map of every station carries `carte` wherever it stands
   (navigation, home page, country page). On that map, the measure toggle, the markers, the legend and the cards of the list carry the icon of their measure. The basemap toggle of every map carries
-  `layers`. The home page and the country pages have no other icon yet.
+  `layers`. The heading of each region of a country page carries `region`. The home page and the country pages have
+  no other icon yet.
 
 ### Current conditions (`.tuiles.calme`)
 

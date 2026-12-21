@@ -105,15 +105,17 @@ impl Services for WorkerServices {
 /// over every station of the site, stored in the R2 bucket the routes read. No page view and
 /// no route asks Open-Meteo.
 ///
-/// One invocation sends Open-Meteo one request per hundred locations: 8 for the 234 stations
-/// of 2026-12-17, each asked for the bulletins and at both ends of its pistes. It reads the
-/// domain file of each station without an embedded one from R2, for its altitudes, and writes
-/// one object per station and one for the bulletins: about 460 operations on R2. Both are
-/// under the subrequests of one invocation, on the Free plan (50 to other hosts, 1 000 to
-/// Cloudflare services) as on the Paid one (10 000 in all), read on
-/// developers.cloudflare.com/workers/platform/limits/ on 2026-12-17. The pass spaces its
-/// requests to stay under the calls a minute of Open-Meteo and lasts about two minutes, under
-/// the 15 minutes of a scheduled invocation.
+/// One invocation sends Open-Meteo one request per hundred locations: at most 18 for the 561
+/// stations of 2026-12-21, each asked for the bulletins and at both ends of its pistes. It reads
+/// the domain file of each station without an embedded one from R2, for its altitudes, and
+/// writes one object per station and one for the bulletins: about 1 120 operations on R2 (550
+/// reads, 562 writes). The requests to Open-Meteo are under the subrequests of one invocation on
+/// the Free plan (50 to other hosts), but the operations on R2 are over its 1 000 to Cloudflare
+/// services, until the altitudes are read from the catalogue files rather than from R2 (issue
+/// #101); the Paid plan allows 10 000 in all (developers.cloudflare.com/workers/platform/limits/,
+/// read on 2026-12-21). The pass spaces its requests to stay under the calls a minute of
+/// Open-Meteo and lasts at most about four and a half minutes, under the 15 minutes of a
+/// scheduled invocation.
 ///
 /// A failure is logged and nothing is thrown: what the pass could not write keeps the
 /// forecast of the pass before, and the next trigger tries again.
