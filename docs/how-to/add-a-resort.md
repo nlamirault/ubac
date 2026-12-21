@@ -64,6 +64,11 @@ the repository.
     `CATALOGUES`, its slugs are not public yet: change the slug of that ski area in `data/slugs.json` to the one of
     the common name, then run the command again.
 
+    If a ski area is not a resort, such as a sledge run, a fragment of another domain or a copy of another ski area,
+    add its source to `EXCLUDED` in the same file, with the reason, and run the command again. Use the source the
+    lock keys its slug by. It is then printed as `left out: {name} (Excluded)`; leave its entry in the lock, so that
+    its slug is never given to another station.
+
 2. If the country is not embedded yet, add its file to `CATALOGUES` in `crates/ubac-core/src/stations.rs`:
 
     ```rust
@@ -73,16 +78,21 @@ the repository.
     ];
     ```
 
-3. Run the tests:
+3. If the country is new, name its regions: add the ISO 3166-2 code and the name of each region its stations are in
+    to `data/regions-en.json`, `data/regions-fr.json` and `data/regions-es.json`, from the CLDR files and with the
+    changes listed in [Data files](../reference/data-files.md#region-names). A country page groups its stations
+    under these names, and a test fails while a region of a station has none.
+
+4. Run the tests:
 
     ```sh
     make test
     ```
 
-4. Write and publish the domain files of the catalogue: see
+5. Write and publish the domain files of the catalogue: see
    [Refresh the ski domains](refresh-ski-domains.md#refresh-the-files-of-the-bucket).
 
-5. Commit `data/stations/`, `data/slugs.json` and `crates/ubac-core/src/stations.rs`, then
+6. Commit `data/stations/`, `data/slugs.json`, `data/regions-*.json` and `crates/ubac-core/src/stations.rs`, then
    [deploy](deploy-the-worker.md).
 
 ## Related

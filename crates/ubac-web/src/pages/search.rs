@@ -109,8 +109,9 @@ fn plain(character: char) -> Option<&'static str> {
 
 /// The words of `text` as a search compares them: in lowercase, without accents, and with one
 /// space in place of everything that is neither a letter nor a digit. `Saint-Lary` and
-/// `saint lary` are the same words, as are `Méribel` and `meribel`.
-fn folded(text: &str) -> String {
+/// `saint lary` are the same words, as are `Méribel` and `meribel`. A country page sorts the
+/// names of its regions by these words too.
+pub(super) fn folded(text: &str) -> String {
     let mut words = String::with_capacity(text.len());
     for character in text.chars().flat_map(char::to_lowercase) {
         if let Some(letters) = plain(character) {

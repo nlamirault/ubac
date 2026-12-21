@@ -84,11 +84,16 @@
 <div><p class="surtitre">{{ t.catalogue_overline }}</p><h2 class="grand">{{ t.resorts_heading }}</h2></div>
 {% if let Some(figures) = figures %}<p id="compte" role="status" data-sorted="{{ figures.sorted_by }}">{{ figures.count }}</p>
 </div>
-<ol class="cartes" id="liste">
-{% for card in figures.cards %}<li data-lat="{{ card.lat }}" data-lon="{{ card.lon }}" data-valeur="{{ card.marker }}"><a class="station" href="{{ card.href }}"><div class="haut"><b>{{ card.figure }}<small>{{ card.unit }}</small></b><span>{{ card.sky }}</span></div><div class="bas"><div><p class="surtitre">{{ card.overline }}</p><h3>{{ card.name }}</h3></div><div class="trio"><div><span>{{ card.other_name }}</span><b>{{ card.other }}</b></div><div><span>{{ t.temperatures_short }}</span><b>{{ card.temperatures }}</b></div><div><span>{{ t.wind }}</span><b>{{ card.wind }}</b></div></div><span class="suite">{{ t.see_resort_and_runs }} ›</span></div></a></li>
-{% endfor %}</ol>{% else %}<p id="compte" role="status"></p>
+<div id="liste">
+{% for group in figures.groups %}<section class="region" id="{{ group.anchor }}">
+<h3 class="moyen"><svg class="icone" aria-hidden="true"><use href="#i-region"/></svg>{{ group.name }}<span>{{ group.count }}</span></h3>
+<ol class="cartes">
+{% for card in group.cards %}<li data-lat="{{ card.lat }}" data-lon="{{ card.lon }}" data-valeur="{{ card.marker }}"><a class="station" href="{{ card.href }}"><div class="haut"><b>{{ card.figure }}<small>{{ card.unit }}</small></b><span>{{ card.sky }}</span></div><div class="bas"><div><p class="surtitre">{{ card.overline }}</p><h4>{{ card.name }}</h4></div><div class="trio"><div><span>{{ card.other_name }}</span><b>{{ card.other }}</b></div><div><span>{{ t.temperatures_short }}</span><b>{{ card.temperatures }}</b></div><div><span>{{ t.wind }}</span><b>{{ card.wind }}</b></div></div><span class="suite">{{ t.see_resort_and_runs }} ›</span></div></a></li>
+{% endfor %}</ol>
+</section>
+{% endfor %}</div>{% else %}<p id="compte" role="status"></p>
 </div>
-<ol class="cartes" id="liste"></ol>{% endif %}
+<div id="liste"></div>{% endif %}
 </section>
 
 <section id="map" class="page bloc"><div class="panneau">

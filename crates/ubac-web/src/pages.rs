@@ -998,7 +998,10 @@ mod tests {
             "<li data-lat=\"42.958\" data-lon=\"-0.333\" data-valeur=\"+0 cm\">\
              <a class=\"station\" href=\"/fr/resort/gourette\"><div class=\"haut\">\
              <b>+0<small>cm attendus</small></b><span>Nuages</span></div>",
-            "<p class=\"surtitre\">France · vers 1\u{202f}800 m</p><h3>Gourette</h3>",
+            "<p class=\"surtitre\">France · vers 1\u{202f}800 m</p><h4>Gourette</h4>",
+            "<section class=\"region\" id=\"region-fr-64\">\n<h3 class=\"moyen\">\
+             <svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-region\"/></svg>\
+             Pyrénées-Atlantiques<span>2 stations</span></h3>",
             "<div><span>Au sol</span><b>20 cm</b></div>",
             "<p>Neige fraîche de chaque station, mardi. Un clic ouvre sa fiche.</p>",
             "<div class=\"carte\" id=\"carte\">Chargement de la carte…</div>",
@@ -1013,7 +1016,7 @@ mod tests {
             "one card per station"
         );
         assert!(
-            page.find("<h3>Gourette</h3>") < page.find("<h3>La Pierre Saint-Martin</h3>"),
+            page.find("<h4>Gourette</h4>") < page.find("<h4>La Pierre Saint-Martin</h4>"),
             "no snowfall: the deepest snow on the ground comes first"
         );
         assert_finished(&page);
@@ -1057,7 +1060,7 @@ mod tests {
             "<a class=\"bouton clair\" href=\"\">Réessayer</a>",
             "<div><b>–</b><span>Neige fraîche max</span></div>",
             "<div><span>Neige au sol</span><b aria-hidden=\"true\">–<small>cm</small></b></div>",
-            "<ol class=\"cartes\" id=\"liste\"></ol>",
+            "<div id=\"liste\"></div>",
             "<div class=\"carte\" id=\"carte\">Carte indisponible.</div>",
             "<a href=\"/fr/country/fr\" aria-current=\"page\">France</a>",
             "<h2 class=\"grand\">Les stations.</h2>",
@@ -1273,7 +1276,7 @@ mod tests {
             lon: 0.0,
             alt: 1500,
             ski_area: None,
-            region: None,
+            region: Some(HOSTILE.to_owned()),
             km: BTreeMap::new(),
             bottom_m: None,
             top_m: None,
@@ -1387,7 +1390,13 @@ mod tests {
             "<p id=\"detail\">Neige fraîche attendue à {HOSTILE_ESCAPED} (F&#34;&#60;), vers"
         )));
         assert!(home.contains("<a href=\"/fr/resort/roc&#34;&#62;&#60;script&#62;\">"));
-        assert!(country.contains(&format!("<h3>{HOSTILE_ESCAPED}</h3>")));
+        assert!(country.contains(&format!("<h4>{HOSTILE_ESCAPED}</h4>")));
+        assert!(
+            country.contains(&format!(
+                "</svg>{HOSTILE_ESCAPED}<span>1 station</span></h3>"
+            )),
+            "the code of an unknown region is its name, escaped"
+        );
         assert!(country.contains(
             "<link rel=\"canonical\" href=\"http://a&#34;&#62;&#60;script&#62;&#38;/fr/country/f&#34;&#60;\">"
         ));

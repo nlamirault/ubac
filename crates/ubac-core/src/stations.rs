@@ -128,11 +128,14 @@ const CATALOGUES: &[&str] = &[
     include_str!("../../../data/stations/fr.json"),
     include_str!("../../../data/stations/ad.json"),
     include_str!("../../../data/stations/es.json"),
+    include_str!("../../../data/stations/ch.json"),
 ];
 
 /// The stations of `first` followed by those of each text of `catalogues` the list does not hold
 /// yet. A station of a catalogue is left out when a station before it has its slug or its ski
-/// area: the hand-written station stays, with its own place and altitude.
+/// area: the hand-written station stays, with its own place and altitude. A hand-written station
+/// without a region takes the one of the catalogue station of its ski area: the region groups
+/// the stations of a country page, and `stations.json` writes none.
 ///
 /// A station before it with the same ski area, its twin, takes the figures of its domain when
 /// it has none of its own: the stations of `stations.json` hold none, and each has a twin in a
@@ -147,6 +150,9 @@ fn with_catalogues(first: Vec<Station>, catalogues: &[&str]) -> serde_json::Resu
                     .find(|other| other.ski_area.as_ref() == Some(ski_area))
             });
             if let Some(twin) = twin {
+                if twin.region.is_none() {
+                    twin.region.clone_from(&station.region);
+                }
                 twin.inherit_domain_figures(station);
             } else if !stations.iter().any(|other| other.slug == station.slug) {
                 stations.push(station);
@@ -250,6 +256,57 @@ pub fn country_name(lang: Lang, code: &str) -> &str {
         .map_or(code, String::as_str)
 }
 
+/// English names of the regions of the countries of [`CATALOGUES`], by ISO 3166-2 code such as
+/// `CH-VS`: the subdivisions of France, Andorra, Spain and Switzerland in
+/// `cldr-subdivisions-full/subdivisions/en/en.json` of cldr-json 49.0.0, whose key `chvs` is
+/// written `CH-VS` here. A country added to [`CATALOGUES`] adds its regions to the three files.
+const REGIONS_EN: &str = include_str!("../../../data/regions-en.json");
+
+/// French names of the same regions: `common/subdivisions/fr.xml` of CLDR, tag `release-49`.
+/// cldr-json leaves them out, since CLDR holds them as provisional. The generic word that opens
+/// some of them is dropped ("canton de Berne" is written "Berne", "province de Lérida" is
+/// written "Lérida"), as is the `²` with which CLDR tells two subdivisions of one name apart.
+const REGIONS_FR: &str = include_str!("../../../data/regions-fr.json");
+
+/// Spanish names of the same regions: `common/subdivisions/es.xml` of the same release, read as
+/// the French ones ("Provincia de Huesca" is written "Huesca").
+const REGIONS_ES: &str = include_str!("../../../data/regions-es.json");
+
+/// The embedded table of region names of `lang`, as its JSON text.
+const fn region_data(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Fr => REGIONS_FR,
+        Lang::En => REGIONS_EN,
+        Lang::Es => REGIONS_ES,
+    }
+}
+
+/// The names of the regions, read once, at the first access: one table per language, in the
+/// order of [`Lang::ALL`].
+///
+/// The reading cannot fail at run time: the texts are fixed in the binary at compile time, and
+/// the test `every_region_of_the_catalogues_is_named_in_every_language` reads them whole.
+static REGIONS: LazyLock<Vec<(Lang, BTreeMap<String, String>)>> = LazyLock::new(|| {
+    Lang::ALL
+        .into_iter()
+        .map(|lang| {
+            let names =
+                lire_pays(region_data(lang)).expect("should parse the embedded region names");
+            (lang, names)
+        })
+        .collect()
+});
+
+/// Name in `lang` of a region from its ISO 3166-2 code, such as `CH-VS`, whatever its case; the
+/// code itself when no region has it.
+pub fn region_name(lang: Lang, code: &str) -> &str {
+    REGIONS
+        .iter()
+        .find(|(table, _)| *table == lang)
+        .and_then(|(_, names)| names.get(&code.to_ascii_uppercase()))
+        .map_or(code, String::as_str)
+}
+
 /// Nom français d'un pays à partir de son code à deux lettres, sans égard à la casse ; à défaut,
 /// le code lui-même.
 pub fn nom_pays(code: &str) -> &str {
@@ -268,12 +325,15 @@ pub fn stations_in_country(code: &str) -> Vec<&'static Station> {
 mod tests {
     use super::{
         ANCIENNES_POSITIONS, CATALOGUES, DONNEES_PAYS, DONNEES_STATIONS, FIRST_STATIONS, STATIONS,
-        country_data, country_name, lire_pays, lire_stations, nom_pays, slug_ancienne_position,
-        station_par_slug, stations_in_country, with_catalogues,
+        country_data, country_name, lire_pays, lire_stations, nom_pays, region_data, region_name,
+        slug_ancienne_position, station_par_slug, stations_in_country, with_catalogues,
     };
     use crate::domain::DumpTime;
     use crate::lang::Lang;
-    use std::collections::HashSet;
+    use std::collections::{BTreeMap, HashSet};
+
+    /// The lock of the slugs, as `make stations` last wrote it.
+    const LOCK: &str = include_str!("../../../data/slugs.json");
 
     #[test]
     fn le_fichier_des_stations_est_lisible_et_sans_doublon() {
@@ -407,7 +467,7 @@ mod tests {
         .expect("should read the first stations");
         let catalogue = r#"[
             {"slug": "gourette", "nom": "Same slug", "pays": "FR", "lat": 1.0, "lon": 1.0, "alt": 1, "ski_area": "openstreetmap:relation/2"},
-            {"slug": "other", "nom": "Same ski area", "pays": "FR", "lat": 2.0, "lon": 2.0, "alt": 2, "ski_area": "openstreetmap:relation/1"},
+            {"slug": "other", "nom": "Same ski area", "pays": "FR", "region": "FR-64", "lat": 2.0, "lon": 2.0, "alt": 2, "ski_area": "openstreetmap:relation/1"},
             {"slug": "artouste", "nom": "Artouste", "pays": "FR", "region": "FR-64", "lat": 3.0, "lon": 3.0, "alt": 3, "ski_area": "openstreetmap:relation/3"}
         ]"#;
 
@@ -420,7 +480,8 @@ mod tests {
     }
 
     // Issue #101: a station written by hand takes the figures of its twin of the catalogue, the
-    // station of the same ski area, and keeps its own name, place and altitude. A station of
+    // station of the same ski area, as it takes its region (issue #94), and keeps its own name,
+    // place and altitude. A station of
     // the same slug and another ski area is another domain: it gives nothing.
     #[test]
     fn station_written_by_hand_takes_the_figures_of_its_twin() {
@@ -445,8 +506,8 @@ mod tests {
                 gourette.alt,
                 gourette.region.as_deref()
             ),
-            ("Gourette", 1800, None),
-            "the station written by hand keeps its own name, altitude and region"
+            ("Gourette", 1800, Some("FR-64")),
+            "the station written by hand keeps its own name and altitude, and takes the region of its twin"
         );
         let figures = gourette
             .domain_figures()
@@ -504,6 +565,37 @@ mod tests {
         }
     }
 
+    // Issue #94: the hand-written station keeps its place, and takes the region of the
+    // catalogue station of its ski area, never the one of a station that only has its slug.
+    #[test]
+    fn hand_written_station_takes_the_region_of_its_ski_area() {
+        let first = lire_stations(
+            r#"[
+                {"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "ski_area": "openstreetmap:relation/1"},
+                {"slug": "cauterets", "nom": "Cauterets", "pays": "FR", "lat": 42.885, "lon": -0.14, "alt": 2000, "ski_area": "openstreetmap:relation/2"}
+            ]"#,
+        )
+        .expect("should read the first stations");
+        let catalogue = r#"[
+            {"slug": "gourette-catalogue", "nom": "Gourette", "pays": "FR", "region": "FR-64", "lat": 1.0, "lon": 1.0, "alt": 1, "ski_area": "openstreetmap:relation/1"},
+            {"slug": "cauterets", "nom": "Same slug", "pays": "FR", "region": "FR-65", "lat": 2.0, "lon": 2.0, "alt": 2, "ski_area": "openstreetmap:relation/9"}
+        ]"#;
+
+        let stations = with_catalogues(first, &[catalogue]).expect("should read the catalogue");
+
+        let found: Vec<(&str, f64, Option<&str>)> = stations
+            .iter()
+            .map(|s| (s.slug.as_str(), s.lat, s.region.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("gourette", 42.958, Some("FR-64")),
+                ("cauterets", 42.885, None)
+            ]
+        );
+    }
+
     // Issue #93: the Andorran catalogue is embedded whole, each station with the slug the lock
     // `data/slugs.json` keeps for its ski area.
     #[test]
@@ -549,7 +641,7 @@ mod tests {
     // Issue #92: the Spanish catalogue is embedded whole, each station with the slug the lock
     // `data/slugs.json` keeps for its ski area. Baqueira Beret comes first: the station written
     // by hand stays, and its copy in the catalogue, which has the same slug and ski area, is
-    // left out.
+    // left out but gives it its province (issue #94).
     #[test]
     fn spain_catalogue_adds_its_stations() {
         let expected = [
@@ -613,17 +705,16 @@ mod tests {
                 baqueira.alt,
                 baqueira.region.as_deref()
             ),
-            ("Baqueira Beret", 2000, None),
-            "Baqueira Beret should be the station written by hand"
+            ("Baqueira Beret", 2000, Some("ES-L")),
+            "Baqueira Beret should be the station written by hand, in the province of Lleida"
         );
         for station in &spanish {
             assert_eq!(station.pays, "ES", "{}", station.slug);
             assert!(
-                station.slug == baqueira.slug
-                    || station
-                        .region
-                        .as_deref()
-                        .is_some_and(|region| region.starts_with("ES-")),
+                station
+                    .region
+                    .as_deref()
+                    .is_some_and(|region| region.starts_with("ES-")),
                 "should be in a Spanish province: {}",
                 station.slug
             );
@@ -636,6 +727,217 @@ mod tests {
         assert_eq!(country_name(Lang::Fr, "es"), "Espagne");
         assert_eq!(country_name(Lang::En, "ES"), "Spain");
         assert_eq!(country_name(Lang::Es, "ES"), "España");
+    }
+
+    // Issue #94: the Swiss catalogue is embedded whole: the 296 ski areas of the dump of
+    // 2026-12-16 but the 4 of the exclusions of the generator, in the 23 cantons the dump gives.
+    // The slugs and names reviewed before they became public are pinned to their ski area.
+    #[test]
+    fn switzerland_catalogue_adds_its_stations() {
+        let reviewed = [
+            ("4-vallees", "4 Vallées", "openstreetmap:way/660203241"),
+            ("blumenstein", "Blumenstein", "skimap.org:18253"),
+            ("dicki", "Dicki", "openstreetmap:way/1583719960"),
+            ("disentis", "Disentis", "openstreetmap:way/1210030245"),
+            (
+                "friherrenberg",
+                "Friherrenberg",
+                "openstreetmap:way/1227308251",
+            ),
+            (
+                "gantrisch-selital",
+                "Gantrisch - Selital",
+                "openstreetmap:relation/9176888",
+            ),
+            (
+                "grindelwald-wengen",
+                "Grindelwald-Wengen",
+                "openstreetmap:relation/3412584",
+            ),
+            (
+                "gurnigel-bad",
+                "Gurnigel-Bad",
+                "openstreetmap:way/1445288682",
+            ),
+            ("hallau", "Hallau", "openstreetmap:way/324441745"),
+            ("ibergeregg", "Ibergeregg", "openstreetmap:way/1456249367"),
+            (
+                "jaun-gastlosen",
+                "Jaun-Gastlosen",
+                "openstreetmap:relation/4772764",
+            ),
+            (
+                "les-pleiades",
+                "Les Pléiades",
+                "openstreetmap:way/1227363750",
+            ),
+            ("mastrils", "Mastrils", "openstreetmap:way/1446968230"),
+            (
+                "netschbuehl-eggiwil",
+                "Netschbuehl Eggiwil",
+                "openstreetmap:relation/9210389",
+            ),
+            ("nollen", "Nollen", "openstreetmap:relation/9249922"),
+            (
+                "nollen-wuppenau",
+                "Nollen (Wuppenau)",
+                "openstreetmap:relation/9292907",
+            ),
+            ("oberiberg", "Oberiberg", "openstreetmap:way/660172768"),
+            (
+                "rossberg-oberwil",
+                "Rossberg Oberwil",
+                "openstreetmap:relation/8156483",
+            ),
+            (
+                "saanenmoser-zweisimmen",
+                "Saanenmöser-Zweisimmen",
+                "openstreetmap:way/665163885",
+            ),
+            (
+                "san-bernardino-pian-cales",
+                "San Bernardino - Pian Cales",
+                "openstreetmap:relation/9059636",
+            ),
+            ("schafbuel", "Schafbüel", "openstreetmap:way/1592081054"),
+            (
+                "sigriswil-schwanden",
+                "Sigriswil-Schwanden",
+                "openstreetmap:relation/9196556",
+            ),
+            (
+                "skilift-brunni",
+                "Skilift Brunni",
+                "openstreetmap:way/1456249417",
+            ),
+        ];
+
+        let swiss = stations_in_country("ch");
+
+        assert_eq!(swiss.len(), 292);
+        for (slug, name, ski_area) in reviewed {
+            let station = station_par_slug(slug).unwrap_or_else(|| panic!("no station {slug}"));
+            assert_eq!(
+                (station.nom.as_str(), station.ski_area.as_deref()),
+                (name, Some(ski_area)),
+                "{slug}"
+            );
+        }
+        for excluded in [
+            "grindelwald-mannlichen-schlittelpiste",
+            "les-pleiades-ch",
+            "oberwil-rossberg",
+            "pradaschier",
+        ] {
+            assert!(station_par_slug(excluded).is_none(), "{excluded}");
+        }
+        let mut cantons = HashSet::new();
+        for station in &swiss {
+            assert_eq!(station.pays, "CH", "{}", station.slug);
+            let region = station.region.as_deref().unwrap_or_default();
+            assert!(
+                region.starts_with("CH-"),
+                "should be in a Swiss canton: {}",
+                station.slug
+            );
+            cantons.insert(region);
+            assert!(
+                station_par_slug(&station.slug).is_some_and(|found| found.nom == station.nom),
+                "should be reached by its slug: {}",
+                station.slug
+            );
+        }
+        assert_eq!(cantons.len(), 23);
+        assert_eq!(country_name(Lang::Fr, "ch"), "Suisse");
+        assert_eq!(country_name(Lang::En, "CH"), "Switzerland");
+        assert_eq!(country_name(Lang::Es, "CH"), "Suiza");
+    }
+
+    // A slug is a public address: every station of the site has the slug the lock
+    // `data/slugs.json` keeps for its ski area, so a catalogue file and the lock never part.
+    #[test]
+    fn every_station_has_the_slug_of_the_lock() {
+        let lock: BTreeMap<String, String> =
+            serde_json::from_str(LOCK).expect("should parse data/slugs.json");
+
+        for station in STATIONS.iter() {
+            let ski_area = station.ski_area.as_deref().expect("should name a ski area");
+            assert_eq!(
+                lock.get(ski_area).map(String::as_str),
+                Some(station.slug.as_str()),
+                "{ski_area}"
+            );
+        }
+    }
+
+    // Issue #94: a country page groups its stations by region, named in the language of the
+    // page. A station without a region, written by hand in a country without a catalogue, is
+    // grouped apart and needs no name.
+    #[test]
+    fn every_region_of_the_catalogues_is_named_in_every_language() {
+        for lang in Lang::ALL {
+            let names = lire_pays(region_data(lang)).expect("should parse the region names");
+            for (code, name) in &names {
+                assert!(
+                    code.split_once('-').is_some_and(|(country, region)| {
+                        country.len() == 2
+                            && !region.is_empty()
+                            && code
+                                .chars()
+                                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+                    }),
+                    "{lang}: not an ISO 3166-2 code: {code}"
+                );
+                assert!(!name.trim().is_empty(), "{lang}: no name for {code}");
+                assert!(!name.contains('²'), "{lang}: CLDR marker in {name}");
+            }
+        }
+        for station in STATIONS.iter() {
+            let Some(region) = station.region.as_deref() else {
+                continue;
+            };
+            assert!(
+                region.starts_with(&format!("{}-", station.pays)),
+                "{region} is not in the country of {}",
+                station.slug
+            );
+            for lang in Lang::ALL {
+                assert_ne!(region_name(lang, region), region, "{lang}: {region}");
+            }
+        }
+    }
+
+    #[test]
+    fn region_is_named_in_the_language_asked_for() {
+        assert_eq!(region_name(Lang::Fr, "CH-GR"), "Grisons");
+        assert_eq!(region_name(Lang::En, "CH-GR"), "Graubünden");
+        assert_eq!(region_name(Lang::Es, "ch-gr"), "Grisones");
+        assert_eq!(
+            region_name(Lang::Fr, "CH-BE"),
+            "Berne",
+            "without « canton de »"
+        );
+        assert_eq!(
+            region_name(Lang::Es, "ES-HU"),
+            "Huesca",
+            "without « Provincia de »"
+        );
+        assert_eq!(
+            region_name(Lang::Es, "ES-RI"),
+            "La Rioja",
+            "without the CLDR marker"
+        );
+        assert_eq!(
+            region_name(Lang::Fr, "ES-C"),
+            "La Corogne",
+            "the article stays"
+        );
+        assert_eq!(region_name(Lang::En, "FR-64"), "Pyrénées-Atlantiques");
+        assert_eq!(
+            region_name(Lang::En, "CH-XX"),
+            "CH-XX",
+            "a code without a region"
+        );
     }
 
     #[test]

@@ -104,17 +104,17 @@ impl Services for WorkerServices {
 /// over every station of the site, stored in the R2 bucket the routes read. No page view and
 /// no route asks Open-Meteo.
 ///
-/// One invocation sends Open-Meteo one request per hundred locations: 8 for the 269 stations
-/// of 2026-12-21, 3 for the bulletins and 5 for the station pages, where 215 stations are asked
-/// at both ends of their pistes and 54 at their reference altitude. The altitudes are those each
+/// One invocation sends Open-Meteo one request per hundred locations: 16 for the 561 stations
+/// of 2026-12-21, 6 for the bulletins and 10 for the station pages, where 407 stations are asked
+/// at both ends of their pistes and 154 at their reference altitude. The altitudes are those each
 /// station holds (issue #101): the pass reads nothing from R2, and writes one object per station
-/// and one for the bulletins, 270 operations on R2. Before, it also read the domain file of each
-/// of the 258 stations without an embedded one, 528 operations in all; the 296 stations of
-/// Switzerland would have brought that to about 1 120. Both counts are under the subrequests of
-/// one invocation, on the Free plan (50 to other hosts, 1 000 to Cloudflare services) as on the
-/// Paid one (10 000 in all), read on developers.cloudflare.com/workers/platform/limits/ on
-/// 2026-12-21. The pass spaces its requests to stay under the calls a minute of Open-Meteo and
-/// lasts about two minutes, under the 15 minutes of a scheduled invocation.
+/// and one for the bulletins, 562 operations on R2. Before, it also read the domain file of each
+/// of the 550 stations without an embedded one, 1 112 operations in all. The requests and the
+/// operations are under the subrequests of one invocation, on the Free plan (50 to other hosts,
+/// 1 000 to Cloudflare services) as on the Paid one (10 000 in all), read on
+/// developers.cloudflare.com/workers/platform/limits/ on 2026-12-21. The pass spaces its
+/// requests to stay under the calls a minute of Open-Meteo and lasts at most about four and a
+/// half minutes, under the 15 minutes of a scheduled invocation.
 ///
 /// A failure is logged and nothing is thrown: what the pass could not write keeps the
 /// forecast of the pass before, and the next trigger tries again.

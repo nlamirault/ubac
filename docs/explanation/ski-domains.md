@@ -110,12 +110,13 @@ them the Worker was 2 961 KiB (950 KiB gzipped) instead of 2 535 KiB (824 KiB), 
 weigh. On 2026-12-16, eight of the eleven have the link to Skimap.org; Ax 3 Domaines, Les Angles and Saint-Lary do
 not.
 
-The site now covers every resort of France, Andorra and Spain, and its catalogue is built to hold more countries.
-Their files are too many for the repository and for a Worker. So the catalogue of a country is written from the dump
-(`make stations`), its domain files are written out of the repository (`make domains-catalogue`) and sent to an R2
-bucket (`make domains-publish`), and the Worker reads a file there for the map of a station that has no embedded
-one. A weekly workflow does the same, well within the once-a-day rule. It does not rewrite the catalogue: until the
-next `make stations`, the figures of a page, and the date under them, may come from a dump older than its map.
+The site now covers every resort of France, Andorra, Spain and Switzerland, and its catalogue is built to hold
+more countries. Their files are too many for the repository and for a Worker. So the catalogue of a country is
+written from the dump (`make stations`), its domain files are written out of the repository
+(`make domains-catalogue`) and sent to an R2 bucket (`make domains-publish`), and the Worker reads a file there for
+the map of a station that has no embedded one. A weekly workflow does the same, well within the once-a-day rule. It
+does not rewrite the catalogue: until the next `make stations`, the figures of a page, and the date under them, may
+come from a dump older than its map.
 
 The slug of a station is a public address, and the catalogue is rebuilt from data that changes. `data/slugs.json`
 is the lock that keeps the two apart: it records the slug given to each ski area source, so a resort keeps its
@@ -124,7 +125,17 @@ address when its name changes in OpenStreetMap.
 The name in OpenStreetMap is often the official one, with a generic prefix: "Estación de Esquí y Montaña de Sierra
 Nevada". A skier says and types "Sierra Nevada". The generator holds the common name of such a ski area,
 `COMMON_NAMES` in `crates/ubac-openskidata/src/catalogue.rs`, keyed by its source as the lock is: a new run of
-`make stations` keeps the short name, and a new ski area takes its slug from it.
+`make stations` keeps the short name, and a new ski area takes its slug from it. The same table drops the word
+"Skilift" from the name of a ski area with one lift and a place name ("Skilift Hallau" is "Hallau"), and corrects a
+name misspelt in OpenStreetMap ("Gatrisch" is "Gantrisch").
+
+Some ski areas of the dump are not resorts. In Switzerland, one is a sledge run, to which the dump ties 123 railway
+segments; one is a 0.3 km fragment of the domain of Les Pléiades, drawn again as a ski area of its own; one has the
+same five ways as another ski area under its name in the other order; and one has runs and lifts that all belong to
+Arosa Lenzerheide. A page for each would show a resort that does not exist, or the same one twice. The generator
+leaves them out: `EXCLUDED`, in `crates/ubac-openskidata/src/catalogue.rs`, lists their sources, each with the
+reason, and `make stations` names them among the ski areas it left out. A ski area is matched by its own source,
+the one the lock keys its slug by, so a resort that shares a Skimap.org source with an excluded area stays.
 
 ## License
 

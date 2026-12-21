@@ -18,7 +18,8 @@
 //! from the statistics of the ski area, which count otherwise: see [`with_domain_figures`].
 //!
 //! The name of a station is the one of the dump, unless [`COMMON_NAMES`] gives the shorter name
-//! skiers use for its ski area.
+//! skiers use for its ski area. A ski area of [`EXCLUDED`] is never a station: a fragment, a
+//! duplicate or a sledge run that the dump counts as a ski area.
 //!
 //! A slug is a public address and never changes once given: `data/slugs.json` keeps the slug of
 //! each source, and a ski area that has a source of the lock keeps the slug of that source.
@@ -44,25 +45,87 @@ pub const EUROPE: [&str; 43] = [
 /// generic prefix: "Estación de Esquí y Montaña de Sierra Nevada" for Sierra Nevada, "Estació
 /// d'esquí de Port-Ainé" for Port Ainé, "Aramón Cerler" for Cerler, after the group that runs it.
 /// The name here replaces it before the slug of a new ski area is made from it, so a new run of
-/// `make stations` keeps it. Each one gives the slug its ski area holds in the lock (issue #92).
-/// "Santa Inés" takes back the accent the dump leaves out: the Spanish Wikipedia writes "puerto
-/// de Santa Inés" (article "Vinuesa", read on 2026-12-21).
-const COMMON_NAMES: [(&str, &str); 14] = [
+/// `make stations` keeps it. Each one gives the slug its ski area holds in the lock (issues #92
+/// and #94). "Santa Inés" takes back the accent the dump leaves out: the Spanish Wikipedia
+/// writes "puerto de Santa Inés" (article "Vinuesa", read on 2026-12-21).
+///
+/// In Switzerland (issue #94), the dump also names a ski area after its lift ("Skilift Hallau")
+/// or its company ("Bergbahnen Disentis"), or with every village of a large domain. Four names
+/// of OpenStreetMap hold a spelling mistake, read on 2026-12-21: "Gatrisch - Selital" beside
+/// three "Gantrisch" ski areas, "San Bernadino", "Sigriswill-Schwanden", whose own address is
+/// `ski-schwanden-sigriswil.ch`, and "Eggiwill" for the village of Eggiwil. "Nollen (Wuppenau)"
+/// tells the rope tow of Wuppenau, in Thurgau, from the ski area of Nollen above Unterägeri,
+/// in Zug.
+const COMMON_NAMES: [(&str, &str); 33] = [
     ("openstreetmap:relation/1462651", "Valgrande-Pajares"),
     ("openstreetmap:relation/2641663", "Alto Campoo"),
     ("openstreetmap:relation/2924735", "Baqueira Beret"),
     ("openstreetmap:relation/2927134", "Cerler"),
+    ("openstreetmap:relation/3412584", "Grindelwald-Wengen"),
     ("openstreetmap:relation/3545062", "Santa Inés"),
     ("openstreetmap:relation/3949536", "Vall de Núria"),
     ("openstreetmap:relation/4638625", "Port Ainé"),
+    ("openstreetmap:relation/4772764", "Jaun-Gastlosen"),
     ("openstreetmap:relation/6134892", "Valdesquí"),
     ("openstreetmap:relation/7811657", "Vallter 2000"),
+    (
+        "openstreetmap:relation/9059636",
+        "San Bernardino - Pian Cales",
+    ),
+    ("openstreetmap:relation/9176888", "Gantrisch - Selital"),
+    ("openstreetmap:relation/9196556", "Sigriswil-Schwanden"),
+    ("openstreetmap:relation/9210389", "Netschbuehl Eggiwil"),
+    ("openstreetmap:relation/9292907", "Nollen (Wuppenau)"),
+    ("openstreetmap:way/1210030245", "Disentis"),
+    ("openstreetmap:way/1227308251", "Friherrenberg"),
     ("openstreetmap:way/13424356", "Fuentes de Invierno"),
+    ("openstreetmap:way/1445288682", "Gurnigel-Bad"),
+    ("openstreetmap:way/1446968230", "Mastrils"),
+    ("openstreetmap:way/1456249367", "Ibergeregg"),
+    ("openstreetmap:way/1583719960", "Dicki"),
+    ("openstreetmap:way/1592081054", "Schafbüel"),
     ("openstreetmap:way/200619909", "Manzaneda"),
+    ("openstreetmap:way/324441745", "Hallau"),
     ("openstreetmap:way/654498540", "Sierra Nevada"),
+    ("openstreetmap:way/660172768", "Oberiberg"),
+    ("openstreetmap:way/660203241", "4 Vallées"),
+    ("openstreetmap:way/665163885", "Saanenmöser-Zweisimmen"),
     ("openstreetmap:way/738136889", "Port del Comte"),
     ("openstreetmap:way/843625525", "Valdezcaray"),
+    ("skimap.org:18253", "Blumenstein"),
 ];
+
+/// The ski areas of the dump that are not stations, by their own source, written as the lock
+/// `data/slugs.json` writes it, each with the reason (issue #94, sources read on 2026-12-21).
+///
+/// The own source is the one that names the station: matching it, and not every source of the
+/// ski area, leaves out the ski area listed here and never another one that shares a Skimap.org
+/// source with it, such as Grindelwald First. The runs and the lifts of an excluded ski area
+/// stay in the domain of the stations they also belong to. Its slug stays in the lock: an
+/// address is never given twice.
+const EXCLUDED: [(&str, &str); 4] = [
+    (
+        "openstreetmap:relation/3398479",
+        "a sledge run (piste:type=sled), to which the dump ties 123 railway segments",
+    ),
+    (
+        "openstreetmap:relation/7032659",
+        "Pradaschier: its 3 runs and 2 lifts all belong to Arosa Lenzerheide",
+    ),
+    (
+        "openstreetmap:relation/9216904",
+        "Oberwil Rossberg: the same 5 ways as Rossberg Oberwil, relation/8156483",
+    ),
+    (
+        "openstreetmap:relation/9364493",
+        "a 0.3 km fragment of Les Pléiades, way/1227363750",
+    ),
+];
+
+/// Whether `own`, the own source of a ski area, is one of [`EXCLUDED`].
+fn is_excluded(own: &str) -> bool {
+    EXCLUDED.iter().any(|&(source, _)| source == own)
+}
 
 /// The common name [`COMMON_NAMES`] gives a ski area with these sources, if any.
 fn common_name(sources: &[Source]) -> Option<&'static str> {
@@ -186,6 +249,8 @@ pub(crate) fn with_domain_figures<'a>(
 pub enum Skipped {
     /// Each of its sources is also a source of another ski area, or it has none.
     NoOwnSource,
+    /// Its own source is one of [`EXCLUDED`].
+    Excluded,
     /// The dump gives no elevation for it.
     NoElevation,
     /// It has no position.
@@ -468,6 +533,10 @@ pub(crate) fn catalogue(
             result.skipped.push((name, Skipped::NoOwnSource));
             continue;
         };
+        if is_excluded(&own) {
+            result.skipped.push((name, Skipped::Excluded));
+            continue;
+        }
         let Some(alt) = statistics.reference_altitude() else {
             result.skipped.push((name, Skipped::NoElevation));
             continue;
@@ -572,9 +641,9 @@ pub(crate) fn catalogue_file(stations: &[CatalogueStation]) -> serde_json::Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMON_NAMES, Catalogue, Skipped, catalogue, catalogue_file, slug_of};
+    use super::{COMMON_NAMES, Catalogue, EXCLUDED, Skipped, catalogue, catalogue_file, slug_of};
     use std::collections::BTreeMap;
-    use ubac_core::stations::FIRST_STATIONS;
+    use ubac_core::stations::{FIRST_STATIONS, STATIONS};
 
     /// The lock of the slugs of the repository, as `make stations` last wrote it.
     const LOCK: &str = include_str!("../../../data/slugs.json");
@@ -602,7 +671,7 @@ mod tests {
             .iter()
             .map(|(source, slug)| ((*source).to_owned(), (*slug).to_owned()))
             .collect();
-        catalogue(dump.as_bytes(), &["FR", "ES"], &lock).expect("should read the ski areas")
+        catalogue(dump.as_bytes(), &["FR", "ES", "CH"], &lock).expect("should read the ski areas")
     }
 
     fn slugs(catalogue: &Catalogue, country: &str) -> Vec<String> {
@@ -701,6 +770,89 @@ mod tests {
             {
                 assert_eq!(first.nom, name, "name of {source}");
             }
+        }
+    }
+
+    // Issue #94: an excluded ski area is no station, and the report names it.
+    #[test]
+    fn excluded_ski_area_is_left_out_and_named() {
+        let sledge_run = area(
+            "Grindelwald - Männlichen (Schlittelpiste)",
+            "CH",
+            "relation/3398479",
+            10.0,
+            "",
+        );
+        let resort = area("Grindelwald First", "CH", "relation/1", 10.0, "");
+
+        let found = read(&[sledge_run, resort], &[]);
+
+        assert_eq!(slugs(&found, "CH"), ["grindelwald-first"]);
+        assert_eq!(
+            found.skipped,
+            [(
+                "Grindelwald - Männlichen (Schlittelpiste)".to_owned(),
+                Skipped::Excluded
+            )]
+        );
+        assert!(
+            !found.slugs.contains_key("openstreetmap:relation/3398479"),
+            "an excluded ski area takes no slug"
+        );
+    }
+
+    // The exclusion follows the own source of a ski area: a ski area that holds an excluded
+    // source beside its own one stays a station. Here OpenSkiData would have merged the two
+    // relations of Rossberg into one ski area, named by the relation that is kept.
+    #[test]
+    fn exclusion_matches_the_own_source_only() {
+        let merged = area("Rossberg Oberwil", "CH", "relation/8156483", 10.0, "").replace(
+            r#"{"type":"openstreetmap","id":"relation/8156483"}"#,
+            r#"{"type":"openstreetmap","id":"relation/8156483"},{"type":"openstreetmap","id":"relation/9216904"}"#,
+        );
+
+        let found = read(&[merged], &[]);
+
+        assert_eq!(slugs(&found, "CH"), ["rossberg-oberwil"]);
+        assert_eq!(
+            found.stations["CH"][0].ski_area,
+            "openstreetmap:relation/8156483"
+        );
+        assert!(found.skipped.is_empty(), "{:?}", found.skipped);
+    }
+
+    // A source in both tables would be named and left out at once; a table out of order hides a
+    // source written twice.
+    #[test]
+    fn common_names_and_exclusions_are_sorted_and_apart() {
+        let named: Vec<&str> = COMMON_NAMES.iter().map(|&(source, _)| source).collect();
+        let excluded: Vec<&str> = EXCLUDED.iter().map(|&(source, _)| source).collect();
+
+        for table in [&named, &excluded] {
+            assert!(
+                table.windows(2).all(|pair| pair[0] < pair[1]),
+                "should be sorted without a duplicate: {table:?}"
+            );
+        }
+        for source in &excluded {
+            assert!(!named.contains(source), "named and excluded: {source}");
+        }
+        for (source, reason) in EXCLUDED {
+            assert!(!reason.trim().is_empty(), "no reason for {source}");
+        }
+    }
+
+    // The catalogue files of the site were written with the exclusions: no station of the site
+    // stands for an excluded ski area.
+    #[test]
+    fn no_station_of_the_site_is_an_excluded_ski_area() {
+        for station in STATIONS.iter() {
+            let ski_area = station.ski_area.as_deref().unwrap_or_default();
+            assert!(
+                EXCLUDED.iter().all(|&(source, _)| source != ski_area),
+                "{} is excluded: {ski_area}",
+                station.slug
+            );
         }
     }
 

@@ -72,6 +72,7 @@ catalogue! {
     country_place, country_weather, detail_unavailable, detail_no_fresh, detail_fresh,
     detail_no_ground, detail_ground, unit_expected, unit_on_ground, ground_short, fresh_short,
     card_overline, count_one, count_other, sorted_by, no_match, map_note, map_unsupported,
+    region_other, region_count_one, region_count_other,
     // Resort page.
     resort_title, resort_description, resort_description_both, back_to_country, forecast_around,
     forecast_at_both, at_altitude, same_at_both, fresh_today, max_wind,

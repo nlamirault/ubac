@@ -2,17 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The page of a country: its bulletin for one measure on one day, the stations sorted by that
-//! measure, and the links to the other measures and days.
+//! measure and grouped by region, and the links to the other measures and days.
 use super::frame::{Frame, MAP_PATH, localized};
 use super::home::{RIBBON_STATIONS, Tag, country_codes};
 use super::milliers;
+use super::search::folded;
 use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse};
 use crate::format::{
     highest, highest_first, leads, long_day, number, short_day, signed, sky, temperatures, weekday,
 };
 use crate::i18n::{Lang, Messages, fill, messages, plural};
 use askama::Template;
-use ubac_core::stations::{Station, country_name};
+use std::collections::BTreeMap;
+use ubac_core::stations::{Station, country_name, region_name};
 
 /// The two measures of a bulletin: the chosen one drives the figure, the list and the map.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -213,6 +215,65 @@ pub(super) struct Card<'a> {
     pub(super) wind: String,
 }
 
+/// The stations of one region of a country page, under the name of the region.
+#[derive(Debug, PartialEq)]
+pub(super) struct Group<'a> {
+    /// Identifier of the group in the page, a link target: `region-ch-vs`, or `region-other`
+    /// for the stations without a region.
+    pub(super) anchor: String,
+    /// Name of the region in the language of the page.
+    pub(super) name: &'a str,
+    /// Number of stations of the group, such as `45 stations`.
+    pub(super) count: String,
+    /// The cards of the stations, in the order of the whole list.
+    pub(super) cards: Vec<Card<'a>>,
+}
+
+/// The cards of `listed`, cut into one group per region (issue #94): the regions in the
+/// alphabetical order of their name in `lang`, whatever the case and the accents, and the
+/// stations without a region last. Each group keeps the order of `listed`.
+fn groups<'a>(
+    lang: Lang,
+    listed: &[&Bulletin<'a>],
+    day: usize,
+    measure: Measure,
+) -> Vec<Group<'a>> {
+    let t = messages(lang);
+    let mut by_region: BTreeMap<Option<&'a str>, Vec<Card<'a>>> = BTreeMap::new();
+    for station in listed {
+        let card = Card::new(lang, station.station, &station.jours[day], measure);
+        by_region
+            .entry(station.station.region.as_deref())
+            .or_default()
+            .push(card);
+    }
+    let mut groups: Vec<(bool, String, Group<'a>)> = by_region
+        .into_iter()
+        .map(|(region, cards)| {
+            let count = cards.len();
+            let (anchor, name) = region.map_or_else(
+                || ("region-other".to_owned(), t.region_other),
+                |code| {
+                    let anchor = format!("region-{}", code.to_ascii_lowercase());
+                    (anchor, region_name(lang, code))
+                },
+            );
+            let group = Group {
+                anchor,
+                name,
+                count: fill(
+                    plural(lang, count, t.region_count_one, t.region_count_other),
+                    &[("count", &count.to_string())],
+                ),
+                cards,
+            };
+            (region.is_none(), folded(name), group)
+        })
+        .collect();
+    groups.sort_by(|a, b| (a.0, &a.1, &a.2.anchor).cmp(&(b.0, &b.1, &b.2.anchor)));
+    groups.into_iter().map(|(_, _, group)| group).collect()
+}
+
 /// The figures and lists of a country page, when Open-Meteo answered.
 #[derive(Debug)]
 struct Figures<'a> {
@@ -231,7 +292,8 @@ struct Figures<'a> {
     count: String,
     /// The end of `count`, which the search script writes again after a new number.
     sorted_by: String,
-    cards: Vec<Card<'a>>,
+    /// The cards, sorted by the measure and grouped by region.
+    groups: Vec<Group<'a>>,
     map_note: String,
 }
 
@@ -456,10 +518,7 @@ impl<'a> Figures<'a> {
                 &[("count", &count.to_string()), ("sorted", &sorted_by)],
             ),
             sorted_by,
-            cards: listed
-                .into_iter()
-                .map(|station| Card::new(lang, station.station, &station.jours[day], measure))
-                .collect(),
+            groups: groups(lang, &listed, day, measure),
             map_note: fill(
                 t.map_note,
                 &[("measure", measure.name(t)), ("day", weekday(lang, date))],
@@ -535,11 +594,11 @@ impl<'a> CountryPage<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Choice, CountryPage, Figures, Measure, detail};
+    use super::{Card, Choice, CountryPage, Figures, Measure, detail, groups};
     use crate::forecast::tests_support::{bulletins_of, day, three_bulletins, three_stations};
-    use crate::forecast::{FORECAST_DAYS, Jour, Reponse};
+    use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse};
     use crate::i18n::Lang;
-    use ubac_core::stations::STATIONS;
+    use ubac_core::stations::{STATIONS, Station, lire_stations, station_par_slug};
 
     const FRESH: Measure = Measure::Fresh;
     const GROUND: Measure = Measure::Ground;
@@ -550,6 +609,19 @@ mod tests {
 
     fn figures<'a>(bulletins: &Reponse<'a>, measure: Measure, day: usize) -> Figures<'a> {
         Figures::new(Lang::Fr, "fr", bulletins, choice(measure, day)).expect("should hold the day")
+    }
+
+    /// The cards of every group, in the order of the page.
+    fn cards<'v, 'a>(view: &'v Figures<'a>) -> Vec<&'v Card<'a>> {
+        view.groups.iter().flat_map(|group| &group.cards).collect()
+    }
+
+    /// The card of the station `name`.
+    fn card_of<'v, 'a>(view: &'v Figures<'a>, name: &str) -> &'v Card<'a> {
+        cards(view)
+            .into_iter()
+            .find(|card| card.name == name)
+            .unwrap_or_else(|| panic!("no card for {name}"))
     }
 
     /// One day for the three stations, in the order of `three_stations`.
@@ -647,7 +719,7 @@ mod tests {
 
         let view = figures(&bulletins, FRESH, 0);
 
-        let listed: Vec<&str> = view.cards.iter().map(|card| card.name).collect();
+        let listed: Vec<&str> = cards(&view).iter().map(|card| card.name).collect();
         let ribbon: Vec<&str> = view.ribbon.iter().map(|tag| tag.name).collect();
         assert_eq!(
             listed,
@@ -673,7 +745,7 @@ mod tests {
         let ground = figures(&bulletins, GROUND, 0);
 
         let names = |view: &Figures<'_>| -> Vec<String> {
-            view.cards
+            cards(view)
                 .iter()
                 .map(|card| format!("{} {}", card.name, card.marker))
                 .collect()
@@ -711,8 +783,7 @@ mod tests {
         let fresh = figures(&bulletins, FRESH, 0);
         let ground = figures(&bulletins, GROUND, 0);
 
-        let card = &fresh.cards[0];
-        assert_eq!(card.name, "Gourette");
+        let card = card_of(&fresh, "Gourette");
         assert_eq!(card.href, "/fr/resort/gourette");
         assert_eq!((card.lat, card.lon), (42.958, -0.333));
         assert_eq!(card.figure, "+12");
@@ -726,8 +797,7 @@ mod tests {
         );
         assert_eq!(card.temperatures, "-4 / 3 °C");
         assert_eq!(card.wind, "25 km/h");
-        let card = &ground.cards[0];
-        assert_eq!(card.name, "Gourette");
+        let card = card_of(&ground, "Gourette");
         assert_eq!(card.figure, "1\u{202f}234");
         assert_eq!(card.unit, "cm au sol");
         assert_eq!(card.marker, "1\u{202f}234 cm");
@@ -735,7 +805,7 @@ mod tests {
             (card.other_name, card.other.as_str()),
             ("Fraîche", "+12 cm")
         );
-        assert_eq!(fresh.cards[2].sky, "–");
+        assert_eq!(card_of(&fresh, "Baqueira Beret").sky, "–");
     }
 
     #[test]
@@ -921,5 +991,105 @@ mod tests {
             );
         }
         assert!(CountryPage::new(Lang::Fr, &STATIONS, "zz", "", Choice::default(), None).is_none());
+    }
+
+    // Issue #94: the regions come in the alphabetical order of their name in the language of
+    // the page, whatever the accents: "Ávila" comes between "Aragón" and "Barcelona", where the
+    // order of the bytes would put it last. A station without a region comes last, and each
+    // group keeps the order of the list.
+    #[test]
+    fn stations_are_grouped_by_region_in_alphabetical_order() {
+        let nowhere = lire_stations(
+            r#"[{"slug": "nowhere", "nom": "Nowhere", "pays": "ES", "lat": 1.0, "lon": 1.0, "alt": 1000}]"#,
+        )
+        .expect("should read the station");
+        let mut stations: Vec<&Station> = [
+            "nowhere",
+            "masella",
+            "la-covatilla",
+            "la-molina",
+            "javalambre",
+        ]
+        .into_iter()
+        .filter_map(station_par_slug)
+        .collect();
+        stations.insert(0, &nowhere[0]);
+        let bulletins: Vec<Bulletin<'_>> = stations
+            .iter()
+            .map(|station| Bulletin {
+                station,
+                jours: vec![day(Some(50.0), Some(2.0), Some(0))],
+            })
+            .collect();
+        let listed: Vec<&Bulletin<'_>> = bulletins.iter().collect();
+
+        let spanish = groups(Lang::Es, &listed, 0, FRESH);
+        let french = groups(Lang::Fr, &listed, 0, FRESH);
+
+        let found: Vec<(&str, &str, &str, Vec<&str>)> = spanish
+            .iter()
+            .map(|group| {
+                let names = group.cards.iter().map(|card| card.name).collect();
+                (
+                    group.anchor.as_str(),
+                    group.name,
+                    group.count.as_str(),
+                    names,
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("region-es-ar", "Aragón", "1 estación", vec!["Javalambre"]),
+                ("region-es-av", "Ávila", "1 estación", vec!["La Covatilla"]),
+                (
+                    "region-es-b",
+                    "Barcelona",
+                    "2 estaciones",
+                    vec!["Masella", "La Molina"]
+                ),
+                (
+                    "region-other",
+                    "Otras estaciones",
+                    "1 estación",
+                    vec!["Nowhere"]
+                ),
+            ]
+        );
+        let names: Vec<&str> = french.iter().map(|group| group.name).collect();
+        assert_eq!(names, ["Aragon", "Ávila", "Barcelone", "Autres stations"]);
+    }
+
+    // The Swiss page lists its 292 stations in the 23 cantons of the catalogue, every station
+    // once.
+    #[test]
+    fn swiss_page_groups_its_stations_by_canton() {
+        let swiss: Vec<&'static Station> = STATIONS
+            .iter()
+            .filter(|station| station.pays == "CH")
+            .collect();
+        let bulletins = bulletins_of(
+            &swiss,
+            &["2026-12-21"],
+            &vec![day(Some(80.0), Some(5.0), Some(71)); swiss.len()],
+        );
+
+        let view = Figures::new(Lang::En, "ch", &bulletins, Choice::default())
+            .expect("should hold the day");
+
+        assert_eq!(view.groups.len(), 23);
+        assert_eq!(cards(&view).len(), 292);
+        assert_eq!(view.station_count, 292);
+        let names: Vec<&str> = view.groups.iter().map(|group| group.name).collect();
+        assert_eq!(names.first(), Some(&"Aargau"));
+        assert_eq!(names.last(), Some(&"Zürich"));
+        let valais = view
+            .groups
+            .iter()
+            .find(|group| group.anchor == "region-ch-vs")
+            .expect("should have a group for Valais");
+        assert_eq!(valais.name, "Valais");
+        assert_eq!(valais.count, format!("{} resorts", valais.cards.len()));
     }
 }

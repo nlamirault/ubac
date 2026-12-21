@@ -11,17 +11,14 @@ stores them, and the site reads what was stored. The cost at Open-Meteo is then 
 day, whatever the traffic. Before, every page view could ask, and the quota of the free tier depended on the
 visitors.
 
-- **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 8
-  requests for the 269 stations of 2026-12-21.
+- **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 16
+  requests for the 561 stations of 2026-12-21.
 - **What it reads**: nothing but Open-Meteo. The altitudes of a station are the bottom and the top of its pistes that
   the station holds (see [Two altitudes for one resort](#two-altitudes-for-one-resort)), never its domain file.
 - **What it stores**: `bulletins.json`, the bulletins of every station, and `stations/{slug}.json`, the answer of
   `/api/forecast/{slug}`. Each holds the time its forecasts were received.
-- **In production** the Worker runs the pass from a Cron Trigger and stores into the R2 bucket `ubac-forecasts`: one
-  object per station and one for the bulletins, 270 operations on R2 for 269 stations. A Worker on the Free plan may
-  make 1 000 requests to Cloudflare services in one invocation (developers.cloudflare.com/workers/platform/limits/,
-  read on 2026-12-21). Before, the pass also read the domain file of each station without an embedded one from R2:
-  528 operations, and about 1 120 with the 296 stations of Switzerland.
+- **In production** the Worker runs the pass from a Cron Trigger and stores into the R2 bucket `ubac-forecasts`, one
+  object per station and one for the bulletins (see [The quota](#the-quota)).
   Three passes a day: 03:00, 11:00 and 17:00 UTC, which is 04:00, 12:00 and 18:00 in Paris in winter, and one hour
   later in summer. A cron expression knows no daylight saving, and winter is the ski season.
 - **Locally** `make forecasts` runs the same pass and writes `.cache/forecasts`, which the local server reads.
@@ -39,9 +36,15 @@ at the day before: every day is written with its date.
 Open-Meteo counts the free tier in calls: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute",
 where each location is a call and "more than 10 weather variables or … more than 2 weeks for a single location are
 considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location of the
-bulletins is one call and a location of a resort, with its 13 variables, 1.3: with the 269 resorts of France,
-Andorra and Spain, a pass is at most about 970 calls, and three passes about 2 900 a day. The pass spaces its
-requests so that no minute holds 600 calls, and lasts a little over two minutes.
+bulletins is one call and a location of a resort, with its 13 variables, 1.3: with the 561 resorts of France,
+Andorra, Spain and Switzerland, a pass is at most about 2 020 calls, and three passes about 6 060 a day. The pass
+spaces its requests so that no minute holds 600 calls, and lasts about four and a half minutes.
+
+Cloudflare counts too. A pass writes one object per resort and one for the bulletins: with 561 resorts, 562
+operations on R2 in one invocation. The Free plan of Workers allows 1 000 "subrequests to internal services" an
+invocation, and the Paid plan 10 000 (developers.cloudflare.com/workers/platform/limits/, read on 2026-12-21). The
+pass reads the altitudes from the stations, never from R2 (issue #101). When it read the domain file of each resort
+without an embedded one, it made 1 112 operations, over the limit of the Free plan.
 
 Workers share their outgoing addresses, and the terms answer that: "Consider using Cloudflare Workers, as we apply
 limits per Cloudflare user". The free tier is for non-commercial use. The stations of a continent would need more
@@ -73,7 +76,7 @@ that. On 2026-12-17 the eleven embedded domain files span 624 m (La Pierre Saint
 The bottom and the top are the `bottom_m` and the `top_m` that `make stations` writes into each station of the
 catalogue, from the same computation as its domain file, and that a station of `data/stations.json` takes from its
 station of the catalogue: see [Ski domains](ski-domains.md#the-figures-travel-with-the-station). With the figures of
-the dump built on 2026-12-16, 215 of the 269 stations are asked at both ends, and 54 at their reference altitude.
+the dump built on 2026-12-16, 407 of the 561 stations are asked at both ends, and 154 at their reference altitude.
 
 ## What `elevation` changes is not documented
 

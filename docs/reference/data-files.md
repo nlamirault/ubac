@@ -10,11 +10,12 @@ The files of `data/`, which are committed, and of `.cache/`, which git ignores.
 | `data/domains/{slug}.json`                         | `make domains`           | `ubac-web`                                     | the domain of a station of `data/stations.json` |
 | `data/pays.json`                                   | from the Unicode CLDR    | `ubac-core`                                    | French names of the countries                   |
 | `data/countries-en.json`, `data/countries-es.json` | from the Unicode CLDR    | `ubac-core`                                    | English and Spanish names of the countries      |
+| `data/regions-{lang}.json`                         | from the Unicode CLDR    | `ubac-core`                                    | names of the regions, in `fr`, `en` and `es`    |
 | `.cache/openskidata/`                              | the generator            | no                                             | the OpenSkiData dump and its markers            |
 | `.cache/domains/{slug}.json`                       | `make domains-catalogue` | no                                             | the domain of every station of the catalogue    |
 
-On this branch `CATALOGUES` holds `data/stations/fr.json`, `data/stations/ad.json` and `data/stations/es.json`:
-France, Andorra and Spain.
+On this branch `CATALOGUES` holds `data/stations/fr.json`, `data/stations/ad.json`, `data/stations/es.json` and
+`data/stations/ch.json`: France, Andorra, Spain and Switzerland.
 
 ## Station
 
@@ -45,9 +46,9 @@ area has no downhill piste or no lift in operation has none.
 `region`, `ski_area` and the figures are read and never written: the answers of `/api/stations` do not hold them.
 
 The list of the site, `STATIONS`, is the stations of `data/stations.json` followed by those of each catalogue. A
-station of a catalogue is left out when a station before it has its slug or its `ski_area`. When a station before it
-has its `ski_area` and no figure, it takes the figures of the station of the catalogue: this is how each station of
-`data/stations.json` gets its own.
+station of a catalogue is left out when a station before it has its slug or its `ski_area`. A station of
+`data/stations.json` takes from the catalogue station of its `ski_area` the `region` it lacks, as a country page groups
+its stations by region, and the figures it lacks: this is how each station of `data/stations.json` gets its own.
 
 Example, the line of Gourette in `data/stations/fr.json`:
 
@@ -64,6 +65,32 @@ Example, the line of Gourette in `data/stations/fr.json`:
   "openstreetmap:relation/10183583": "gurtis"
 }
 ```
+
+## Region names
+
+`data/regions-fr.json`, `data/regions-en.json` and `data/regions-es.json` are one object each: each member is the
+ISO 3166-2 code of a region of a country of `CATALOGUES`, and its value the name of the region in that language. A
+country page names its region groups with them.
+
+```json
+{
+  "CH-VS": "Valais"
+}
+```
+
+| File                   | Source                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `data/regions-en.json` | `cldr-subdivisions-full/subdivisions/en/en.json` of [cldr-json](https://github.com/unicode-org/cldr-json) 49.0.0 |
+| `data/regions-fr.json` | `common/subdivisions/fr.xml` of [CLDR](https://github.com/unicode-org/cldr), tag `release-49`                    |
+| `data/regions-es.json` | `common/subdivisions/es.xml` of the same tag                                                                     |
+
+CLDR writes the code `CH-VS` as `chvs`. cldr-json leaves out the French and Spanish names, which CLDR holds as
+provisional, so they come from the XML. Three changes are made to a CLDR name:
+
+- The generic word that opens it is dropped, with its article: "canton de Berne" is written "Berne", "Provincia de
+  Huesca" "Huesca". An article that is part of the name stays: "La Corogne".
+- The `²` with which CLDR tells apart two subdivisions of one name is dropped: "La Rioja²" is written "La Rioja".
+- The first letter is a capital.
 
 ## Domain file
 
@@ -125,11 +152,11 @@ The dump is read at `https://tiles.openskimap.org/geojson`, and its build time i
 
 ## Licenses
 
-| Files                                                | License                                                             | Credit                                                   |
-| ---------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------- |
-| `data/domains/`, `data/stations/`, `data/slugs.json` | [Open Database License](https://opendatacommons.org/licenses/odbl/) | © OpenStreetMap contributors, OpenSkiMap.org, Skimap.org |
-| `data/pays.json`, `data/countries-*.json`            | [Unicode License v3](https://www.unicode.org/license.txt)           | © Unicode, Inc.                                          |
-| the rest of the repository                           | Apache License 2.0                                                  |                                                          |
+| Files                                                            | License                                                             | Credit                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------- |
+| `data/domains/`, `data/stations/`, `data/slugs.json`             | [Open Database License](https://opendatacommons.org/licenses/odbl/) | © OpenStreetMap contributors, OpenSkiMap.org, Skimap.org |
+| `data/pays.json`, `data/countries-*.json`, `data/regions-*.json` | [Unicode License v3](https://www.unicode.org/license.txt)           | © Unicode, Inc.                                          |
+| the rest of the repository                                       | Apache License 2.0                                                  |                                                          |
 
 ## Related
 
