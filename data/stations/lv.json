@@ -1,5 +1,5 @@
 [
-  {"slug":"milzkalns","nom":"Milzkalns","pays":"LV","region":"LV-029","lat":57.002,"lon":23.206,"alt":90,"ski_area":"openstreetmap:way/1386987045","km":{"novice":0.663,"easy":0.652,"intermediate":0.308,"advanced":0.221,"remontee":1.706},"bottom_m":69,"top_m":110,"lifts":10,"dump_built_at":"2026-12-16T23:43:57.227Z"},
-  {"slug":"ozolkalns","nom":"Ozolkalns","pays":"LV","region":"LV-008","lat":57.295,"lon":25.223,"alt":65,"ski_area":"skimap.org:17506","km":{"novice":0.202,"easy":0.808,"advanced":0.416,"autre":1.007,"remontee":2.4},"bottom_m":28,"top_m":103,"lifts":8,"dump_built_at":"2026-12-16T23:43:57.227Z"},
-  {"slug":"riekstukalns","nom":"Riekstukalns","pays":"LV","region":"LV-013","lat":56.775,"lon":24.402,"alt":59,"ski_area":"skimap.org:14040","km":{"autre":4.231,"remontee":3.896},"bottom_m":37,"top_m":82,"lifts":20,"dump_built_at":"2026-12-16T23:43:57.227Z"}
+  {"slug":"milzkalns","nom":"Milzkalns","pays":"LV","region":"LV-029","lat":57.002,"lon":23.206,"alt":90,"ski_area":"openstreetmap:way/1386987045","km":{"novice":0.663,"easy":0.652,"intermediate":0.308,"advanced":0.221,"remontee":1.706},"bottom_m":69,"top_m":110,"lifts":10,"dump_built_at":"2026-12-21T06:20:22.716Z"},
+  {"slug":"ozolkalns","nom":"Ozolkalns","pays":"LV","region":"LV-008","lat":57.295,"lon":25.223,"alt":65,"ski_area":"skimap.org:17506","km":{"novice":0.202,"easy":0.808,"advanced":0.416,"autre":1.007,"remontee":2.4},"bottom_m":28,"top_m":103,"lifts":8,"dump_built_at":"2026-12-21T06:20:22.716Z"},
+  {"slug":"riekstukalns","nom":"Riekstukalns","pays":"LV","region":"LV-013","lat":56.775,"lon":24.402,"alt":59,"ski_area":"skimap.org:14040","km":{"autre":4.231,"remontee":3.896},"bottom_m":37,"top_m":82,"lifts":20,"dump_built_at":"2026-12-21T06:20:22.716Z"}
 ]

@@ -2338,7 +2338,7 @@ mod tests {
         assert!(!page.contains("récupérée"), "a date without a fetch time");
     }
 
-    // The figures of the stations come from the dump built at 2026-12-16T23:43:57.227Z.
+    // The figures of the stations come from the dump built at 2026-12-21T06:20:22.716Z.
     #[test]
     fn domain_is_dated_by_its_dump_in_each_language() {
         let domain = domain_figures("gourette");
@@ -2351,13 +2351,13 @@ mod tests {
         assert_eq!(
             sentences.each_ref().map(Option::as_deref),
             [
-                Some("Export OpenSkiData du 16 décembre 2026 (UTC)."),
-                Some("OpenSkiData export of 16 December 2026 (UTC)."),
-                Some("Exportación de OpenSkiData del 16 de diciembre de 2026 (UTC)."),
+                Some("Export OpenSkiData du 21 décembre 2026 (UTC)."),
+                Some("OpenSkiData export of 21 December 2026 (UTC)."),
+                Some("Exportación de OpenSkiData del 21 de diciembre de 2026 (UTC)."),
             ]
         );
         assert!(
-            page.contains("(ODbL), Skimap.org. Export OpenSkiData du 16 décembre 2026 (UTC).</p>"),
+            page.contains("(ODbL), Skimap.org. Export OpenSkiData du 21 décembre 2026 (UTC).</p>"),
             "the date follows the sources of the domain"
         );
     }
