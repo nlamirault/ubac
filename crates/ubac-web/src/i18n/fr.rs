@@ -76,6 +76,11 @@ pub(super) const MESSAGES: Messages = Messages {
     catalogue_overline: "Catalogue des domaines",
     map_overline: "Carte OpenSnowMap",
     map_loading: "Chargement de la carte…",
+    map_fullscreen: "Carte en plein écran",
+    map_fullscreen_exit: "Quitter le plein écran",
+    map_two_fingers: "Déplacez la carte avec deux doigts, ou passez-la en plein écran.",
+    map_ctrl_scroll: "Ctrl + molette pour zoomer sur la carte",
+    map_cmd_scroll: "⌘ + molette pour zoomer sur la carte",
 
     home_title: "Ubac : toutes les stations de ski, piste par piste",
     home_description: "Ubac réunit les stations de ski, leurs prévisions de neige sur 7 jours et leurs cartes des pistes, à partir de données ouvertes.",

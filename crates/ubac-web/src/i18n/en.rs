@@ -76,6 +76,11 @@ pub(super) const MESSAGES: Messages = Messages {
     catalogue_overline: "Ski area catalogue",
     map_overline: "OpenSnowMap map",
     map_loading: "Loading the map…",
+    map_fullscreen: "Full screen map",
+    map_fullscreen_exit: "Exit full screen",
+    map_two_fingers: "Move the map with two fingers, or open it full screen.",
+    map_ctrl_scroll: "Ctrl + scroll to zoom the map",
+    map_cmd_scroll: "⌘ + scroll to zoom the map",
 
     home_title: "Ubac: every ski resort, piste by piste",
     home_description: "Ubac brings together ski resorts, their 7-day snow forecasts and their piste maps, all from open data.",
