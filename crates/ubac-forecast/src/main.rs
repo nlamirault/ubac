@@ -49,6 +49,15 @@ impl Services for Local {
         Ok(())
     }
 
+    async fn load(&self, key: String) -> Result<Option<String>> {
+        let path = self.directory.join(&key);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error).with_context(|| format!("should read {}", path.display())),
+        }
+    }
+
     async fn pause(&self, duration: Duration) {
         tokio::time::sleep(duration).await;
     }
@@ -75,7 +84,7 @@ async fn main() -> Result<()> {
         .iter()
         .map(|station| Target {
             station,
-            altitudes: Some(Altitudes::for_station(station)),
+            altitudes: Altitudes::for_station(station),
         })
         .collect();
     let local = Local {

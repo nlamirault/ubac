@@ -75,6 +75,17 @@ impl Altitudes {
             Self::BottomAndTop { bottom, top } => vec![(Level::Bottom, bottom), (Level::Top, top)],
         }
     }
+
+    /// The level the bulletins read, and its altitude: the top of the pistes when the station
+    /// is asked at both ends, its only level otherwise (issue #114). The new snow of the week
+    /// and the strong wind mark of the station page also come from the top.
+    #[must_use]
+    pub const fn bulletin(self) -> (Level, u32) {
+        match self {
+            Self::Reference(altitude) => (Level::Reference, altitude),
+            Self::BottomAndTop { top, .. } => (Level::Top, top),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -129,6 +140,17 @@ mod tests {
             );
         }
         assert_eq!(REFERENCE.levels(), [(Level::Reference, 1800)]);
+    }
+
+    // Issue #114: the bulletins read the top of a station asked at both ends, one of the
+    // levels of its request.
+    #[test]
+    fn bulletins_read_the_top_or_the_only_level() {
+        assert_eq!(GOURETTE_ENDS.bulletin(), (Level::Top, 2455));
+        assert_eq!(REFERENCE.bulletin(), (Level::Reference, 1800));
+        for altitudes in [GOURETTE_ENDS, REFERENCE] {
+            assert!(altitudes.levels().contains(&altitudes.bulletin()));
+        }
     }
 
     // Issue #101: the altitudes are those the station holds, the figures of its domain file;

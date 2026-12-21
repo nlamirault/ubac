@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! What Open-Meteo is asked and what it answers: the two queries of the site, the URL of a
-//! request, and the types an answer is read into. Nothing here opens a socket: a caller fetches
+//! What Open-Meteo is asked and what it answers: the query of the site, the URL of a request,
+//! and the types an answer is read into. Nothing here opens a socket: a caller fetches
 //! the body of a URL and passes it in, so every function is tested on recorded answers.
 use crate::bulletins::Jour;
 use serde::{Deserialize, Serialize};
@@ -19,8 +19,9 @@ pub struct Forecast {
     /// writes the time of the fetch with it, without a time zone database.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub utc_offset_seconds: Option<i32>,
-    /// Conditions at the time of the answer. Only the station query asks for them: the answer to
-    /// the query of the bulletins has none, and none is written back.
+    /// Conditions at the time of the answer. The query of the site asks for them; an answer
+    /// without them, such as the recorded answers of the former query of the bulletins, is read
+    /// all the same, and none is written back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current: Option<Current>,
     /// The hourly series.
@@ -174,27 +175,24 @@ pub fn parse_forecasts(body: &str, expected: usize) -> Result<Vec<Forecast>, For
 /// a stand-in and never reach Open-Meteo.
 pub const FORECAST_ENDPOINT: &str = "https://api.open-meteo.com/v1/forecast";
 
-/// Number of days of a forecast, today included: the `forecast_days` of the query of the bulletins.
-/// A country page has one address per day, counted from today under this number.
+/// Number of days of the bulletins, today included: a pass keeps the first days of each answer
+/// (issue #114). A country page has one address per day, counted from today under this number.
 pub const FORECAST_DAYS: usize = 7;
 
-/// What the request of the bulletins asks for (the country pages, the home page, the map and
-/// /api/stations): the series read into [`Jour`], over 7 days, each location in its own time zone.
-pub(crate) const FORECAST_PARAMETERS: &str = "hourly=snow_depth\
-    &daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-    &forecast_days=7&timezone=auto";
-
 /// Number of days of the forecast of a station page, today included: the `forecast_days` of
-/// the station query. Open-Meteo allows up to 16 (open-meteo.com/en/docs, read on
-/// 2026-12-16). The days past [`FORECAST_DAYS`] are shown apart, as less certain.
+/// the query. Open-Meteo allows up to 16 (open-meteo.com/en/docs, read on 2026-12-16). The days
+/// past [`FORECAST_DAYS`] are shown apart, as less certain.
 pub const STATION_FORECAST_DAYS: usize = 14;
 
-/// What the request of a station page asks for: the series of the bulletins, with the current
-/// conditions, the gusts and the altitude of the 0 °C level, over 14 days. Names and units were
-/// read in the Open-Meteo documentation on 2026-12-16: `wind_gusts_10m` and `wind_gusts_10m_max`
-/// in km/h, `freezing_level_height` in metres above sea level, hourly only.
+/// What a pass asks Open-Meteo for each location, the only query of the site: the series the
+/// bulletins read into [`Jour`], with the current conditions, the gusts and the altitude of the
+/// 0 °C level, over 14 days, each location in its own time zone. The bulletins (the country
+/// pages, the home page, the map and /api/stations) take the first [`FORECAST_DAYS`] days of
+/// it: they have no query of their own since issue #114. Names and units were read in the
+/// Open-Meteo documentation on 2026-12-16: `wind_gusts_10m` and `wind_gusts_10m_max` in km/h,
+/// `freezing_level_height` in metres above sea level, hourly only.
 ///
-/// The request holds one location, or two for a station asked at both ends of its pistes: see
+/// A station is one location, or two when it is asked at both ends of its pistes: see
 /// [`crate::Altitudes`]. The documentation names no variable that `elevation` adjusts ("the elevation
 /// used for statistical downscaling", which also "effects which grid-cell is selected", read on
 /// 2026-12-17). In the answer recorded that day for the bottom and the top of Gourette the two
@@ -204,62 +202,34 @@ pub(crate) const STATION_PARAMETERS: &str = "current=temperature_2m,weather_code
     &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
     &forecast_days=14&timezone=auto";
 
-/// Which of the two requests a forecast URL carries.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Query {
-    /// The seven days of the bulletins, for any number of stations.
-    Bulletins,
-    /// The detailed forecast of one station page.
-    Station,
+/// Number of weather variables of the query: the names of its `current`, `hourly` and `daily`
+/// lists together.
+fn variables() -> usize {
+    STATION_PARAMETERS
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(name, _)| matches!(*name, "current" | "hourly" | "daily"))
+        .map(|(_, names)| names.split(',').count())
+        .sum()
 }
 
-impl Query {
-    /// The query string of the request, after its locations.
-    pub(crate) const fn parameters(self) -> &'static str {
-        match self {
-            Self::Bulletins => FORECAST_PARAMETERS,
-            Self::Station => STATION_PARAMETERS,
-        }
-    }
-
-    /// Number of days the request asks for, today included.
-    const fn days(self) -> usize {
-        match self {
-            Self::Bulletins => FORECAST_DAYS,
-            Self::Station => STATION_FORECAST_DAYS,
-        }
-    }
-
-    /// Number of weather variables the request asks for: the names of its `current`, `hourly`
-    /// and `daily` lists together.
-    fn variables(self) -> usize {
-        self.parameters()
-            .split('&')
-            .filter_map(|pair| pair.split_once('='))
-            .filter(|(name, _)| matches!(*name, "current" | "hourly" | "daily"))
-            .map(|(_, names)| names.split(',').count())
-            .sum()
-    }
-
-    /// How many API calls Open-Meteo counts for one location of the request. "Requests for data
-    /// covering more than 10 weather variables or extending over a period of more than 2 weeks
-    /// for a single location are considered multiple API calls", and "a request for 2 weeks of
-    /// data with 15 weather variables will be calculated as 1.5 API calls"
-    /// (open-meteo.com/en/pricing, "How is one API call defined?", read on 2026-12-17). The
-    /// page does not say whether the `current` variables count: they are counted here, which
-    /// can only overstate the cost. The request of the bulletins is then 1 call a location (6
-    /// variables, 7 days) and the one of a station page 1.3 (13 variables, 14 days).
-    #[must_use]
-    pub fn calls_per_location(self) -> f64 {
-        let ratio = |value: usize, free: usize| (value as f64 / free as f64).max(1.0);
-        ratio(self.variables(), FREE_VARIABLES) * ratio(self.days(), FREE_DAYS)
-    }
+/// How many API calls Open-Meteo counts for one location of the query. "Requests for data
+/// covering more than 10 weather variables or extending over a period of more than 2 weeks for a
+/// single location are considered multiple API calls", and "a request for 2 weeks of data with
+/// 15 weather variables will be calculated as 1.5 API calls" (open-meteo.com/en/pricing, "How
+/// is one API call defined?", read on 2026-12-17). The page does not say whether the `current`
+/// variables count: they are counted here, which can only overstate the cost. A location is
+/// then 1.3 calls (13 variables, 14 days).
+#[must_use]
+pub fn calls_per_location() -> f64 {
+    let ratio = |value: usize, free: usize| (value as f64 / free as f64).max(1.0);
+    ratio(variables(), FREE_VARIABLES) * ratio(STATION_FORECAST_DAYS, FREE_DAYS)
 }
 
-/// Weather variables one API call of Open-Meteo covers: see [`Query::calls_per_location`].
+/// Weather variables one API call of Open-Meteo covers: see [`calls_per_location`].
 const FREE_VARIABLES: usize = 10;
 
-/// Days one API call of Open-Meteo covers: see [`Query::calls_per_location`].
+/// Days one API call of Open-Meteo covers: see [`calls_per_location`].
 const FREE_DAYS: usize = 14;
 
 /// Most locations sent to Open-Meteo in one request. Open-Meteo documents no maximum, but its
@@ -298,29 +268,28 @@ impl Location {
     }
 }
 
-/// URL of the forecast of `locations` at `endpoint` for `query`, the only place where the
-/// Open-Meteo query is written. Latitudes, longitudes and elevations are comma separated lists in
-/// the same order, one entry per location, and Open-Meteo answers in that order. The same point
-/// may be listed twice with two elevations: it is then two locations of the answer.
+/// URL of the forecast of `locations` at `endpoint`, the only place where the Open-Meteo query
+/// is written. Latitudes, longitudes and elevations are comma separated lists in the same order,
+/// one entry per location, and Open-Meteo answers in that order. The same point may be listed
+/// twice with two elevations: it is then two locations of the answer.
 #[must_use]
-pub fn forecast_url(endpoint: &str, locations: &[Location], query: Query) -> String {
+pub fn forecast_url(endpoint: &str, locations: &[Location]) -> String {
     let list =
         |field: fn(&Location) -> String| locations.iter().map(field).collect::<Vec<_>>().join(",");
     format!(
-        "{endpoint}?latitude={}&longitude={}&elevation={}&{}",
+        "{endpoint}?latitude={}&longitude={}&elevation={}&{STATION_PARAMETERS}",
         list(|location| location.lat.to_string()),
         list(|location| location.lon.to_string()),
         list(|location| location.elevation.to_string()),
-        query.parameters(),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        FORECAST_DAYS, FORECAST_ENDPOINT, FORECAST_PARAMETERS, Forecast, ForecastError, Hourly,
-        Location, MAX_LOCATIONS_PER_REQUEST, Query, STATION_FORECAST_DAYS, STATION_PARAMETERS,
-        forecast_url, freezing_level_at_noon, parse_forecasts, snow_depth_at_noon,
+        FORECAST_DAYS, FORECAST_ENDPOINT, Forecast, ForecastError, Hourly, Location,
+        MAX_LOCATIONS_PER_REQUEST, STATION_FORECAST_DAYS, STATION_PARAMETERS, calls_per_location,
+        forecast_url, freezing_level_at_noon, parse_forecasts, snow_depth_at_noon, variables,
     };
     use serde_json::{Value, json};
     use ubac_core::stations::{Station, station_par_slug};
@@ -353,19 +322,46 @@ mod tests {
             .collect()
     }
 
+    // Issue #114: the bulletins are the first days of the answer, so the query asks for at least
+    // the days the country pages link to.
     #[test]
-    fn forecast_request_asks_for_the_days_the_pages_link_to() {
-        assert!(FORECAST_PARAMETERS.contains(&format!("&forecast_days={FORECAST_DAYS}&")));
+    fn query_asks_for_the_days_the_pages_link_to() {
+        assert!(STATION_PARAMETERS.contains(&format!("&forecast_days={STATION_FORECAST_DAYS}&")));
+        const { assert!(FORECAST_DAYS <= STATION_FORECAST_DAYS) };
+    }
+
+    // Issue #114: the bulletins have no query of their own. Every series they read into a day
+    // must stay in the query of the site, whatever is taken out of it to spare calls.
+    #[test]
+    fn query_holds_every_series_of_the_bulletins() {
+        let list = |name: &str| -> Vec<&str> {
+            STATION_PARAMETERS
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .find(|(key, _)| *key == name)
+                .map(|(_, names)| names.split(',').collect())
+                .unwrap_or_default()
+        };
+
+        assert!(list("hourly").contains(&"snow_depth"), "snow on the ground");
+        for series in [
+            "weather_code",
+            "snowfall_sum",
+            "wind_speed_10m_max",
+            "temperature_2m_min",
+            "temperature_2m_max",
+        ] {
+            assert!(list("daily").contains(&series), "{series}");
+        }
+        assert_eq!(list("timezone"), ["auto"], "the days of each station");
     }
 
     // The figures of open-meteo.com/en/pricing, read on 2026-12-17: more than 10 variables or
     // more than two weeks for one location count as more than one call.
     #[test]
-    fn a_location_of_the_bulletins_is_one_call_and_one_of_a_station_page_more() {
-        assert_eq!(Query::Bulletins.variables(), 6);
-        assert_eq!(Query::Station.variables(), 13);
-        assert!((Query::Bulletins.calls_per_location() - 1.0).abs() < 1e-9);
-        assert!((Query::Station.calls_per_location() - 1.3).abs() < 1e-9);
+    fn a_location_is_more_than_one_call() {
+        assert_eq!(variables(), 13);
+        assert!((calls_per_location() - 1.3).abs() < 1e-9);
     }
 
     fn hourly(value: Value) -> Hourly {
@@ -505,46 +501,29 @@ mod tests {
     }
 
     #[test]
-    fn forecast_url_is_the_recorded_request() {
-        let gourette = station_par_slug("gourette").expect("should be a known station");
-
+    fn forecast_url_lists_the_locations_in_their_order() {
         let three: Vec<Location> = three_stations()
             .into_iter()
             .map(Location::reference)
             .collect();
 
-        let one = forecast_url(
-            FORECAST_ENDPOINT,
-            &[Location::reference(gourette)],
-            Query::Bulletins,
-        );
-        let three = forecast_url(FORECAST_ENDPOINT, &three, Query::Bulletins);
+        let three = forecast_url(FORECAST_ENDPOINT, &three);
 
-        assert_eq!(
-            one,
-            "https://api.open-meteo.com/v1/forecast?latitude=42.958&longitude=-0.333&elevation=1800\
-             &hourly=snow_depth\
-             &daily=weather_code,snowfall_sum,wind_speed_10m_max,temperature_2m_min,temperature_2m_max\
-             &forecast_days=7&timezone=auto"
-        );
         assert!(
-            three.contains(
-                "?latitude=42.978,42.958,42.699&longitude=-0.75,-0.333,0.935\
-                 &elevation=1850,1800,2000&hourly="
+            three.starts_with(
+                "https://api.open-meteo.com/v1/forecast\
+                 ?latitude=42.978,42.958,42.699&longitude=-0.75,-0.333,0.935\
+                 &elevation=1850,1800,2000&current="
             ),
             "{three}"
         );
     }
 
     #[test]
-    fn station_request_is_the_recorded_one_and_leaves_the_bulletins_alone() {
+    fn station_request_is_the_recorded_one() {
         let gourette = station_par_slug("gourette").expect("should be a known station");
 
-        let url = forecast_url(
-            FORECAST_ENDPOINT,
-            &[Location::reference(gourette)],
-            Query::Station,
-        );
+        let url = forecast_url(FORECAST_ENDPOINT, &[Location::reference(gourette)]);
 
         assert_eq!(
             url,
@@ -554,18 +533,6 @@ mod tests {
              &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
              &forecast_days=14&timezone=auto"
         );
-        assert!(STATION_PARAMETERS.contains(&format!("&forecast_days={STATION_FORECAST_DAYS}&")));
-        for extra in [
-            "current=",
-            "wind_gusts",
-            "freezing_level",
-            "forecast_days=14",
-        ] {
-            assert!(
-                !FORECAST_PARAMETERS.contains(extra),
-                "the request of the bulletins asks for {extra}"
-            );
-        }
     }
 
     #[test]
@@ -589,7 +556,7 @@ mod tests {
         let gourette = station_par_slug("gourette").expect("should be a known station");
         let locations = [Location::at(gourette, 1353), Location::at(gourette, 2455)];
 
-        let url = forecast_url(FORECAST_ENDPOINT, &locations, Query::Station);
+        let url = forecast_url(FORECAST_ENDPOINT, &locations);
 
         assert_eq!(
             url,

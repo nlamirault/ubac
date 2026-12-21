@@ -424,7 +424,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            fresh.pins[0].card.overline, "Espagne · vers 2\u{202f}000 m",
+            fresh.pins[0].card.overline, "Espagne · vers 2\u{202f}600 m",
             "a card names its country"
         );
         assert_eq!(fresh.count, "3 stations, triées par neige fraîche, jeudi");

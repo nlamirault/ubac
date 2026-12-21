@@ -937,7 +937,7 @@ mod tests {
             "<div><span>Neige au sol</span><b aria-hidden=\"true\">58<small>cm</small></b></div>",
             "<div><span>Températures</span><b>1 / 10 °C</b></div>",
             "<p id=\"detail\">Aucune chute de neige attendue. Le plus de neige au sol : \
-             Baqueira Beret (Espagne), vers 2\u{202f}000 m. \
+             Baqueira Beret (Espagne), vers 2\u{202f}600 m. \
              <a href=\"/fr/resort/baqueira-beret\">Voir la fiche ›</a></p>",
             "<span>Baqueira Beret<b>58 cm</b></span><span>Gourette<b>20 cm</b></span>",
             "<span class=\"bis\" aria-hidden=\"true\">Baqueira Beret<b>58 cm</b></span>",
@@ -998,7 +998,7 @@ mod tests {
             "<li data-lat=\"42.958\" data-lon=\"-0.333\" data-valeur=\"+0 cm\">\
              <a class=\"station\" href=\"/fr/resort/gourette\"><div class=\"haut\">\
              <b>+0<small>cm attendus</small></b><span>Nuages</span></div>",
-            "<p class=\"surtitre\">France · vers 1\u{202f}800 m</p><h4>Gourette</h4>",
+            "<p class=\"surtitre\">France · vers 2\u{202f}455 m</p><h4>Gourette</h4>",
             "<section class=\"region\" id=\"region-fr-64\">\n<h3 class=\"moyen\">\
              <svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-region\"/></svg>\
              Pyrénées-Atlantiques<span>2 stations</span></h3>",

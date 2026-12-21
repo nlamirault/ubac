@@ -1,8 +1,8 @@
 # Forecasts
 
 The forecasts come from [Open-Meteo](https://open-meteo.com/). This page explains why the site fetches them on a
-schedule, the two requests a pass sends, why a resort is asked at two altitudes, and how the map of every resort
-stays cheap.
+schedule, why one request serves both the resort pages and the bulletins, why a resort is asked at two altitudes,
+and how the map of every resort stays cheap.
 
 ## Fetched on a schedule, never on a page view
 
@@ -11,20 +11,24 @@ stores them, and the site reads what was stored. The cost at Open-Meteo is then 
 day, whatever the traffic. Before, every page view could ask, and the quota of the free tier depended on the
 visitors.
 
-- **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 16
-  requests for the 561 stations of 2026-12-21.
-- **What it reads**: nothing but Open-Meteo. The altitudes of a station are the bottom and the top of its pistes that
-  the station holds (see [Two altitudes for one resort](#two-altitudes-for-one-resort)), never its domain file.
-- **What it stores**: `bulletins.json`, the bulletins of every station, and `stations/{slug}.json`, the answer of
-  `/api/forecast/{slug}`. Each holds the time its forecasts were received.
+- **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 10
+  requests for the 569 stations of 2026-12-21.
+- **What it reads**: Open-Meteo. The altitudes of a station are the bottom and the top of its pistes that the
+  station holds (see [Two altitudes for one resort](#two-altitudes-for-one-resort)), never its domain file. A pass
+  with a failed request also reads the bulletins it is about to replace, and nothing else.
+- **What it stores**: `stations/{slug}.json`, the answer of `/api/forecast/{slug}`, and last `bulletins.json`, the
+  bulletins of every station, read from the same answers. Each holds the time its forecasts were received.
 - **In production** the Worker runs the pass from a Cron Trigger and stores into the R2 bucket `ubac-forecasts`, one
   object per station and one for the bulletins (see [The quota](#the-quota)).
   Three passes a day: 03:00, 11:00 and 17:00 UTC, which is 04:00, 12:00 and 18:00 in Paris in winter, and one hour
   later in summer. A cron expression knows no daylight saving, and winter is the ski season.
 - **Locally** `make forecasts` runs the same pass and writes `.cache/forecasts`, which the local server reads.
 
-A failed pass keeps the pass before. The bulletins are written whole or not at all, and a request that fails
-leaves the stations it held as they were stored. A page then shows the older forecast, and a resort page the time
+A failed pass keeps the pass before. A request that fails leaves the stations it held as they were stored: their
+resort pages keep their forecast, and their days in the bulletins are those of the bulletins before, matched by
+date, so that no station leaves the pages. A day the bulletins before did not hold has no measure, and shows
+dashes. The bulletins are written once, whole, after the resorts: when no request is answered, or when the bulletins
+before cannot be read, they are left as they were. A page then shows the older forecast, and a resort page the time
 it was fetched. Before the first pass, or when what is stored has another `version` than the site reads, a page
 keeps its frame and says that the forecast is unavailable, and the routes answer `503`.
 
@@ -35,13 +39,21 @@ at the day before: every day is written with its date.
 
 Open-Meteo counts the free tier in calls: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute",
 where each location is a call and "more than 10 weather variables or … more than 2 weeks for a single location are
-considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location of the
-bulletins is one call and a location of a resort, with its 13 variables, 1.3: with the 561 resorts of France,
-Andorra, Spain and Switzerland, a pass is at most about 2 020 calls, and three passes about 6 060 a day. The pass
-spaces its requests so that no minute holds 600 calls, and lasts about four and a half minutes.
+considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location, with its
+13 variables over 14 days, is 1.3 calls. The 569 resorts of France, Andorra, Spain and Switzerland are 981
+locations, 412 resorts at two altitudes and 157 at one: a pass is about 1 275 calls, and three passes about 3 826 a
+day. The pass spaces its requests so that no minute holds 600 calls, and lasts about three minutes.
 
-Cloudflare counts too. A pass writes one object per resort and one for the bulletins: with 561 resorts, 562
-operations on R2 in one invocation. The Free plan of Workers allows 1 000 "subrequests to internal services" an
+Until issue #114 the bulletins had a request of their own, every resort once more over seven days: one call a
+resort and a pass, about 5 533 calls a day with the same resorts. With the same share of resorts at two altitudes,
+the free tier now holds about 1 490 resorts, where it held about 1 030; about 1 280, where it held 925, if every
+resort is asked at two altitudes. The test
+`three_passes_over_the_stations_of_the_site_stay_in_the_free_tier` (`crates/ubac-forecast/tests/pass.rs`) pins these
+figures: a new country fails it until they are written again here.
+
+Cloudflare counts too. A pass writes one object per resort and one for the bulletins: with 569 resorts, 570
+operations on R2 in one invocation, and one read more when a request failed. The Free plan of Workers allows 1 000
+"subrequests to internal services" an
 invocation, and the Paid plan 10 000 (developers.cloudflare.com/workers/platform/limits/, read on 2026-12-21). The
 pass reads the altitudes from the stations, never from R2 (issue #101). When it read the domain file of each resort
 without an embedded one, it made 1 112 operations, over the limit of the Free plan.
@@ -50,15 +62,27 @@ Workers share their outgoing addresses, and the terms answer that: "Consider usi
 limits per Cloudflare user". The free tier is for non-commercial use. The stations of a continent would need more
 calls a pass than the free tier gives in an hour: the computation must be done again when a country is added.
 
-## Two requests for two needs
+## One request for two needs
 
-The home page, the country pages, the map of every resort and `/api/stations` share the bulletins: every station at
-its reference altitude, over seven days. One stored object serves them all.
+A resort is asked once a pass: the snow on the ground, the snowfall, the wind, the temperatures and the weather of
+each day, plus the current conditions, the gusts of each day and the altitude of the 0 °C level, over 14 days. Its
+page shows all of it; the days past the first seven are shown apart, as less certain. The days whose gusts go above
+60 km/h are marked as strong wind (`STRONG_GUST_KMH`): the lifts at the top may stop. That threshold is a first
+value, to adjust with use.
 
-A resort is asked with its own query: the series of the bulletins, plus the current conditions,
-the gusts of each day and the altitude of the 0 °C level, over 14 days. The days past the first seven are shown
-apart, as less certain. The days whose gusts go above 60 km/h are marked as strong wind (`STRONG_GUST_KMH`): the
-lifts at the top may stop. That threshold is a first value, to adjust with use.
+The home page, the country pages, the map of every resort and `/api/stations` share the bulletins: every station
+over seven days, one stored object for them all. The pass reads them from the answer of each resort, its first seven
+days:
+
+- **A resort asked at one altitude** gives the bulletins its forecast at that altitude, as the request of the
+  bulletins did.
+- **A resort asked at both ends of its pistes** gives the bulletins its top, where its page reads the new snow of
+  the week and the strong wind mark. The pages write that altitude beside the figures: 2 455 m for Gourette.
+  Before, the bulletins gave its reference altitude, about halfway, and the temperatures of the top are colder.
+
+Before issue #114 the bulletins were a request of their own, every station at its reference altitude, with six
+variables over seven days. The answer of a resort holds every series of it: for a resort asked at one altitude, the
+same point at the same elevation, asked twice.
 
 ## Two altitudes for one resort
 
@@ -76,7 +100,7 @@ that. On 2026-12-17 the eleven embedded domain files span 624 m (La Pierre Saint
 The bottom and the top are the `bottom_m` and the `top_m` that `make stations` writes into each station of the
 catalogue, from the same computation as its domain file, and that a station of `data/stations.json` takes from its
 station of the catalogue: see [Ski domains](ski-domains.md#the-figures-travel-with-the-station). With the figures of
-the dump built on 2026-12-16, 407 of the 561 stations are asked at both ends, and 154 at their reference altitude.
+the dump built on 2026-12-21, 412 of the 569 stations are asked at both ends, and 157 at their reference altitude.
 
 ## What `elevation` changes is not documented
 
