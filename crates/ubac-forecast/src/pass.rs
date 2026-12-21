@@ -71,11 +71,11 @@ pub struct Target<'a> {
 /// window of a minute holds this many calls plus one request at most: 450 and the 130 calls
 /// of a hundred locations of the station query stay under 600.
 ///
-/// With the 234 stations of 2026-12-17, each asked at both ends of its pistes, a pass is 234
-/// calls for the bulletins and at most 608 for the station pages: 842 calls, spread over a
-/// little under two minutes, and 2 526 a day with three passes. A pass does not check the
-/// hourly and the daily limits: the stations of a continent (2 352 for Europe) would need
-/// 8 467 calls a pass, more than the free tier gives in an hour.
+/// With the 269 stations of 2026-12-21 (France, Andorra and Spain), each asked at both ends of
+/// its pistes, a pass is 269 calls for the bulletins and at most 699 for the station pages: 968
+/// calls, spread over a little over two minutes, and 2 904 a day with three passes. A pass does
+/// not check the hourly and the daily limits: the stations of a continent (2 352 for Europe)
+/// would need 8 467 calls a pass, more than the free tier gives in an hour.
 pub const CALLS_PER_MINUTE: f64 = 450.0;
 
 /// How long to wait after a request that cost `calls` before the next one, so that the pass

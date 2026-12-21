@@ -66,6 +66,7 @@ pub static FIRST_STATIONS: LazyLock<Vec<Station>> = LazyLock::new(|| {
 const CATALOGUES: &[&str] = &[
     include_str!("../../../data/stations/fr.json"),
     include_str!("../../../data/stations/ad.json"),
+    include_str!("../../../data/stations/es.json"),
 ];
 
 /// The stations of `first` followed by those of each text of `catalogues` the list does not hold
@@ -388,6 +389,98 @@ mod tests {
         assert_eq!(country_name(Lang::Fr, "ad"), "Andorre");
         assert_eq!(country_name(Lang::En, "AD"), "Andorra");
         assert_eq!(country_name(Lang::Es, "AD"), "Andorra");
+    }
+
+    // Issue #92: the Spanish catalogue is embedded whole, each station with the slug the lock
+    // `data/slugs.json` keeps for its ski area. Baqueira Beret comes first: the station written
+    // by hand stays, and its copy in the catalogue, which has the same slug and ski area, is
+    // left out.
+    #[test]
+    fn spain_catalogue_adds_its_stations() {
+        let expected = [
+            ("baqueira-beret", "openstreetmap:relation/2924735"),
+            ("alto-campoo", "openstreetmap:relation/2641663"),
+            ("astun", "openstreetmap:relation/4631874"),
+            ("boi-taull", "openstreetmap:relation/2928027"),
+            ("candanchu", "openstreetmap:relation/4631868"),
+            ("cerler", "openstreetmap:relation/2927134"),
+            ("espot", "openstreetmap:relation/4638630"),
+            (
+                "estacion-invernal-y-de-montana-san-isidro-sector-cebolledo-y-requejines",
+                "openstreetmap:way/178706604",
+            ),
+            (
+                "estacion-invernal-y-de-montana-san-isidro-sector-riopinos",
+                "openstreetmap:way/808834228",
+            ),
+            (
+                "estacion-invernal-y-de-montana-san-isidro-sector-saliencias",
+                "openstreetmap:way/194973300",
+            ),
+            ("formigal", "openstreetmap:relation/2946764"),
+            ("fuentes-de-invierno", "openstreetmap:way/13424356"),
+            ("javalambre", "openstreetmap:relation/8534686"),
+            ("la-covatilla", "openstreetmap:relation/6416280"),
+            ("la-molina", "openstreetmap:relation/19938694"),
+            ("la-pinilla", "openstreetmap:relation/3545058"),
+            ("leitariegos", "openstreetmap:relation/5583740"),
+            ("manzaneda", "openstreetmap:way/200619909"),
+            ("masella", "openstreetmap:relation/19938775"),
+            ("panticosa", "openstreetmap:relation/3545063"),
+            ("port-aine", "openstreetmap:relation/4638625"),
+            ("port-del-comte", "openstreetmap:way/738136889"),
+            ("rasos-de-peguera", "openstreetmap:relation/3947705"),
+            ("santa-ines", "openstreetmap:relation/3545062"),
+            ("sierra-nevada", "openstreetmap:way/654498540"),
+            ("tavascan", "openstreetmap:relation/5596421"),
+            ("valdelinares", "openstreetmap:relation/8534693"),
+            ("valdesqui", "openstreetmap:relation/6134892"),
+            ("valdezcaray", "openstreetmap:way/843625525"),
+            ("valgrande-pajares", "openstreetmap:relation/1462651"),
+            ("vall-de-nuria", "openstreetmap:relation/3949536"),
+            ("vallter-2000", "openstreetmap:relation/7811657"),
+        ];
+
+        let spanish = stations_in_country("es");
+
+        let found: Vec<(&str, &str)> = spanish
+            .iter()
+            .map(|station| {
+                let ski_area = station.ski_area.as_deref().unwrap_or_default();
+                (station.slug.as_str(), ski_area)
+            })
+            .collect();
+        assert_eq!(found, expected);
+        let baqueira = station_par_slug("baqueira-beret").expect("should be a station");
+        assert_eq!(
+            (
+                baqueira.nom.as_str(),
+                baqueira.alt,
+                baqueira.region.as_deref()
+            ),
+            ("Baqueira Beret", 2000, None),
+            "Baqueira Beret should be the station written by hand"
+        );
+        for station in &spanish {
+            assert_eq!(station.pays, "ES", "{}", station.slug);
+            assert!(
+                station.slug == baqueira.slug
+                    || station
+                        .region
+                        .as_deref()
+                        .is_some_and(|region| region.starts_with("ES-")),
+                "should be in a Spanish province: {}",
+                station.slug
+            );
+            assert!(
+                station_par_slug(&station.slug).is_some_and(|found| found.nom == station.nom),
+                "should be reached by its slug: {}",
+                station.slug
+            );
+        }
+        assert_eq!(country_name(Lang::Fr, "es"), "Espagne");
+        assert_eq!(country_name(Lang::En, "ES"), "Spain");
+        assert_eq!(country_name(Lang::Es, "ES"), "España");
     }
 
     #[test]

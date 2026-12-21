@@ -86,15 +86,20 @@ them the Worker was 2 961 KiB (950 KiB gzipped) instead of 2 535 KiB (824 KiB), 
 weigh. On 2026-12-16, eight of the eleven have the link to Skimap.org; Ax 3 Domaines, Les Angles and Saint-Lary do
 not.
 
-The site now covers every resort of France and Andorra, and its catalogue is built to hold more countries. Their files are too many for the
-repository and for a Worker. So the catalogue of a country is written from the dump (`make stations`), its domain
-files are written out of the repository (`make domains-catalogue`) and sent to an R2 bucket
-(`make domains-publish`), and the Worker reads a file there when a station has no embedded one. A weekly workflow
-does the same, well within the once-a-day rule.
+The site now covers every resort of France, Andorra and Spain, and its catalogue is built to hold more countries.
+Their files are too many for the repository and for a Worker. So the catalogue of a country is written from the dump
+(`make stations`), its domain files are written out of the repository (`make domains-catalogue`) and sent to an R2
+bucket (`make domains-publish`), and the Worker reads a file there when a station has no embedded one. A weekly
+workflow does the same, well within the once-a-day rule.
 
 The slug of a station is a public address, and the catalogue is rebuilt from data that changes. `data/slugs.json`
 is the lock that keeps the two apart: it records the slug given to each ski area source, so a resort keeps its
 address when its name changes in OpenStreetMap.
+
+The name in OpenStreetMap is often the official one, with a generic prefix: "Estación de Esquí y Montaña de Sierra
+Nevada". A skier says and types "Sierra Nevada". The generator holds the common name of such a ski area,
+`COMMON_NAMES` in `crates/ubac-openskidata/src/catalogue.rs`, keyed by its source as the lock is: a new run of
+`make stations` keeps the short name, and a new ski area takes its slug from it.
 
 ## License
 

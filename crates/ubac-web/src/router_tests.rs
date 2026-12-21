@@ -577,6 +577,62 @@ async fn andorra_bulletin_holds_its_four_stations() {
     assert_eq!(slugs, ANDORRAN_SLUGS);
 }
 
+/// The slugs of the Spanish stations, in the order of the site (issue #92): Baqueira Beret,
+/// written by hand in `data/stations.json`, then the catalogue `data/stations/es.json` without
+/// its copy of Baqueira Beret. They are public addresses: a new build of the catalogue must keep
+/// them.
+const SPANISH_SLUGS: [&str; 32] = [
+    "baqueira-beret",
+    "alto-campoo",
+    "astun",
+    "boi-taull",
+    "candanchu",
+    "cerler",
+    "espot",
+    "estacion-invernal-y-de-montana-san-isidro-sector-cebolledo-y-requejines",
+    "estacion-invernal-y-de-montana-san-isidro-sector-riopinos",
+    "estacion-invernal-y-de-montana-san-isidro-sector-saliencias",
+    "formigal",
+    "fuentes-de-invierno",
+    "javalambre",
+    "la-covatilla",
+    "la-molina",
+    "la-pinilla",
+    "leitariegos",
+    "manzaneda",
+    "masella",
+    "panticosa",
+    "port-aine",
+    "port-del-comte",
+    "rasos-de-peguera",
+    "santa-ines",
+    "sierra-nevada",
+    "tavascan",
+    "valdelinares",
+    "valdesqui",
+    "valdezcaray",
+    "valgrande-pajares",
+    "vall-de-nuria",
+    "vallter-2000",
+];
+
+#[tokio::test]
+async fn spain_bulletin_holds_every_spanish_station() {
+    let files = files_answering(ONE_STATION);
+
+    let response = answer(forecasts_from(&files), "/api/stations/ES").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let bulletin = json(response).await;
+    let slugs: Vec<&str> = bulletin["stations"]
+        .as_array()
+        .expect("should list the stations")
+        .iter()
+        .map(|station| station["slug"].as_str().expect("should give the slug"))
+        .collect();
+    assert_eq!(slugs, SPANISH_SLUGS);
+}
+
 #[tokio::test]
 async fn bulletin_of_every_station_follows_the_order_of_the_stations() {
     let files = files_answering(ONE_STATION);
@@ -1104,6 +1160,74 @@ async fn andorra_station_pages_answer_in_every_language() {
             assert!(page.contains(&name), "{path} lacks: {name}");
             let back = format!("<a class=\"retour\" href=\"/{lang}/country/ad\">");
             assert!(page.contains(&back), "{path} lacks: {back}");
+        }
+    }
+}
+
+// Issue #92: the page of Spain lists every Spanish station in each language of the site, under
+// the name the CLDR gives the country in that language.
+#[tokio::test]
+async fn spain_country_page_lists_every_spanish_station_in_every_language() {
+    let files = files_answering(ONE_STATION);
+
+    for (lang, country) in [("fr", "Espagne"), ("en", "Spain"), ("es", "España")] {
+        let path = format!("/{lang}/country/es");
+
+        let response = answer(forecasts_from(&files), &path).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+        let page = text(response).await;
+        assert_eq!(
+            page.matches("<li data-lat=").count(),
+            SPANISH_SLUGS.len(),
+            "{path}: one card per Spanish station"
+        );
+        for slug in SPANISH_SLUGS {
+            let card = format!("<a class=\"station\" href=\"/{lang}/resort/{slug}\">");
+            assert!(page.contains(&card), "{path} lacks: {card}");
+        }
+        let current = format!("<a href=\"{path}\" aria-current=\"page\">{country}</a>");
+        assert!(page.contains(&current), "{path} lacks: {current}");
+    }
+}
+
+// Each Spanish station has its page in every language, which leads back to the page of Spain,
+// even before a forecast pass or a domain file knows the station.
+#[tokio::test]
+async fn spain_station_pages_answer_in_every_language() {
+    for slug in SPANISH_SLUGS {
+        let station = station_par_slug(slug).expect("should be a Spanish station");
+        for lang in ["fr", "en", "es"] {
+            let path = format!("/{lang}/resort/{slug}");
+
+            let response = answer(router_with(offline()), &path).await;
+
+            assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+            let page = text(response).await;
+            let name = format!("<h1 class=\"mot\">{}</h1>", station.nom);
+            assert!(page.contains(&name), "{path} lacks: {name}");
+            let back = format!("<a class=\"retour\" href=\"/{lang}/country/es\">");
+            assert!(page.contains(&back), "{path} lacks: {back}");
+        }
+    }
+}
+
+// Baqueira Beret keeps its address and the name written by hand in `data/stations.json`: its
+// copy in the Spanish catalogue is left out as a duplicate.
+#[tokio::test]
+async fn baqueira_beret_keeps_its_page_and_its_name() {
+    for lang in ["fr", "en", "es"] {
+        let path = format!("/{lang}/resort/baqueira-beret");
+
+        let response = answer(router_with(offline()), &path).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "status of {path}");
+        let page = text(response).await;
+        for expected in [
+            "<h1 class=\"mot\">Baqueira Beret</h1>".to_owned(),
+            format!("<a class=\"retour\" href=\"/{lang}/country/es\">"),
+        ] {
+            assert!(page.contains(&expected), "{path} lacks: {expected}");
         }
     }
 }

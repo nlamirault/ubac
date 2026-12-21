@@ -59,6 +59,11 @@ the repository.
     ski area. It prints the number of stations of each country and the ski areas it left out. Without `COUNTRIES`,
     it writes every country of Europe the generator knows.
 
+    If a station has an official name with a generic prefix, such as "Estación de Esquí de Valdesquí", add its
+    common name to `COMMON_NAMES` in `crates/ubac-openskidata/src/catalogue.rs`. While the country is not in
+    `CATALOGUES`, its slugs are not public yet: change the slug of that ski area in `data/slugs.json` to the one of
+    the common name, then run the command again.
+
 2. If the country is not embedded yet, add its file to `CATALOGUES` in `crates/ubac-core/src/stations.rs`:
 
     ```rust

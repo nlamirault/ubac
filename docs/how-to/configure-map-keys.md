@@ -62,6 +62,29 @@ Never use the production key locally.
     MAPTILER_KEY=<key> make run
     ```
 
+## Read the keys from Infisical
+
+`hack/secrets.sh` reads both keys from Infisical and exports them in your shell, for `make run`: `CARTO_KEY` from
+the secret `UBAC_API_KEY` of the folder `/carto`, `MAPTILER_KEY` from the secret `UBAC_API_KEY` of the folder
+`/maptiler`.
+
+1. Log in with the [Infisical CLI](https://infisical.com/docs/cli/overview):
+
+    ```sh
+    infisical login
+    ```
+
+2. Source the script, in bash or zsh. Running it as a program would lose the keys with its process, so it refuses.
+
+    ```sh
+    export INFISICAL_PROJECT_ID=<project id>
+    . hack/secrets.sh && make run
+    ```
+
+    The keys come from the `prod` environment of the project. Set `INFISICAL_ENVIRONMENT` to read another one, such
+    as the environment that holds the development MapTiler key. The script names the variables it sets and never
+    prints a value.
+
 ## Rotate the MapTiler key
 
 1. Create a new key at MapTiler with the same origin restriction.
