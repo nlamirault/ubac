@@ -509,7 +509,7 @@ async fn station_page_without_its_forecast_shows_no_fetch_time() {
         !page.contains("récupérée"),
         "a fetch time without a forecast"
     );
-    assert!(page.contains("Export OpenSkiData du 16 décembre 2026 (UTC)."));
+    assert!(page.contains("Export OpenSkiData du 21 décembre 2026 (UTC)."));
 }
 
 #[tokio::test]
@@ -1237,7 +1237,7 @@ fn escaped(name: &str) -> String {
     name.replace('&', "&#38;").replace('\'', "&#39;")
 }
 
-// Issue #94: the bulletin of Switzerland holds its 292 stations, each with the slug the lock
+// Issue #94: the bulletin of Switzerland holds its 298 stations, each with the slug the lock
 // `data/slugs.json` keeps for its ski area (the test `every_station_has_the_slug_of_the_lock`
 // of `ubac-core` pins them).
 #[tokio::test]
@@ -1258,7 +1258,7 @@ async fn switzerland_bulletin_holds_every_swiss_station() {
         .iter()
         .map(|station| station["slug"].as_str().expect("should give the slug"))
         .collect();
-    assert_eq!(slugs.len(), 292);
+    assert_eq!(slugs.len(), 298);
     assert_eq!(slugs, expected);
 }
 
@@ -1282,7 +1282,7 @@ async fn switzerland_country_page_groups_every_swiss_station_by_canton() {
         let page = text(response).await;
         assert_eq!(
             page.matches("<li data-lat=").count(),
-            292,
+            298,
             "{path}: one card per Swiss station"
         );
         assert_eq!(
@@ -2765,7 +2765,7 @@ async fn catalogue_station_shows_its_key_figures_without_its_domain_file() {
         ] {
             assert!(page.contains(figure), "the page lacks {figure}");
         }
-        assert!(page.contains("Export OpenSkiData du 16 décembre 2026 (UTC)."));
+        assert!(page.contains("Export OpenSkiData du 21 décembre 2026 (UTC)."));
         assert!(
             !page.contains("1\u{202f}111") && !page.contains("2\u{202f}222"),
             "a figure of the domain file"

@@ -1061,7 +1061,7 @@ mod tests {
         assert_eq!(names, ["Aragon", "Ávila", "Barcelone", "Autres stations"]);
     }
 
-    // The Swiss page lists its 292 stations in the 23 cantons of the catalogue, every station
+    // The Swiss page lists its 298 stations in the 23 cantons of the catalogue, every station
     // once.
     #[test]
     fn swiss_page_groups_its_stations_by_canton() {
@@ -1079,8 +1079,8 @@ mod tests {
             .expect("should hold the day");
 
         assert_eq!(view.groups.len(), 23);
-        assert_eq!(cards(&view).len(), 292);
-        assert_eq!(view.station_count, 292);
+        assert_eq!(cards(&view).len(), 298);
+        assert_eq!(view.station_count, 298);
         let names: Vec<&str> = view.groups.iter().map(|group| group.name).collect();
         assert_eq!(names.first(), Some(&"Aargau"));
         assert_eq!(names.last(), Some(&"Zürich"));

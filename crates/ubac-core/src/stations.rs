@@ -729,9 +729,10 @@ mod tests {
         assert_eq!(country_name(Lang::Es, "ES"), "España");
     }
 
-    // Issue #94: the Swiss catalogue is embedded whole: the 296 ski areas of the dump of
-    // 2026-12-16 but the 4 of the exclusions of the generator, in the 23 cantons the dump gives.
-    // The slugs and names reviewed before they became public are pinned to their ski area.
+    // Issue #94: the Swiss catalogue is embedded whole: the 302 ski areas of the dump of
+    // 2026-12-21 but the 4 of the exclusions of the generator, in the 23 cantons the dump gives.
+    // The slugs and names reviewed before they became public are pinned to their ski area, and
+    // Wägital to the way that OpenStreetMap drew in place of its relation.
     #[test]
     fn switzerland_catalogue_adds_its_stations() {
         let reviewed = [
@@ -767,11 +768,17 @@ mod tests {
                 "openstreetmap:relation/4772764",
             ),
             (
+                "les-crosets-champoussin",
+                "Les Crosets - Champoussin",
+                "openstreetmap:relation/23134248",
+            ),
+            (
                 "les-pleiades",
                 "Les Pléiades",
                 "openstreetmap:way/1227363750",
             ),
             ("mastrils", "Mastrils", "openstreetmap:way/1446968230"),
+            ("menzigen", "Menzigen", "openstreetmap:way/1595479347"),
             (
                 "netschbuehl-eggiwil",
                 "Netschbuehl Eggiwil",
@@ -805,16 +812,19 @@ mod tests {
                 "Sigriswil-Schwanden",
                 "openstreetmap:relation/9196556",
             ),
+            ("sitzberg", "Sitzberg", "openstreetmap:way/48708798"),
             (
                 "skilift-brunni",
                 "Skilift Brunni",
                 "openstreetmap:way/1456249417",
             ),
+            ("wagital", "Wägital", "openstreetmap:way/1226533039"),
+            ("zipfel", "Zipfel", "openstreetmap:way/1227308055"),
         ];
 
         let swiss = stations_in_country("ch");
 
-        assert_eq!(swiss.len(), 292);
+        assert_eq!(swiss.len(), 298);
         for (slug, name, ski_area) in reviewed {
             let station = station_par_slug(slug).unwrap_or_else(|| panic!("no station {slug}"));
             assert_eq!(
@@ -866,6 +876,29 @@ mod tests {
                 lock.get(ski_area).map(String::as_str),
                 Some(station.slug.as_str()),
                 "{ski_area}"
+            );
+        }
+    }
+
+    // OpenStreetMap split Les Gets-Morzine, `way/1422098961`, in two from the dump of 2026-12-21:
+    // its public slug goes to Les Gets, and Morzine and Montriond, the other parts of the split
+    // on the French side, are stations of their own.
+    #[test]
+    fn les_gets_keeps_the_slug_of_les_gets_morzine() {
+        for (slug, name, ski_area) in [
+            (
+                "les-gets-morzine",
+                "Les Gets",
+                "openstreetmap:relation/23134244",
+            ),
+            ("morzine", "Morzine", "openstreetmap:relation/23134245"),
+            ("montriond", "Montriond", "openstreetmap:relation/23134246"),
+        ] {
+            let station = station_par_slug(slug).unwrap_or_else(|| panic!("no station {slug}"));
+            assert_eq!(
+                (station.nom.as_str(), station.ski_area.as_deref()),
+                (name, Some(ski_area)),
+                "{slug}"
             );
         }
     }

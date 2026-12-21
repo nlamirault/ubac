@@ -1,4 +1,4 @@
 [
-  {"slug":"kalita-kalnas","nom":"Kalita Kalnas","pays":"LT","region":"LT-UT","lat":55.525,"lon":25.126,"alt":93,"ski_area":"skimap.org:14044","km":{"autre":0.322,"remontee":0.344},"bottom_m":76,"top_m":111,"lifts":2,"dump_built_at":"2026-12-16T23:43:57.227Z"},
-  {"slug":"liepkalnis","nom":"Liepkalnis","pays":"LT","region":"LT-VL","lat":54.656,"lon":25.307,"alt":203,"ski_area":"openstreetmap:way/61421650","km":{"novice":0.551,"easy":0.71,"intermediate":0.511,"advanced":0.196,"remontee":1.631},"bottom_m":175,"top_m":230,"lifts":10,"dump_built_at":"2026-12-16T23:43:57.227Z"}
+  {"slug":"kalita-kalnas","nom":"Kalita Kalnas","pays":"LT","region":"LT-UT","lat":55.525,"lon":25.126,"alt":93,"ski_area":"skimap.org:14044","km":{"autre":0.322,"remontee":0.344},"bottom_m":76,"top_m":111,"lifts":2,"dump_built_at":"2026-12-21T06:20:22.716Z"},
+  {"slug":"liepkalnis","nom":"Liepkalnis","pays":"LT","region":"LT-VL","lat":54.656,"lon":25.307,"alt":203,"ski_area":"openstreetmap:way/61421650","km":{"novice":0.551,"easy":0.71,"intermediate":0.511,"advanced":0.196,"remontee":1.631},"bottom_m":175,"top_m":230,"lifts":10,"dump_built_at":"2026-12-21T06:20:22.716Z"}
 ]

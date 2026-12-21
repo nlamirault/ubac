@@ -56,8 +56,20 @@ pub const EUROPE: [&str; 43] = [
 /// `ski-schwanden-sigriswil.ch`, and "Eggiwill" for the village of Eggiwil. "Nollen (Wuppenau)"
 /// tells the rope tow of Wuppenau, in Thurgau, from the ski area of Nollen above Unterägeri,
 /// in Zug.
-const COMMON_NAMES: [(&str, &str); 33] = [
+///
+/// A ski area that OpenStreetMap draws again under another source keeps the slug of the old one
+/// through a line of the lock, and its name here when the new drawing renamed it. In the dump of
+/// 2026-12-21 the runs and the lift of Wägital belong to "Skilift Wägital", `way/1226533039`;
+/// `relation/9253699`, the station until then, keeps only the lift and no activity, so it is no
+/// longer a station. The ski areas that dump adds follow the same
+/// rules: "Skilift" leaves the names of Menzigen, Sitzberg and Zipfel, and the Swiss sector of
+/// Les Crosets and Champoussin drops Val-d'Illiez, the name of its commune.
+const COMMON_NAMES: [(&str, &str); 38] = [
     ("openstreetmap:relation/1462651", "Valgrande-Pajares"),
+    (
+        "openstreetmap:relation/23134248",
+        "Les Crosets - Champoussin",
+    ),
     ("openstreetmap:relation/2641663", "Alto Campoo"),
     ("openstreetmap:relation/2924735", "Baqueira Beret"),
     ("openstreetmap:relation/2927134", "Cerler"),
@@ -77,6 +89,8 @@ const COMMON_NAMES: [(&str, &str); 33] = [
     ("openstreetmap:relation/9210389", "Netschbuehl Eggiwil"),
     ("openstreetmap:relation/9292907", "Nollen (Wuppenau)"),
     ("openstreetmap:way/1210030245", "Disentis"),
+    ("openstreetmap:way/1226533039", "Wägital"),
+    ("openstreetmap:way/1227308055", "Zipfel"),
     ("openstreetmap:way/1227308251", "Friherrenberg"),
     ("openstreetmap:way/13424356", "Fuentes de Invierno"),
     ("openstreetmap:way/1445288682", "Gurnigel-Bad"),
@@ -84,8 +98,10 @@ const COMMON_NAMES: [(&str, &str); 33] = [
     ("openstreetmap:way/1456249367", "Ibergeregg"),
     ("openstreetmap:way/1583719960", "Dicki"),
     ("openstreetmap:way/1592081054", "Schafbüel"),
+    ("openstreetmap:way/1595479347", "Menzigen"),
     ("openstreetmap:way/200619909", "Manzaneda"),
     ("openstreetmap:way/324441745", "Hallau"),
+    ("openstreetmap:way/48708798", "Sitzberg"),
     ("openstreetmap:way/654498540", "Sierra Nevada"),
     ("openstreetmap:way/660172768", "Oberiberg"),
     ("openstreetmap:way/660203241", "4 Vallées"),
@@ -896,6 +912,31 @@ mod tests {
         );
         assert_eq!(slugs(&found, "FR"), ["gone-fr", "saint-lary"]);
         assert_eq!(found.slugs["openstreetmap:relation/9"], "gone");
+    }
+
+    // OpenStreetMap split the ski area of Les Gets-Morzine, `way/1422098961`, in two from the
+    // dump of 2026-12-21. A second line of the lock gives its slug to the part that keeps the
+    // page, Les Gets; the other part, Morzine, is a new station with a slug of its own. The line
+    // of the old source stays: its slug is still taken.
+    #[test]
+    fn slug_of_a_split_ski_area_goes_to_the_part_the_lock_names() {
+        let found = read(
+            &[
+                area("Les Gets", "FR", "relation/23134244", 10.0, ""),
+                area("Morzine", "FR", "relation/23134245", 20.0, ""),
+            ],
+            &[
+                ("openstreetmap:way/1422098961", "les-gets-morzine"),
+                ("openstreetmap:relation/23134244", "les-gets-morzine"),
+            ],
+        );
+
+        assert_eq!(slugs(&found, "FR"), ["les-gets-morzine", "morzine"]);
+        assert_eq!(
+            found.slugs["openstreetmap:way/1422098961"],
+            "les-gets-morzine"
+        );
+        assert_eq!(found.slugs["openstreetmap:relation/23134245"], "morzine");
     }
 
     #[test]
