@@ -125,9 +125,9 @@ impl Services for WorkerServices {
 /// asks every station, and is logged.
 ///
 /// One invocation sends Open-Meteo one request per hundred locations. With the 569 stations of
-/// 2026-12-21, where 412 stations are asked at both ends of their pistes and 157 at their
-/// reference altitude, the pass of 03:00 sends 10 requests, and those of 11:00 and 17:00 8, for
-/// the 357 larger stations. The bulletins are read from the same answers (issue #114): before, 6
+/// 2026-12-21, where 298 stations are asked at both ends of their pistes, more than 400 m apart
+/// since issue #118, and 271 at their reference altitude, the pass of 03:00 sends 9 requests,
+/// and those of 11:00 and 17:00 7, for the 357 larger stations. The bulletins are read from the same answers (issue #114): before, 6
 /// more requests asked every station again for them alone. The altitudes are those each
 /// station holds (issue #101). The pass of 03:00, when it gets every answer, reads nothing from
 /// R2, and writes one object per station and one for the bulletins, 570 operations on R2; a
@@ -137,8 +137,9 @@ impl Services for WorkerServices {
 /// all. The requests and the operations are under the subrequests of one invocation, on the
 /// Free plan (50 to other hosts, 1 000 to Cloudflare services) as on the Paid one (10 000 in
 /// all), read on developers.cloudflare.com/workers/platform/limits/ on 2026-12-21. The pass
-/// spaces its requests to stay under the calls a minute of Open-Meteo and lasts about three
-/// minutes at 03:00, two at 11:00 and 17:00, under the 15 minutes of a scheduled invocation.
+/// spaces its requests to stay under the calls a minute of Open-Meteo and lasts about two
+/// minutes and a half at 03:00, two at 11:00 and 17:00, under the 15 minutes of a scheduled
+/// invocation.
 ///
 /// A failure is logged and nothing is thrown: what the pass could not write keeps the
 /// forecast of the pass before, and the next trigger tries again.

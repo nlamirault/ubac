@@ -716,8 +716,10 @@ async fn pass_that_asks_no_station_leaves_the_bulletins_before() {
 
 // Issue #114: the free tier of Open-Meteo gives 10 000 calls a day, and the Worker runs three
 // passes a day. Issue #116: the first asks every station, the two others leave the small
-// resorts out. A new country changes these figures: update them, with the doc of
-// `CALLS_PER_MINUTE`, of the scheduled event of the Worker and docs/explanation/forecasts.md.
+// resorts out. Issue #118: a station is asked at both ends of its pistes only when they are more
+// than 400 m apart. A new country, or a new threshold, changes these figures: update them, with
+// the doc of `CALLS_PER_MINUTE`, of the scheduled event of the Worker and
+// docs/explanation/forecasts.md.
 #[test]
 fn three_passes_over_the_stations_of_the_site_stay_in_the_free_tier() {
     // The stations a pass asks, and their locations.
@@ -732,18 +734,23 @@ fn three_passes_over_the_stations_of_the_site_stay_in_the_free_tier() {
     let (larger, larger_locations) = asked(Asked::LargerResorts);
     let a_day = calls(every_locations) + 2.0 * calls(larger_locations);
 
-    assert_eq!((STATIONS.len(), every, every_locations), (569, 569, 981));
-    assert_eq!((larger, larger_locations), (357, 708));
+    assert_eq!((STATIONS.len(), every, every_locations), (569, 569, 867));
+    assert_eq!((larger, larger_locations), (357, 645));
     let small = STATIONS.iter().filter(|s| is_small_resort(s)).count();
     assert_eq!(
         (small, every_locations - larger_locations),
-        (212, 273),
+        (212, 222),
         "the small resorts, asked once a day"
     );
-    assert!((calls(every_locations) - 1275.3).abs() < 1e-6);
-    assert!((calls(larger_locations) - 920.4).abs() < 1e-6);
-    assert!((a_day - 3116.1).abs() < 1e-6, "{a_day}");
+    let at_both_ends = STATIONS
+        .iter()
+        .filter(|s| Altitudes::for_station(s).levels().len() == 2)
+        .count();
+    assert_eq!(at_both_ends, 298, "the stations asked at both ends");
+    assert!((calls(every_locations) - 1127.1).abs() < 1e-6);
+    assert!((calls(larger_locations) - 838.5).abs() < 1e-6);
+    assert!((a_day - 2804.1).abs() < 1e-6, "{a_day}");
     assert!(a_day < 10_000.0, "{a_day} calls a day");
     // Every station asked at the three passes, as before issue #116.
-    assert!((3.0 * calls(every_locations) - 3825.9).abs() < 1e-6);
+    assert!((3.0 * calls(every_locations) - 3381.3).abs() < 1e-6);
 }

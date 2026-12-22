@@ -40,7 +40,7 @@ A day of `jours`:
 
 The forecast covers 7 days. Two stations of distant time zones share 6 days during a part of the day.
 
-The days of a station are read at the top of its pistes when its bottom and its top are more than 200 m apart, and
+The days of a station are read at the top of its pistes when its bottom and its top are more than 400 m apart, and
 at `alt` otherwise: the levels of [`/api/forecast/{slug}`](#apiforecastslug) give both altitudes. A station whose
 request failed in the last pass keeps its days of the pass before; a day they did not hold has every measure `null`.
 
@@ -66,7 +66,7 @@ A level:
 | `altitude` | number | altitude the forecast was asked for, in metres              |
 | `meteo`    | object | the Open-Meteo forecast, kept to the members the site reads |
 
-`levels` holds `bottom` then `top` when the domain file of the station gives `bottom_m` and `top_m` more than 200 m
+`levels` holds `bottom` then `top` when the domain file of the station gives `bottom_m` and `top_m` more than 400 m
 apart (`MIN_ALTITUDE_SPAN_M`). Otherwise it holds `reference` alone, at the `alt` of the station.
 
 The members of `meteo`, with the names and the units of Open-Meteo:

@@ -29,7 +29,7 @@ make forecasts
 ```
 
 The command asks Open-Meteo for the forecasts of every resort and writes them to `.cache/forecasts/`. It spaces
-its requests and takes about three minutes. When it is done, the terminal shows a line that starts with
+its requests and takes about two minutes and a half. When it is done, the terminal shows a line that starts with
 `forecast pass:` and ends with `0 failures`.
 
 ```sh
