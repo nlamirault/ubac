@@ -74,9 +74,14 @@ The members of `meteo`, with the names and the units of Open-Meteo:
 | Member               | Content                                                                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `utc_offset_seconds` | offset of the time zone of the station from UTC, in seconds                                                                         |
-| `current`            | `temperature_2m`, `weather_code`, `wind_speed_10m`, `wind_gusts_10m`, `freezing_level_height`                                       |
+| `current`            | `time` (local, on a quarter of an hour), `temperature_2m`, `wind_gusts_10m`                                                         |
 | `hourly`             | `time`, `snow_depth` (metres), `freezing_level_height` (metres)                                                                     |
 | `daily`              | `time`, `weather_code`, `snowfall_sum` (cm), `wind_speed_10m_max`, `wind_gusts_10m_max`, `temperature_2m_min`, `temperature_2m_max` |
+
+`current` holds the measures of the moment the query asks since issue #120, with their `time`. A forecast stored before
+holds three more, `weather_code`, `wind_speed_10m` and `freezing_level_height`, and no `time`: the route sends it as it
+is until the next pass replaces it. The resort page reads the sky of the day from `daily` and the 0 °C level from
+`hourly`, at the hour of `time`.
 
 Versions of the answer:
 

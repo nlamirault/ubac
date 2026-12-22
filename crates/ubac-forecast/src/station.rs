@@ -35,6 +35,11 @@ pub struct LevelForecast {
 /// altitude; the answers before version 2 had no version. Version 4 holds `fetched_at`, the
 /// time the forecasts were received, and the `utc_offset_seconds` of each forecast. A pass
 /// writes the shape of version 4, which the Worker used to keep in its cache.
+///
+/// Issue #120 left the version as it was: the `current` of a forecast holds its `time`, the
+/// temperature and the gusts, where a forecast stored before held five measures without their
+/// time. Such a forecast is read all the same, until the next pass replaces it: a station page
+/// shows what it can of it, and none goes unavailable.
 pub const STATION_WEATHER_VERSION: u32 = 4;
 
 /// The stored forecast of a station: the station and its forecasts, one per altitude.
@@ -174,8 +179,12 @@ mod tests {
         assert_eq!(stored["levels"][0]["level"], "reference");
         assert_eq!(stored["levels"][0]["altitude"], 1800);
         assert_eq!(
-            stored["levels"][0]["meteo"]["current"]["freezing_level_height"],
-            2770.0
+            stored["levels"][0]["meteo"]["current"]["time"],
+            "2026-12-16T17:30"
+        );
+        assert_eq!(
+            stored["levels"][0]["meteo"]["current"]["wind_gusts_10m"],
+            58.7
         );
         assert_eq!(stored.get("meteo"), None, "the key of version 2");
         assert_eq!(read.levels.len(), 1);

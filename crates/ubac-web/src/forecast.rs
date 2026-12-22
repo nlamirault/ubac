@@ -30,7 +30,7 @@ pub(crate) use ubac_forecast::Altitudes;
 pub(crate) use ubac_forecast::Jour;
 pub(crate) use ubac_forecast::open_meteo::FORECAST_DAYS;
 use ubac_forecast::open_meteo::{
-    Forecast, STATION_FORECAST_DAYS, freezing_level_at_noon, value_at,
+    Forecast, STATION_FORECAST_DAYS, freezing_level_at_noon, freezing_level_in_hour_of, value_at,
 };
 use ubac_forecast::{BULLETINS_KEY, Bulletins, Level, LevelForecast, StationWeather, station_key};
 
@@ -313,15 +313,16 @@ pub(crate) async fn page_station_bulletin(
     })
 }
 
-/// The conditions at a station when Open-Meteo answered. A measure it did not give is `None`.
+/// The conditions at a station when Open-Meteo answered, for the "now" card of its page. A
+/// measure it did not give is `None`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Conditions {
     pub(crate) temperature: Option<f64>,
-    /// WMO weather code.
-    pub(crate) code: Option<u64>,
-    pub(crate) wind_kmh: Option<f64>,
+    /// WMO weather code of today, the first day of the forecast: the query asks no code of the
+    /// moment since issue #120, and the page says it is the sky of the day.
+    pub(crate) day_code: Option<u64>,
     pub(crate) gusts_kmh: Option<f64>,
-    /// Altitude above sea level of the 0 °C level.
+    /// Altitude above sea level of the 0 °C level in the hour of the conditions.
     pub(crate) freezing_level_m: Option<f64>,
 }
 
@@ -397,14 +398,20 @@ pub(crate) struct StationBulletin {
     pub(crate) fetched: Option<FetchTime>,
 }
 
-/// The conditions of `forecast` at the time of the answer, if it holds them.
+/// The conditions of `forecast` at the time of the answer, if it holds them. The temperature
+/// and the gusts are those of the moment. The sky is the daily code of today, the first day of
+/// the answer: the day of the pass at the station, as the figures of the day of the page. The
+/// 0 °C level is the hourly value of the hour of `current.time`, `09:00` for `09:15`: a forecast
+/// stored before issue #120 holds no such time, and has none until the next pass.
 fn conditions(forecast: &Forecast) -> Option<Conditions> {
     forecast.current.as_ref().map(|current| Conditions {
         temperature: current.temperature_2m,
-        code: current.weather_code,
-        wind_kmh: current.wind_speed_10m,
+        day_code: value_at(&forecast.daily.weather_code, 0),
         gusts_kmh: current.wind_gusts_10m,
-        freezing_level_m: current.freezing_level_height,
+        freezing_level_m: current
+            .time
+            .as_deref()
+            .and_then(|time| freezing_level_in_hour_of(&forecast.hourly, time)),
     })
 }
 
@@ -873,10 +880,13 @@ mod forecast_tests {
             .as_ref()
             .expect("should hold the conditions");
         assert_eq!(current.temperature, Some(4.8));
-        assert_eq!(current.code, Some(3));
-        assert_eq!(current.wind_kmh, Some(26.0));
+        assert_eq!(current.day_code, Some(3), "the code of the first day");
         assert_eq!(current.gusts_kmh, Some(58.7));
-        assert_eq!(current.freezing_level_m, Some(2770.0));
+        assert_eq!(
+            current.freezing_level_m,
+            Some(2790.0),
+            "the 17:00 value, for 17:30"
+        );
         let today = &bulletin.days[0];
         assert_eq!(today.jour.neige_cm, Some(0.21 * 100.0));
         assert_eq!(today.jour.vent_kmh, Some(31.8));
@@ -899,7 +909,7 @@ mod forecast_tests {
     fn null_or_absent_new_measures_are_missing_values_and_the_rest_stays() {
         let mut answer = station_detail();
         answer["daily"]["wind_gusts_10m_max"][1] = Value::Null;
-        answer["current"]["freezing_level_height"] = Value::Null;
+        answer["current"]["temperature_2m"] = Value::Null;
         answer["current"]
             .as_object_mut()
             .expect("should be an object")
@@ -925,11 +935,63 @@ mod forecast_tests {
             .current
             .as_ref()
             .expect("should hold the conditions");
-        assert_eq!(current.freezing_level_m, None, "null current value");
+        assert_eq!(current.temperature, None, "null current value");
         assert_eq!(current.gusts_kmh, None, "absent current value");
-        assert_eq!(current.temperature, Some(4.8));
+        assert_eq!(current.freezing_level_m, None, "absent hourly series");
+        assert_eq!(current.day_code, Some(3));
         assert_eq!(bulletin.days[1].jour.fraiche_cm, Some(1.75));
         assert_eq!(bulletin.days[1].jour.neige_cm, Some(0.22 * 100.0));
+    }
+
+    // Issue #120: the 0 °C level of the "now" card is the hourly value of the hour of
+    // `current.time`, 17:00 for the 17:30 of the recorded answer, and the sky the daily code of
+    // its first day. Either is missing when the answer does not give it, and the rest stays.
+    #[test]
+    fn freezing_level_and_sky_of_the_now_card_are_missing_without_their_value() {
+        let at_17 = 17;
+        let mut null_hour = station_detail();
+        null_hour["hourly"]["freezing_level_height"][at_17] = Value::Null;
+        null_hour["daily"]["weather_code"][0] = Value::Null;
+        let mut without_time = station_detail();
+        without_time["current"]
+            .as_object_mut()
+            .expect("should be an object")
+            .remove("time");
+        let mut other_hour = station_detail();
+        other_hour["current"]["time"] = json!("2027-01-01T17:30");
+
+        let null_hour = station_bulletin(&null_hour);
+        let without_time = station_bulletin(&without_time);
+        let other_hour = station_bulletin(&other_hour);
+
+        assert_eq!(
+            station_detail()["hourly"]["time"][at_17],
+            "2026-12-16T17:00"
+        );
+        let now = null_hour
+            .current
+            .as_ref()
+            .expect("should hold the conditions");
+        assert_eq!(now.freezing_level_m, None, "a null value at 17:00");
+        assert_eq!(now.day_code, None, "a null code on the first day");
+        assert_eq!(now.temperature, Some(4.8));
+        assert_eq!(
+            null_hour.days[0].freezing_level_m,
+            Some(3080.0),
+            "the day keeps its noon value"
+        );
+        let now = without_time
+            .current
+            .as_ref()
+            .expect("should hold the conditions");
+        assert_eq!(now.freezing_level_m, None, "no time, no hour");
+        assert_eq!(now.day_code, Some(3));
+        assert_eq!(now.gusts_kmh, Some(58.7));
+        let now = other_hour
+            .current
+            .as_ref()
+            .expect("should hold the conditions");
+        assert_eq!(now.freezing_level_m, None, "an hour the series lacks");
     }
 
     #[test]
@@ -1069,10 +1131,9 @@ mod forecast_tests {
             .as_ref()
             .expect("should hold the conditions");
         assert_eq!(top_now.temperature, Some(-3.5));
-        assert_eq!(top_now.code, Some(71));
-        assert_eq!(top_now.wind_kmh, Some(13.4));
+        assert_eq!(top_now.day_code, Some(71));
         assert_eq!(top_now.gusts_kmh, Some(4.0));
-        assert_eq!(top_now.freezing_level_m, Some(2000.0));
+        assert_eq!(top_now.freezing_level_m, Some(2000.0), "the 09:00 value");
         let top = &bulletin.days[0];
         assert_eq!(top.jour.neige_cm, Some(18.0));
         assert_eq!(top.jour.fraiche_cm, Some(0.12));
@@ -1087,10 +1148,9 @@ mod forecast_tests {
         assert_eq!(lower.days.len(), STATION_FORECAST_DAYS, "one day per date");
         let bottom_now = lower.current.as_ref().expect("should hold the conditions");
         assert_eq!(bottom_now.temperature, Some(4.2));
-        assert_eq!(bottom_now.code, Some(3));
-        assert_eq!(bottom_now.wind_kmh, Some(3.2));
+        assert_eq!(bottom_now.day_code, Some(3));
         assert_eq!(bottom_now.gusts_kmh, Some(3.2));
-        assert_eq!(bottom_now.freezing_level_m, Some(2060.0));
+        assert_eq!(bottom_now.freezing_level_m, Some(2070.0), "the 09:00 value");
         let bottom = &lower.days[0];
         assert_eq!(bottom.jour.neige_cm, Some(1.0));
         assert_eq!(bottom.jour.fraiche_cm, Some(0.0));

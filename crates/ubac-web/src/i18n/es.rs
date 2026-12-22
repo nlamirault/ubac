@@ -202,6 +202,7 @@ pub(super) const MESSAGES: Messages = Messages {
     forecast_unavailable: "Previsión no disponible por el momento.",
     day_header: "Día",
     sky: "Cielo",
+    sky_today: "Cielo del día",
     max: "Máx.",
     min: "Mín.",
     gusts: "Rachas",

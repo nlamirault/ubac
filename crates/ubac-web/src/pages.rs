@@ -1161,10 +1161,9 @@ mod tests {
         for text in [
             "<p class=\"surtitre\">En ce moment</p>\n<div class=\"tuiles calme\">\
              <div><span>Température</span><b>5 °C</b></div>\
-             <div><span>Ciel</span><b>Nuages</b></div>\
-             <div><span>Vent</span><b>26 km/h</b></div>\
+             <div><span>Ciel du jour</span><b>Nuages</b></div>\
              <div><span>Rafales</span><b>59 km/h</b></div>\
-             <div><span>Isotherme 0 °C</span><b>2\u{202f}770 m</b></div></div>",
+             <div><span>Isotherme 0 °C</span><b>2\u{202f}790 m</b></div></div>",
             "<div><span>Neige au sol</span><b>21 cm</b></div>",
             "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
             "<caption>Prévisions jour par jour, du mer. 16 au mar. 22</caption>",

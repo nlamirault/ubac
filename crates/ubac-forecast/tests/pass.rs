@@ -259,7 +259,8 @@ async fn pass_stores_the_bulletins_and_one_forecast_per_station_from_one_request
         report.requests, 1,
         "the bulletins have no request of their own"
     );
-    assert!((report.calls - 4.0 * 1.3).abs() < 1e-9, "{}", report.calls);
+    // Four locations, a call each.
+    assert!((report.calls - 4.0).abs() < 1e-9, "{}", report.calls);
     assert!(
         memory.loads.borrow().is_empty(),
         "a pass with every answer reads nothing"
@@ -359,16 +360,16 @@ async fn no_request_holds_more_than_a_hundred_locations_and_the_requests_are_spa
         );
         assert!(url.len() < 4000, "URL of {} characters", url.len());
     }
-    // 500 locations at 1.3 calls each.
-    assert!((report.calls - 650.0).abs() < 1e-6, "{}", report.calls);
+    // 500 locations at a call each.
+    assert!((report.calls - 500.0).abs() < 1e-6, "{}", report.calls);
     let pauses = memory.pauses.borrow().clone();
     assert_eq!(pauses.len(), 4, "a wait before every request but the first");
     let after = |calls: f64| Duration::from_secs_f64(calls * 60.0 / CALLS_PER_MINUTE);
-    assert!(pauses.iter().all(|pause| *pause == after(130.0)));
+    assert!(pauses.iter().all(|pause| *pause == after(100.0)));
     // The wait before a request pays for the request before it: over the pass, the calls
     // before the last request are spread at the pace of the quota.
     let waited: f64 = pauses.iter().map(Duration::as_secs_f64).sum();
-    let paid = (report.calls - 130.0) * 60.0 / CALLS_PER_MINUTE;
+    let paid = (report.calls - 100.0) * 60.0 / CALLS_PER_MINUTE;
     assert!((waited - paid).abs() < 1e-6, "{waited} s for {paid} s");
     assert_eq!(memory.keys().len(), 251);
     assert_eq!(
@@ -606,7 +607,7 @@ async fn station_not_asked_keeps_its_forecast_and_its_bulletin_days_of_the_pass_
         (6, 2, 0)
     );
     assert_eq!((report.stations, report.requests), (4, 1));
-    assert!((report.calls - 8.0 * 1.3).abs() < 1e-9, "{}", report.calls);
+    assert!((report.calls - 8.0).abs() < 1e-9, "{}", report.calls);
     let asked: Vec<String> = parameter(&memory.urls.borrow()[0], "latitude");
     let latitude = |slug: &str| {
         let station = stations.iter().find(|s| s.slug == slug);
@@ -680,7 +681,7 @@ async fn stations_not_asked_are_counted_apart_from_the_failed_requests() {
     assert_eq!(
         report.to_string(),
         "forecast pass: bulletins of 120 stations (10 not asked, 50 without an answer) and 60 \
-         station forecasts stored, 3 requests, 286 Open-Meteo calls, 1 failures"
+         station forecasts stored, 3 requests, 220 Open-Meteo calls, 1 failures"
     );
     let bulletins = memory.bulletins();
     assert_eq!(bulletins.stations.len(), 120);
@@ -717,8 +718,9 @@ async fn pass_that_asks_no_station_leaves_the_bulletins_before() {
 // Issue #114: the free tier of Open-Meteo gives 10 000 calls a day, and the Worker runs three
 // passes a day. Issue #116: the first asks every station, the two others leave the small
 // resorts out. Issue #118: a station is asked at both ends of its pistes only when they are more
-// than 400 m apart. A new country, or a new threshold, changes these figures: update them, with
-// the doc of `CALLS_PER_MINUTE`, of the scheduled event of the Worker and
+// than 400 m apart. Issue #120: a location is one call, with the 10 variables of the query. A
+// new country, a new threshold or a new variable changes these figures: update them, with the
+// doc of `CALLS_PER_MINUTE`, of the scheduled event of the Worker and
 // docs/explanation/forecasts.md.
 #[test]
 fn three_passes_over_the_stations_of_the_site_stay_in_the_free_tier() {
@@ -747,10 +749,10 @@ fn three_passes_over_the_stations_of_the_site_stay_in_the_free_tier() {
         .filter(|s| Altitudes::for_station(s).levels().len() == 2)
         .count();
     assert_eq!(at_both_ends, 298, "the stations asked at both ends");
-    assert!((calls(every_locations) - 1127.1).abs() < 1e-6);
-    assert!((calls(larger_locations) - 838.5).abs() < 1e-6);
-    assert!((a_day - 2804.1).abs() < 1e-6, "{a_day}");
+    assert!((calls(every_locations) - 867.0).abs() < 1e-6);
+    assert!((calls(larger_locations) - 645.0).abs() < 1e-6);
+    assert!((a_day - 2157.0).abs() < 1e-6, "{a_day}");
     assert!(a_day < 10_000.0, "{a_day} calls a day");
     // Every station asked at the three passes, as before issue #116.
-    assert!((3.0 * calls(every_locations) - 3381.3).abs() < 1e-6);
+    assert!((3.0 * calls(every_locations) - 2601.0).abs() < 1e-6);
 }

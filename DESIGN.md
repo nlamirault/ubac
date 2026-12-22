@@ -676,11 +676,11 @@ another site.
 ### Current conditions (`.tuiles.calme`)
 
 On a station page, the dark card of the band holds two groups of tiles (`.tuiles`), each under its overline: "Bulletin
-du jour" (snow on the ground, fresh snow of the day, maximum wind) and "En ce moment" (temperature, sky, wind, gusts,
-0 °C level). In the first group the fresh snow is the figure in `#FF4D4F`; the second group has the modifier `.calme`
-and no red figure, so the card keeps one thing to read first. A measure Open-Meteo did not give has no tile, and a
-forecast without current conditions has no second group. The card ends with the note that says this is a model
-forecast, not a reading, and when it was fetched: see "Notes and footer".
+du jour" (snow on the ground, fresh snow of the day, maximum wind) and "En ce moment" (temperature, sky of the day,
+gusts, 0 °C level of the hour). In the first group the fresh snow is the figure in `#FF4D4F`; the second group has the
+modifier `.calme` and no red figure, so the card keeps one thing to read first. A measure Open-Meteo did not give has
+no tile, and a forecast without current conditions has no second group. The card ends with the note that says this
+is a model forecast, not a reading, and when it was fetched: see "Notes and footer".
 
 ### Bottom and top of the pistes (`.ends`, `.pair`, `.upper`, `.lower`)
 

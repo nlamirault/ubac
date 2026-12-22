@@ -86,7 +86,7 @@ catalogue! {
     resort_heading, summary_source, summary_other_language, summary_unavailable,
     week_overline, week_heading, later_note, week_note, week_note_both, forecast_fetched,
     forecast_unavailable,
-    day_header, sky, max, min, gusts, freezing_level, temperature,
+    day_header, sky, sky_today, max, min, gusts, freezing_level, temperature,
     caption_range, caption_day, caption_none, later_one, later_other,
     strong_wind, strong_wind_notice, days_one, days_other, no_snowfall, snowfall_peak, snowfall,
     no_runs, runs_unavailable, map3d_unsupported, terrain_credit, wikipedia_search,

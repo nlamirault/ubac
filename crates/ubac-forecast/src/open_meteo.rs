@@ -32,18 +32,22 @@ pub struct Forecast {
 
 /// Current conditions of a forecast, "based on 15-minutely weather model data"
 /// (open-meteo.com/en/docs, read on 2026-12-16). Every measure can be absent or `null`.
+///
+/// Since issue #120 the query asks two measures of the moment: the weather code and the 0 °C
+/// level of the station page are read from the daily and the hourly series. A forecast stored
+/// before it holds three more measures and no `time`: they are not read, and the forecast is
+/// read all the same.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Current {
+    /// Local time of the conditions, `YYYY-MM-DDTHH:MM`, on a quarter of an hour: the answer
+    /// recorded on 2026-12-17 for Gourette holds `"time":"2026-12-17T09:15"` next to
+    /// `"interval":900`. Absent from a forecast stored before issue #120.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<String>,
     /// Air temperature at 2 m, in °C.
     pub temperature_2m: Option<f64>,
-    /// WMO weather code.
-    pub weather_code: Option<u64>,
-    /// Wind speed at 10 m, in km/h.
-    pub wind_speed_10m: Option<f64>,
     /// Wind gusts at 10 m, in km/h.
     pub wind_gusts_10m: Option<f64>,
-    /// Altitude above sea level of the 0 °C level, in metres.
-    pub freezing_level_height: Option<f64>,
 }
 
 /// Hourly series of a forecast. A value can be `null` (seen on 2026-12-15 with
@@ -57,7 +61,8 @@ pub struct Hourly {
     #[serde(default)]
     pub snow_depth: Vec<Option<f64>>,
     /// Altitude above sea level of the 0 °C level, in metres. Open-Meteo has no daily form of
-    /// it: the day reads its 12:00 value, as it does for the snow depth.
+    /// it: the day reads its 12:00 value, as it does for the snow depth, and the conditions of
+    /// the moment the value of the hour of [`Current::time`].
     #[serde(default)]
     pub freezing_level_height: Vec<Option<f64>>,
 }
@@ -109,13 +114,18 @@ impl Forecast {
     }
 }
 
-/// Value of the hourly `series` at 12:00 local time on `date` (`YYYY-MM-DD`). The entry is found
-/// by its timestamp in `hourly.time`, never by its position: a day does not have to hold 24
-/// values. `None` when the day has no 12:00 entry or when the entry holds no number.
-fn value_at_noon(hourly: &Hourly, series: &[Option<f64>], date: &str) -> Option<f64> {
-    let noon = format!("{date}T12:00");
-    let position = hourly.time.iter().position(|time| *time == noon)?;
+/// Value of the hourly `series` at the local timestamp `time` (`YYYY-MM-DDTHH:MM`). The entry is
+/// found by its timestamp in `hourly.time`, never by its position: a day does not have to hold
+/// 24 values. `None` when there is no such entry or when the entry holds no number.
+fn value_at_time(hourly: &Hourly, series: &[Option<f64>], time: &str) -> Option<f64> {
+    let position = hourly.time.iter().position(|entry| entry == time)?;
     value_at(series, position)
+}
+
+/// Value of the hourly `series` at 12:00 local time on `date` (`YYYY-MM-DD`), read by its
+/// timestamp. `None` when the day has no 12:00 entry or when the entry holds no number.
+fn value_at_noon(hourly: &Hourly, series: &[Option<f64>], date: &str) -> Option<f64> {
+    value_at_time(hourly, series, &format!("{date}T12:00"))
 }
 
 /// Snow depth in metres at 12:00 local time on `date`, read by its timestamp.
@@ -128,6 +138,16 @@ pub fn snow_depth_at_noon(hourly: &Hourly, date: &str) -> Option<f64> {
 #[must_use]
 pub fn freezing_level_at_noon(hourly: &Hourly, date: &str) -> Option<f64> {
     value_at_noon(hourly, &hourly.freezing_level_height, date)
+}
+
+/// Altitude in metres of the 0 °C level in the hour of `time`, a local time `YYYY-MM-DDTHH:MM`
+/// such as the quarter of an hour of [`Current::time`]: the hourly entry of `HH:00`, read by its
+/// timestamp (`09:00` for `09:15`). `None` when `time` is not such a time, when the series has
+/// no entry for that hour, or when the entry holds no number.
+#[must_use]
+pub fn freezing_level_in_hour_of(hourly: &Hourly, time: &str) -> Option<f64> {
+    let hour = time.get(..13)?;
+    value_at_time(hourly, &hourly.freezing_level_height, &format!("{hour}:00"))
 }
 
 /// Why the body of an Open-Meteo answer could not be used.
@@ -185,25 +205,32 @@ pub const FORECAST_DAYS: usize = 7;
 pub const STATION_FORECAST_DAYS: usize = 14;
 
 /// What a pass asks Open-Meteo for each location, the only query of the site: the series the
-/// bulletins read into [`Jour`], with the current conditions, the gusts and the altitude of the
-/// 0 °C level, over 14 days, each location in its own time zone. The bulletins (the country
-/// pages, the home page, the map and /api/stations) take the first [`FORECAST_DAYS`] days of
-/// it: they have no query of their own since issue #114. Names and units were read in the
-/// Open-Meteo documentation on 2026-12-16: `wind_gusts_10m` and `wind_gusts_10m_max` in km/h,
-/// `freezing_level_height` in metres above sea level, hourly only.
+/// bulletins read into [`Jour`], with the temperature and the gusts of the moment, the gusts of
+/// each day and the altitude of the 0 °C level, over 14 days, each location in its own time
+/// zone. The bulletins (the country pages, the home page, the map and /api/stations) take the
+/// first [`FORECAST_DAYS`] days of it: they have no query of their own since issue #114. Names
+/// and units were read in the Open-Meteo documentation on 2026-12-16: `wind_gusts_10m` and
+/// `wind_gusts_10m_max` in km/h, `freezing_level_height` in metres above sea level.
+///
+/// Ten variables, the most one call covers: see [`calls_per_location`]. Every `daily` series
+/// feeds the bulletins, and both `hourly` series the days of the station page. Issue #120 took
+/// three variables out of `current`, when the query held 13, 1.3 calls a location: the 0 °C
+/// level of the moment, which the station page reads from the hourly series at the hour of
+/// [`Current::time`]; the weather code of the moment, where the page shows the daily code of
+/// today; and the wind speed of the moment, where the page keeps the gusts.
 ///
 /// A station is one location, or two when it is asked at both ends of its pistes: see
 /// [`crate::Altitudes`]. The documentation names no variable that `elevation` adjusts ("the elevation
 /// used for statistical downscaling", which also "effects which grid-cell is selected", read on
 /// 2026-12-17). In the answer recorded that day for the bottom and the top of Gourette the two
-/// locations are two grid cells, and every series asked here differs between them.
-pub(crate) const STATION_PARAMETERS: &str = "current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
+/// locations are two grid cells, and every series asked then differs between them.
+pub(crate) const STATION_PARAMETERS: &str = "current=temperature_2m,wind_gusts_10m\
     &hourly=snow_depth,freezing_level_height\
     &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
     &forecast_days=14&timezone=auto";
 
-/// Number of weather variables of the query: the names of its `current`, `hourly` and `daily`
-/// lists together.
+/// Number of weather variables of the query, as Open-Meteo counts them: the names of its
+/// `current`, `hourly` and `daily` lists together, a name asked in two lists counted twice.
 fn variables() -> usize {
     STATION_PARAMETERS
         .split('&')
@@ -213,23 +240,42 @@ fn variables() -> usize {
         .sum()
 }
 
-/// How many API calls Open-Meteo counts for one location of the query. "Requests for data
-/// covering more than 10 weather variables or extending over a period of more than 2 weeks for a
-/// single location are considered multiple API calls", and "a request for 2 weeks of data with
-/// 15 weather variables will be calculated as 1.5 API calls" (open-meteo.com/en/pricing, "How
-/// is one API call defined?", read on 2026-12-17). The page does not say whether the `current`
-/// variables count: they are counted here, which can only overstate the cost. A location is
-/// then 1.3 calls (13 variables, 14 days).
+/// How many API calls Open-Meteo counts for one location of the query: 1 since issue #120 (10
+/// variables over 14 days), where the 13 variables of the query before cost 1.3.
+///
+/// The rule is the one of the server of Open-Meteo, read on 2026-12-22 at commit f1c7d39 of
+/// github.com/open-meteo/open-meteo (release 1.10.1). `calculateQueryWeight`, in
+/// `Sources/App/Helper/Writer/ForecastApiResult.swift`, adds up over the locations of a request
+/// `max(1, weight)`, where `weight = max(variables / 10, variables / 10 * days / 14)`; the free
+/// API charges that sum to its rate limiter and sends it back as `X-RateLimit-Cost`
+/// (`Sources/App/Helper/Vapor/ApiKeyManager.swift`). The variables are those of `hourly`,
+/// `minutely_15`, `current` and `daily` together, `nParamsHourly + nParamsMinutely +
+/// nParamsCurrent + nParamsDaily` in `Sources/App/Controllers/ForecastapiController.swift`: a
+/// `current` variable counts, and a name asked in two lists counts in each. That count is
+/// multiplied by the members of the models asked: one for `best_match`, the model of
+/// `/v1/forecast` when the query names none, as this one does. The pricing page gives the same
+/// figures without a word on `current`: "a request for 2 weeks of data with 15 weather
+/// variables will be calculated as 1.5 API calls" (open-meteo.com/en/pricing, read on
+/// 2026-12-17). Fewer than 10 variables gain nothing more: a location is never less than a call.
 #[must_use]
 pub fn calls_per_location() -> f64 {
-    let ratio = |value: usize, free: usize| (value as f64 / free as f64).max(1.0);
-    ratio(variables(), FREE_VARIABLES) * ratio(STATION_FORECAST_DAYS, FREE_DAYS)
+    location_weight(variables(), STATION_FORECAST_DAYS)
 }
 
-/// Weather variables one API call of Open-Meteo covers: see [`calls_per_location`].
+/// The calls Open-Meteo counts for one location asked `variables` weather variables over `days`
+/// days, as `calculateQueryWeight` counts them: see [`calls_per_location`].
+fn location_weight(variables: usize, days: usize) -> f64 {
+    let variables = variables as f64 / FREE_VARIABLES as f64;
+    let days = days as f64 / FREE_DAYS as f64;
+    variables.max(variables * days).max(1.0)
+}
+
+/// Weather variables one API call of Open-Meteo covers, the `referenceVariables` of
+/// `calculateQueryWeight`: see [`calls_per_location`].
 const FREE_VARIABLES: usize = 10;
 
-/// Days one API call of Open-Meteo covers: see [`calls_per_location`].
+/// Days one API call of Open-Meteo covers, the `referenceDays` of `calculateQueryWeight`: see
+/// [`calls_per_location`].
 const FREE_DAYS: usize = 14;
 
 /// Most locations sent to Open-Meteo in one request. Open-Meteo documents no maximum, but its
@@ -289,7 +335,8 @@ mod tests {
     use super::{
         FORECAST_DAYS, FORECAST_ENDPOINT, Forecast, ForecastError, Hourly, Location,
         MAX_LOCATIONS_PER_REQUEST, STATION_FORECAST_DAYS, STATION_PARAMETERS, calls_per_location,
-        forecast_url, freezing_level_at_noon, parse_forecasts, snow_depth_at_noon, variables,
+        forecast_url, freezing_level_at_noon, freezing_level_in_hour_of, location_weight,
+        parse_forecasts, snow_depth_at_noon, variables,
     };
     use serde_json::{Value, json};
     use ubac_core::stations::{Station, station_par_slug};
@@ -306,11 +353,13 @@ mod tests {
         include_str!("../tests/fixtures/open-meteo-one-station-arome.json");
     /// Real answer for Gourette to the station query, recorded on 2026-12-16 with one request to
     /// the URL of `forecast_url` and the User-Agent of the site: a single object with `current`,
-    /// 14 days, the gusts and the 0 °C level, without a gap.
+    /// 14 days, the gusts and the 0 °C level, without a gap. The query then held 13 variables,
+    /// and `current` five measures: the three issue #120 took out are read no more.
     const STATION_DETAIL: &str = include_str!("../tests/fixtures/open-meteo-station-detail.json");
     /// Real answer for Gourette to the station query for two locations, the same point at the
     /// bottom (1 353 m) and at the top (2 455 m) of its pistes, recorded on 2026-12-17: a list of
-    /// two forecasts, in the order of the request.
+    /// two forecasts, in the order of the request, each with the five measures of `current` of
+    /// the query of 13 variables.
     const BOTTOM_TOP: &str = include_str!("../tests/fixtures/open-meteo-station-bottom-top.json");
 
     /// La Pierre Saint-Martin, Gourette and Baqueira Beret: the stations of the recorded
@@ -356,12 +405,36 @@ mod tests {
         assert_eq!(list("timezone"), ["auto"], "the days of each station");
     }
 
-    // The figures of open-meteo.com/en/pricing, read on 2026-12-17: more than 10 variables or
-    // more than two weeks for one location count as more than one call.
+    // Issue #120: ten variables over 14 days are one call, where the 13 of the query before
+    // were 1.3.
     #[test]
-    fn a_location_is_more_than_one_call() {
-        assert_eq!(variables(), 13);
-        assert!((calls_per_location() - 1.3).abs() < 1e-9);
+    fn a_location_is_one_call() {
+        assert_eq!(variables(), 10);
+        assert!((calls_per_location() - 1.0).abs() < 1e-9);
+    }
+
+    // `calculateQueryWeight` of the server of Open-Meteo, read on 2026-12-22 at commit f1c7d39:
+    // `max(1, max(variables / 10, variables / 10 * days / 14))` for each location.
+    #[test]
+    fn weight_of_a_location_is_the_one_of_the_server() {
+        let cases = [
+            ((13, 14), 1.3),
+            ((10, 14), 1.0),
+            ((9, 14), 1.0),
+            ((15, 14), 1.5),
+            ((13, 7), 1.3),
+            ((20, 28), 4.0),
+            // A product of two ratios floored at 1 would count 2: the server counts 1.
+            ((5, 28), 1.0),
+        ];
+
+        for ((variables, days), calls) in cases {
+            let weight = location_weight(variables, days);
+            assert!(
+                (weight - calls).abs() < 1e-9,
+                "{variables} variables over {days} days: {weight}"
+            );
+        }
     }
 
     fn hourly(value: Value) -> Hourly {
@@ -519,8 +592,9 @@ mod tests {
         );
     }
 
+    // The URL of the recorded answers, with the three measures of `current` issue #120 took out.
     #[test]
-    fn station_request_is_the_recorded_one() {
+    fn station_request_asks_ten_variables() {
         let gourette = station_par_slug("gourette").expect("should be a known station");
 
         let url = forecast_url(FORECAST_ENDPOINT, &[Location::reference(gourette)]);
@@ -528,7 +602,7 @@ mod tests {
         assert_eq!(
             url,
             "https://api.open-meteo.com/v1/forecast?latitude=42.958&longitude=-0.333&elevation=1800\
-             &current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
+             &current=temperature_2m,wind_gusts_10m\
              &hourly=snow_depth,freezing_level_height\
              &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
              &forecast_days=14&timezone=auto"
@@ -552,7 +626,7 @@ mod tests {
     }
 
     #[test]
-    fn station_request_for_both_ends_is_the_recorded_one() {
+    fn station_request_for_both_ends_lists_the_point_twice() {
         let gourette = station_par_slug("gourette").expect("should be a known station");
         let locations = [Location::at(gourette, 1353), Location::at(gourette, 2455)];
 
@@ -562,7 +636,7 @@ mod tests {
             url,
             "https://api.open-meteo.com/v1/forecast?latitude=42.958,42.958\
              &longitude=-0.333,-0.333&elevation=1353,2455\
-             &current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height\
+             &current=temperature_2m,wind_gusts_10m\
              &hourly=snow_depth,freezing_level_height\
              &daily=weather_code,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,temperature_2m_min,temperature_2m_max\
              &forecast_days=14&timezone=auto"
@@ -619,17 +693,95 @@ mod tests {
         for series in ["snow_depth", "freezing_level_height"] {
             assert_ne!(bottom["hourly"][series], top["hourly"][series], "{series}");
         }
-        for measure in [
-            "temperature_2m",
-            "weather_code",
-            "wind_speed_10m",
-            "wind_gusts_10m",
-            "freezing_level_height",
-        ] {
+        for measure in ["temperature_2m", "wind_gusts_10m"] {
             assert_ne!(
                 bottom["current"][measure], top["current"][measure],
                 "{measure}"
             );
         }
+    }
+
+    // Issue #120: the 0 °C level of the moment is the hourly entry of the hour of `current.time`.
+    // The recorded answers hold their measures of the moment beside it: 2 770 m at 17:30 where
+    // the hourly series gives 2 790 m at 17:00, and 2 060 m and 2 000 m at 09:15 at the bottom
+    // and at the top of Gourette, where it gives 2 070 m and 2 000 m at 09:00.
+    #[test]
+    fn freezing_level_of_the_moment_is_read_in_the_hour_of_the_current_time() {
+        let detail = &parse_forecasts(STATION_DETAIL, 1).expect("should read the answer")[0];
+        let ends = parse_forecasts(BOTTOM_TOP, 2).expect("should read the answer");
+        let at_current = |forecast: &Forecast| {
+            let time = forecast.current.as_ref()?.time.as_deref()?;
+            freezing_level_in_hour_of(&forecast.hourly, time)
+        };
+
+        assert_eq!(
+            detail.current.as_ref().and_then(|now| now.time.as_deref()),
+            Some("2026-12-16T17:30")
+        );
+        assert_eq!(at_current(detail), Some(2790.0));
+        assert_eq!(at_current(&ends[0]), Some(2070.0), "the bottom");
+        assert_eq!(at_current(&ends[1]), Some(2000.0), "the top");
+    }
+
+    #[test]
+    fn freezing_level_of_an_hour_the_series_lacks_or_of_no_time_is_missing() {
+        let series = hourly(json!({
+            "time": ["2026-12-17T09:00", "2026-12-17T10:00", "2026-12-17T11:00"],
+            "freezing_level_height": [2000.0, null]
+        }));
+
+        assert_eq!(
+            freezing_level_in_hour_of(&series, "2026-12-17T09:45"),
+            Some(2000.0)
+        );
+        assert_eq!(
+            freezing_level_in_hour_of(&series, "2026-12-17T10:00"),
+            None,
+            "a null value"
+        );
+        assert_eq!(
+            freezing_level_in_hour_of(&series, "2026-12-17T11:15"),
+            None,
+            "past the end of the series"
+        );
+        assert_eq!(
+            freezing_level_in_hour_of(&series, "2026-12-17T12:00"),
+            None,
+            "no entry for that hour"
+        );
+        for time in ["", "2026-12-17", "17:30"] {
+            assert_eq!(freezing_level_in_hour_of(&series, time), None, "{time:?}");
+        }
+    }
+
+    // An answer to the query before issue #120 holds five measures of the moment: it is read,
+    // the three no longer asked are dropped, and none is written back.
+    #[test]
+    fn answer_with_the_five_measures_of_before_is_read_and_written_with_three() {
+        let forecast = &parse_forecasts(STATION_DETAIL, 1).expect("should read the answer")[0];
+
+        let written = serde_json::to_value(forecast).expect("should serialize the forecast");
+
+        assert_eq!(
+            written["current"],
+            json!({"time": "2026-12-16T17:30", "temperature_2m": 4.8, "wind_gusts_10m": 58.7})
+        );
+    }
+
+    // What a pass stored before issue #120: the five measures of the moment, without their time.
+    #[test]
+    fn stored_forecast_without_a_current_time_is_read() {
+        let mut stored: Value = serde_json::from_str(STATION_DETAIL).expect("should be JSON");
+        stored["current"] = json!({
+            "temperature_2m": 4.8, "weather_code": 3, "wind_speed_10m": 26.0,
+            "wind_gusts_10m": 58.7, "freezing_level_height": 2770.0
+        });
+
+        let forecast: Forecast = serde_json::from_value(stored).expect("should read it");
+
+        let current = forecast.current.expect("should hold the conditions");
+        assert_eq!(current.time, None);
+        assert_eq!(current.temperature_2m, Some(4.8));
+        assert_eq!(current.wind_gusts_10m, Some(58.7));
     }
 }

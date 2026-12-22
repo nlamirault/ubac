@@ -459,8 +459,9 @@ struct Figures {
     ends: Option<Ends>,
     /// The figures of the day, for the dark card.
     today: Vec<Tile>,
-    /// The conditions at the time of the forecast. Empty when Open-Meteo gave none: the block
-    /// is then left out.
+    /// The conditions at the time of the forecast: the temperature and the gusts of the moment,
+    /// the sky of the day and the 0 °C level of the hour. Empty when Open-Meteo gave none: the
+    /// block is then left out.
     now: Vec<Tile>,
     /// The new snow of the week. `None` when no day has a snowfall figure.
     snow: Option<SnowHeadline>,
@@ -500,21 +501,21 @@ impl Figures {
                 )
             };
             let temperature = pair(|lang, now| with_unit(lang, now.temperature, "°C"));
-            let sky = pair(|lang, now| known_sky(lang, now.code).map(str::to_owned));
-            let wind = pair(|lang, now| with_unit(lang, now.wind_kmh, "km/h"));
+            // The sky of the day, not of the moment: the query asks no code of the moment since
+            // issue #120, and the tile says so.
+            let sky = pair(|lang, now| known_sky(lang, now.day_code).map(str::to_owned));
             let gusts = pair(|lang, now| with_unit(lang, now.gusts_kmh, "km/h"));
             let freezing = pair(|lang, now| with_unit(lang, now.freezing_level_m, "m"));
-            // The icon of the sky of the moment: the one of the figure the tile reads first.
-            let sky_now = top
-                .and_then(|now| sky_icon(now.code))
-                .or_else(|| bottom.and_then(|now| sky_icon(now.code)))
+            // The icon of the sky of the day: the one of the figure the tile reads first.
+            let sky_today = top
+                .and_then(|now| sky_icon(now.day_code))
+                .or_else(|| bottom.and_then(|now| sky_icon(now.day_code)))
                 .unwrap_or(SKY_ICON);
             forecast_tiles(
                 ends.as_ref(),
                 [
                     ("thermometre", t.temperature, temperature.0, temperature.1),
-                    (sky_now, t.sky, sky.0, sky.1),
-                    ("vent", t.wind, wind.0, wind.1),
+                    (sky_today, t.sky_today, sky.0, sky.1),
                     (GUSTS_ICON, t.gusts, gusts.0, gusts.1),
                     (FREEZING_ICON, t.freezing_level, freezing.0, freezing.1),
                 ],
@@ -1228,11 +1229,11 @@ mod tests {
             texts(&figures.now),
             [
                 ("Température", "5 °C"),
-                ("Ciel", "Nuages"),
-                ("Vent", "26 km/h"),
+                ("Ciel du jour", "Nuages"),
                 ("Rafales", "59 km/h"),
-                ("Isotherme 0 °C", "2\u{202f}770 m"),
-            ]
+                ("Isotherme 0 °C", "2\u{202f}790 m"),
+            ],
+            "the sky of the first day, and the 0 °C level of 17:00 for 17:30 (issue #120)"
         );
         assert_eq!(
             figures.snow,
@@ -1291,6 +1292,34 @@ mod tests {
                  peuvent s’arrêter."
             )
         );
+    }
+
+    // Issue #120: the "now" card has no wind of the moment, and its sky is the sky of the day,
+    // which its legend says in every language. The days keep their wind.
+    #[test]
+    fn now_card_shows_the_sky_of_the_day_without_the_wind_in_every_language() {
+        let bulletin = gourette_detailed_bulletin();
+
+        let labels = Lang::ALL.map(|lang| {
+            let figures = Figures::new(lang, &bulletin).expect("should hold a day");
+            figures
+                .now
+                .iter()
+                .map(|tile| tile.label)
+                .collect::<Vec<_>>()
+        });
+
+        assert_eq!(
+            labels,
+            [
+                ["Température", "Ciel du jour", "Rafales", "Isotherme 0 °C"],
+                ["Temperature", "Sky today", "Gusts", "Freezing level"],
+                ["Temperatura", "Cielo del día", "Rachas", "Isoterma 0 °C"],
+            ]
+        );
+        let figures = Figures::new(Lang::Fr, &bulletin).expect("should hold a day");
+        assert!(columns(&figures.week).contains(&"Vent"));
+        assert_eq!(figures.today[2].label, "Vent maximal");
     }
 
     #[test]
@@ -1667,7 +1696,7 @@ mod tests {
             .map(|day| figures.week.rows[*day].cells[0].icon)
             .collect();
         assert_eq!(skies, [Some("nuages"), Some("neige"), Some("orage")]);
-        assert_eq!(figures.now[1].icon, "nuages", "the sky of the moment");
+        assert_eq!(figures.now[1].icon, "nuages", "the sky of the day");
         assert_eq!(figures.week.columns[3].icon, "flocon");
         assert!(
             figures.week.rows[0].cells[1..]
@@ -1793,8 +1822,7 @@ mod tests {
             texts(&figures.now),
             [
                 ("Température", "-3 °C"),
-                ("Ciel", "Neige"),
-                ("Vent", "13 km/h"),
+                ("Ciel du jour", "Neige"),
                 ("Rafales", "4 km/h"),
                 ("Isotherme 0 °C", "2\u{202f}000 m"),
             ]
@@ -1804,10 +1832,10 @@ mod tests {
             [
                 ("-3 °C", Some("sommet"), Some("4 °C")),
                 ("Neige", Some("sommet"), Some("Nuages")),
-                ("13 km/h", Some("sommet"), Some("3 km/h")),
                 ("4 km/h", Some("sommet"), Some("3 km/h")),
-                ("2\u{202f}000 m", Some("sommet"), Some("2\u{202f}060 m")),
-            ]
+                ("2\u{202f}000 m", Some("sommet"), Some("2\u{202f}070 m")),
+            ],
+            "the 0 °C level of 09:00 for 09:15 at both ends"
         );
         assert_eq!(figures.now[1].icon, "neige", "the sky of the top");
         assert!(
