@@ -71,7 +71,7 @@ rustup 1.28 or later.
 | `FORECAST_DAYS`             | 7     | `crates/ubac-forecast/src/open_meteo.rs` | days of a bulletin, today included                               |
 | `STATION_FORECAST_DAYS`     | 14    | `crates/ubac-forecast/src/open_meteo.rs` | days of the forecast of a resort page                            |
 | `MAX_LOCATIONS_PER_REQUEST` | 100   | `crates/ubac-forecast/src/open_meteo.rs` | locations in one request to Open-Meteo                           |
-| `MIN_ALTITUDE_SPAN_M`       | 200   | `crates/ubac-forecast/src/altitudes.rs`  | span above which a resort is asked at its bottom and top         |
+| `MIN_ALTITUDE_SPAN_M`       | 400   | `crates/ubac-forecast/src/altitudes.rs`  | span above which a resort is asked at its bottom and top         |
 | `SMALL_RESORT_KM`           | 5 km  | `crates/ubac-forecast/src/asked.rs`      | pistes under which a resort is asked by the pass of 03:00 only   |
 | `STRONG_GUST_KMH`           | 60    | `crates/ubac-web/src/forecast.rs`        | gusts above which a day is marked as strong wind                 |
 | `STATION_WEATHER_VERSION`   | 4     | `crates/ubac-forecast/src/station.rs`    | version of the answer of `/api/forecast/{slug}`                  |

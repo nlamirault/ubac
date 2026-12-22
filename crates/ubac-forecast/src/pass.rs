@@ -105,15 +105,18 @@ pub fn targets(stations: &[Station], asked: Asked) -> Vec<Target<'_>> {
 /// minute holds this many calls plus one request at most: 450 and the 130 calls of a hundred
 /// locations stay under 600.
 ///
-/// With the 569 stations of 2026-12-21 (France, Andorra, Spain and Switzerland), 412 asked at
-/// both ends of their pistes and 157 at their reference altitude, a pass over every station is
-/// 981 locations and 1 275 calls, spread over about three minutes. Since issue #116 the 212
-/// small resorts ([`SMALL_RESORT_KM`](crate::SMALL_RESORT_KM)), 273 locations, are asked by the
-/// first pass of the day only: the two others ask the 357 larger stations, 708 locations and
-/// 920 calls, in about two minutes. Three passes a day are then 3 116 calls; asking every
-/// station at each of them would be 3 826. Before issue #114 a pass also asked the bulletins, a
-/// call more for each station. A pass does not check the hourly and the daily limits: the
-/// stations of a continent would need more than the free tier gives in a day.
+/// With the 569 stations of 2026-12-21 (France, Andorra, Spain and Switzerland), 298 asked at
+/// both ends of their pistes, more than 400 m apart since issue #118
+/// ([`MIN_ALTITUDE_SPAN_M`](crate::MIN_ALTITUDE_SPAN_M)), and 271 at their reference altitude,
+/// a pass over every station is 867 locations and 1 127 calls, spread over about two minutes
+/// and a half. Since issue #116 the 212 small resorts
+/// ([`SMALL_RESORT_KM`](crate::SMALL_RESORT_KM)), 222 locations, are asked by the first pass of
+/// the day only: the two others ask the 357 larger stations, 645 locations and 839 calls, in
+/// about two minutes. Three passes a day are then 2 804 calls; asking every station at each of
+/// them would be 3 381. Over 200 m, before issue #118, 412 stations were asked at both ends and
+/// three passes were 3 116 calls. Before issue #114 a pass also asked the bulletins, a call
+/// more for each station. A pass does not check the hourly and the daily limits: the stations
+/// of a continent would need more than the free tier gives in a day.
 pub const CALLS_PER_MINUTE: f64 = 450.0;
 
 /// How long to wait after a request that cost `calls` before the next one, so that the pass

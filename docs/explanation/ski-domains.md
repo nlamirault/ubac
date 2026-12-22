@@ -58,7 +58,7 @@ the file says 1 504 m, 2 600 m and 36; and Piau-Engaly 1 400 m to 2 528 m and 11
 1 498 m, 2 530 m and 8. The site shows what the open data says, and a figure the dump does not give
 is left out and not invented.
 
-The altitudes have a second use. When the bottom and the top are more than 200 m apart, a resort page asks
+The altitudes have a second use. When the bottom and the top are more than 400 m apart, a resort page asks
 Open-Meteo for the forecast at both, and shows the top with the bottom beside it: see
 [Forecasts](forecasts.md).
 

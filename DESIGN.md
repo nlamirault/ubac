@@ -684,8 +684,8 @@ forecast, not a reading, and when it was fetched: see "Notes and footer".
 
 ### Bottom and top of the pistes (`.ends`, `.pair`, `.upper`, `.lower`)
 
-A station whose domain file gives the bottom and the top of its pistes, more than 200 m apart
-(`MIN_ALTITUDE_SPAN_M` in `crates/ubac-web/src/forecast.rs`), is forecast at both. The page then shows two figures
+A station whose domain file gives the bottom and the top of its pistes, more than 400 m apart
+(`MIN_ALTITUDE_SPAN_M` in `crates/ubac-forecast/src/altitudes.rs`), is forecast at both. The page then shows two figures
 per measure, and the top is always the one to read first. A station forecast at one altitude, its reference altitude,
 has none of what follows and looks as it did.
 

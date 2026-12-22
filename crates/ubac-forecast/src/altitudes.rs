@@ -8,10 +8,20 @@ use ubac_core::stations::Station;
 
 /// Smallest difference of altitude between the bottom and the top of the pistes, in metres, for
 /// which a station is asked a forecast at both: the difference must be greater. Under it the
-/// two forecasts would say nearly the same thing twice, and the page keeps the single forecast at
-/// the reference altitude. A first value, to adjust with use: on 2026-12-17 the eleven domain
-/// files span 624 m (La Pierre Saint-Martin) to 1 102 m (Gourette), so every station is above it.
-pub const MIN_ALTITUDE_SPAN_M: u32 = 200;
+/// station is asked once, at its reference altitude, and its page shows that single forecast.
+///
+/// Each location is a call or more of the free tier of Open-Meteo, which counts the calls a
+/// day (issue #118, see [`CALLS_PER_MINUTE`](crate::pass::CALLS_PER_MINUTE)). Of the 569
+/// stations of 2026-12-21 (France, Andorra, Spain and Switzerland), 298 hold ends more than
+/// 400 m apart and are asked at both, and 114 hold ends 200 to 400 m apart: three passes a day
+/// cost about 2 804 calls, where they cost 3 116 over 200 m. Two ends that close differ little:
+/// the standard atmosphere cools by 6.5 K a geopotential kilometre up to 11 km (U.S. Standard
+/// Atmosphere, 1976, NASA-TM-X-74335, table 4, "−6.5" K/km′ from 0 to 11 km′;
+/// ntrs.nasa.gov/citations/19770009539, read on 2026-12-22), about 2.6 °C over 400 m and
+/// 1.3 °C over 200 m, and the page already shows once a measure that reads the same at both
+/// ends. On 2026-12-17 the eleven embedded domain files span 624 m (La Pierre Saint-Martin) to
+/// 1 102 m (Gourette), so each of them stays above it.
+pub const MIN_ALTITUDE_SPAN_M: u32 = 400;
 
 /// Which altitude of a station a forecast is for.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -105,15 +115,15 @@ mod tests {
 
     #[test]
     fn altitudes_are_both_ends_of_the_pistes_above_the_threshold() {
-        assert_eq!(MIN_ALTITUDE_SPAN_M, 200);
+        assert_eq!(MIN_ALTITUDE_SPAN_M, 400);
         assert_eq!(Altitudes::new(1800, Some(1353), Some(2455)), GOURETTE_ENDS);
         assert_eq!(
-            Altitudes::new(1800, Some(1500), Some(1701)),
+            Altitudes::new(1800, Some(1500), Some(1901)),
             Altitudes::BottomAndTop {
                 bottom: 1500,
-                top: 1701
+                top: 1901
             },
-            "one metre above the threshold"
+            "401 m, one metre above the threshold"
         );
         assert_eq!(
             GOURETTE_ENDS.levels(),
@@ -128,7 +138,8 @@ mod tests {
             (None, None, "a station without the ends of its pistes"),
             (Some(1353), None, "no top"),
             (None, Some(2455), "no bottom"),
-            (Some(1500), Some(1700), "exactly the threshold"),
+            (Some(1500), Some(1900), "400 m, exactly the threshold"),
+            (Some(1500), Some(1700), "200 m, the threshold until #118"),
             (Some(1500), Some(1500), "a flat domain"),
             (Some(2455), Some(1353), "the ends the wrong way round"),
             (Some(-20), Some(900), "a bottom under the sea"),
@@ -165,5 +176,21 @@ mod tests {
 
         assert_eq!(Altitudes::for_station(gourette), GOURETTE_ENDS);
         assert_eq!(Altitudes::for_station(&bare[0]), REFERENCE, "no bottom");
+    }
+
+    // Issue #118: Valdesquí holds pistes from 1 870 m to 2 261 m in the catalogue of
+    // 2026-12-21, 391 m apart: it is asked once, at its reference altitude.
+    #[test]
+    fn station_whose_ends_are_close_is_asked_at_its_reference_altitude() {
+        let valdesqui = station_par_slug("valdesqui").expect("should be a known station");
+
+        assert_eq!(
+            (valdesqui.bottom_m, valdesqui.top_m, valdesqui.alt),
+            (Some(1870), Some(2261), 2065)
+        );
+        assert_eq!(
+            Altitudes::for_station(valdesqui),
+            Altitudes::Reference(2065)
+        );
     }
 }

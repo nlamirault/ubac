@@ -11,8 +11,8 @@ them, and the site reads what was stored. The cost at Open-Meteo is then the sta
 the traffic. Before, every page view could ask, and the quota of the free tier depended on the
 visitors.
 
-- **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 10
-  requests for the 569 stations of 2026-12-21, 8 for the 357 of them that are not small resorts.
+- **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 9
+  requests for the 569 stations of 2026-12-21, 7 for the 357 of them that are not small resorts.
 - **What it reads**: Open-Meteo. The altitudes of a station are the bottom and the top of its pistes that the
   station holds (see [Two altitudes for one resort](#two-altitudes-for-one-resort)), never its domain file. A pass
   that leaves the small resorts out, or with a failed request, also reads the bulletins it is about to replace, and
@@ -44,19 +44,22 @@ at the day before: every day is written with its date.
 Open-Meteo counts the free tier in calls: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute",
 where each location is a call and "more than 10 weather variables or … more than 2 weeks for a single location are
 considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location, with its
-13 variables over 14 days, is 1.3 calls. The 569 resorts of France, Andorra, Spain and Switzerland are 981
-locations, 412 resorts at two altitudes and 157 at one: a pass over every resort is about 1 275 calls. The 212
-small resorts are 273 of these locations: the passes of 11:00 and 17:00 ask the 357 others, 708 locations and about
-920 calls. Three passes are then about 3 116 calls a day, where asking every resort three times would be 3 826. The
-pass spaces its requests so that no minute holds 600 calls, and lasts about three minutes, two without the small
-resorts.
+13 variables over 14 days, is 1.3 calls. The 569 resorts of France, Andorra, Spain and Switzerland are 867
+locations, 298 resorts at two altitudes and 271 at one: a pass over every resort is about 1 127 calls. The 212
+small resorts are 222 of these locations: the passes of 11:00 and 17:00 ask the 357 others, 645 locations and about
+839 calls. Three passes are then about 2 804 calls a day, where asking every resort three times would be 3 381. The
+pass spaces its requests so that no minute holds 600 calls, and lasts about two minutes and a half, two without the
+small resorts. Until issue #118 a resort was asked at two altitudes when its ends were more than 200 m apart: 412
+resorts, 981 locations and about 3 116 calls a day.
 
 Until issue #114 the bulletins had a request of their own, every resort once more over seven days: one call a
 resort and a pass, about 5 533 calls a day with the same resorts. With the same shares of small resorts and of
-resorts at two altitudes, the free tier now holds about 1 830 resorts, where it held about 1 490 with every resort
-asked three times a day, and about 1 030 before issue #114; about 1 710 if every resort is asked at two altitudes.
-Issue #116 estimated, from the figures of the whole catalogue on 2026-12-21, about 9 941 calls a day for its 2 362
-resorts, 1 338 of them small. The test
+resorts at two altitudes, the free tier now holds about 2 030 resorts, where it held about 1 830 over 200 m, about
+1 490 with every resort asked three times a day, and about 1 030 before issue #114; about 1 710 if every resort is
+asked at two altitudes. Issue #116 estimated, from the figures of the whole catalogue on 2026-12-21, about 9 941
+calls a day for its 2 362 resorts, 1 338 of them small. Issue #118 counted, from the catalogue in the repository on
+2026-12-22, about 9 949 calls a day over 200 m and about 8 730 over 400 m, 801 of its resorts at two altitudes:
+about 13 % of the free tier is left. The test
 `three_passes_over_the_stations_of_the_site_stay_in_the_free_tier` (`crates/ubac-forecast/tests/pass.rs`) pins these
 figures: a new country fails it until they are written again here.
 
@@ -124,20 +127,29 @@ same point at the same elevation, asked twice.
 ## Two altitudes for one resort
 
 The weather at the bottom of a resort is not the weather at its top. When a station holds the bottom and the top of
-its pistes more than 200 m apart (`MIN_ALTITUDE_SPAN_M`), the pass asks it at
-two locations: the same point twice, at the two elevations
+its pistes more than 400 m apart (`MIN_ALTITUDE_SPAN_M`, `crates/ubac-forecast/src/altitudes.rs`), the pass asks it
+at two locations: the same point twice, at the two elevations
 (`latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455` for Gourette). The page shows the forecast of
 the top with the one of the bottom beside it; the new snow of the week and the strong wind mark are those of the
 top.
 
-Under 200 m the two forecasts would say nearly the same thing twice. A station without both altitudes, or whose
-ends are that close, is asked at one location, its reference altitude (`alt`), which stays in the station files for
-that. On 2026-12-17 the eleven embedded domain files span 624 m (La Pierre Saint-Martin) to 1 102 m (Gourette).
+Two ends 400 m apart or less differ little, and each location costs calls of [the quota](#the-quota). The standard
+atmosphere cools by 6.5 K a geopotential kilometre up to 11 km (U.S. Standard Atmosphere, 1976, NASA-TM-X-74335,
+table 4, "−6.5" K/km′ for the layer from 0 to 11 km′; ntrs.nasa.gov/citations/19770009539, read on 2026-12-22):
+about 2.6 °C over 400 m, and 1.3 °C over 200 m, the threshold until issue #118. The page already shows once a
+measure that reads the same at both ends. The 114 resorts whose ends are 200 to 400 m apart, Valdesquí at 391 m or
+Passy - Plaine Joux at 398 m, now cost one location instead of two: about 312 calls a day less, room for about 200
+more resorts in the free tier.
+
+A station without both altitudes, or whose ends are that close, is asked at one location, its reference altitude
+(`alt`), which stays in the station files for that. Its page shows one forecast, and the bulletins give that
+altitude, which the pages write beside the figures. On 2026-12-17 the eleven embedded domain files span 624 m
+(La Pierre Saint-Martin) to 1 102 m (Gourette): each stays above the threshold.
 
 The bottom and the top are the `bottom_m` and the `top_m` that `make stations` writes into each station of the
 catalogue, from the same computation as its domain file, and that a station of `data/stations.json` takes from its
 station of the catalogue: see [Ski domains](ski-domains.md#the-figures-travel-with-the-station). With the figures of
-the dump built on 2026-12-21, 412 of the 569 stations are asked at both ends, and 157 at their reference altitude.
+the dump built on 2026-12-21, 298 of the 569 stations are asked at both ends, and 271 at their reference altitude.
 
 ## What `elevation` changes is not documented
 
