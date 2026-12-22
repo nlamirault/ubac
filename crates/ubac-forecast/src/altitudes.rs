@@ -14,8 +14,9 @@ use ubac_core::stations::Station;
 /// day (issue #118, see [`CALLS_PER_MINUTE`](crate::pass::CALLS_PER_MINUTE)). Of the 569
 /// stations of 2026-12-21 (France, Andorra, Spain and Switzerland), 298 hold ends more than
 /// 400 m apart and are asked at both, and 114 hold ends 200 to 400 m apart: three passes a day
-/// cost about 2 804 calls, where they cost 3 116 over 200 m. Two ends that close differ little:
-/// the standard atmosphere cools by 6.5 K a geopotential kilometre up to 11 km (U.S. Standard
+/// cost 2 157 calls, where they would cost 2 397 over 200 m (about 2 804 and 3 116 at the
+/// 1.3 calls a location of the query before issue #120). Two ends that close differ little: the
+/// standard atmosphere cools by 6.5 K a geopotential kilometre up to 11 km (U.S. Standard
 /// Atmosphere, 1976, NASA-TM-X-74335, table 4, "−6.5" K/km′ from 0 to 11 km′;
 /// ntrs.nasa.gov/citations/19770009539, read on 2026-12-22), about 2.6 °C over 400 m and
 /// 1.3 °C over 200 m, and the page already shows once a measure that reads the same at both

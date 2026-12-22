@@ -201,6 +201,7 @@ pub(super) const MESSAGES: Messages = Messages {
     forecast_unavailable: "Forecast unavailable for the moment.",
     day_header: "Day",
     sky: "Sky",
+    sky_today: "Sky today",
     max: "High",
     min: "Low",
     gusts: "Gusts",

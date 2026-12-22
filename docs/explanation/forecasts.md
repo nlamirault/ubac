@@ -43,23 +43,33 @@ at the day before: every day is written with its date.
 
 Open-Meteo counts the free tier in calls: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute",
 where each location is a call and "more than 10 weather variables or … more than 2 weeks for a single location are
-considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location, with its
-13 variables over 14 days, is 1.3 calls. The 569 resorts of France, Andorra, Spain and Switzerland are 867
-locations, 298 resorts at two altitudes and 271 at one: a pass over every resort is about 1 127 calls. The 212
-small resorts are 222 of these locations: the passes of 11:00 and 17:00 ask the 357 others, 645 locations and about
-839 calls. Three passes are then about 2 804 calls a day, where asking every resort three times would be 3 381. The
-pass spaces its requests so that no minute holds 600 calls, and lasts about two minutes and a half, two without the
-small resorts. Until issue #118 a resort was asked at two altitudes when its ends were more than 200 m apart: 412
-resorts, 981 locations and about 3 116 calls a day.
+considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). The server of
+Open-Meteo counts a location `max(1, variables / 10, variables / 10 * days / 14)` calls, the variables being those of
+`hourly`, `minutely_15`, `current` and `daily` together: a variable of `current` counts, and a name asked in two
+lists counts twice (`calculateQueryWeight` in `Sources/App/Helper/Writer/ForecastApiResult.swift`, and
+`Sources/App/Controllers/ForecastapiController.swift`, of
+[open-meteo/open-meteo](https://github.com/open-meteo/open-meteo) at commit f1c7d39, read on 2026-12-22). A location,
+with its 10 variables over 14 days, is one call, and fewer variables would cost no less. The 569 resorts of France,
+Andorra, Spain and Switzerland are 867 locations, 298 resorts at two altitudes and 271 at one: a pass over every
+resort is 867 calls. The 212 small resorts are 222 of these locations: the passes of 11:00 and 17:00 ask the 357
+others, 645 locations and as many calls. Three passes are then 2 157 calls a day, where asking every resort three
+times would be 2 601. The pass spaces its requests so that no minute holds 600 calls, and lasts about two minutes, a
+minute and a half without the small resorts.
+
+Until issue #120 the query held 13 variables, three more of them in `current`: a location was 1.3 calls, and three
+passes about 2 804 calls a day. Until issue #118 a resort was asked at two altitudes when its ends were more than
+200 m apart: 412 resorts, 981 locations and about 3 116 calls a day, at 1.3 calls a location.
 
 Until issue #114 the bulletins had a request of their own, every resort once more over seven days: one call a
 resort and a pass, about 5 533 calls a day with the same resorts. With the same shares of small resorts and of
-resorts at two altitudes, the free tier now holds about 2 030 resorts, where it held about 1 830 over 200 m, about
-1 490 with every resort asked three times a day, and about 1 030 before issue #114; about 1 710 if every resort is
-asked at two altitudes. Issue #116 estimated, from the figures of the whole catalogue on 2026-12-21, about 9 941
-calls a day for its 2 362 resorts, 1 338 of them small. Issue #118 counted, from the catalogue in the repository on
-2026-12-22, about 9 949 calls a day over 200 m and about 8 730 over 400 m, 801 of its resorts at two altitudes:
-about 13 % of the free tier is left. The test
+resorts at two altitudes, the free tier now holds about 2 640 resorts, where it held about 2 030 with 13 variables,
+about 1 830 over 200 m, about 1 490 with every resort asked three times a day, and about 1 030 before issue #114;
+about 2 220 if every resort is asked at two altitudes. Issue #116 estimated, from the figures of the whole catalogue
+on 2026-12-21, about 9 941 calls a day for its 2 362 resorts, 1 338 of them small. Issue #118 counted, from the
+catalogue in the repository on 2026-12-22, about 9 949 calls a day over 200 m and about 8 730 over 400 m, 801 of its
+resorts at two altitudes. Issue #120 counted, from the same catalogue, 6 715 calls a day at a call a location, 1 335
+of its resorts small: about 33 % of the free tier is left. Italy, Austria and Germany, 771 resorts, would take the
+site to 1 340 resorts and 4 770 calls a day. The test
 `three_passes_over_the_stations_of_the_site_stay_in_the_free_tier` (`crates/ubac-forecast/tests/pass.rs`) pins these
 figures: a new country fails it until they are written again here.
 
@@ -105,10 +115,13 @@ figures of the last day of the week. It is not asked again at 11:00.
 ## One request for two needs
 
 A resort is asked once a pass: the snow on the ground, the snowfall, the wind, the temperatures and the weather of
-each day, plus the current conditions, the gusts of each day and the altitude of the 0 °C level, over 14 days. Its
-page shows all of it; the days past the first seven are shown apart, as less certain. The days whose gusts go above
-60 km/h are marked as strong wind (`STRONG_GUST_KMH`): the lifts at the top may stop. That threshold is a first
-value, to adjust with use.
+each day, plus the temperature and the gusts of the moment, the gusts of each day and the altitude of the 0 °C level
+of each hour, over 14 days. Its page shows all of it; the days past the first seven are shown apart, as less
+certain. The card of the moment shows the temperature and the gusts of the moment, the sky of the day and the 0 °C
+level of the hour of the answer: since issue #120 the query no longer asks the weather code, the wind speed and the
+0 °C level of the moment, with which it held 13 variables, 1.3 calls a location. The days whose gusts go above 60 km/h
+are marked as strong wind (`STRONG_GUST_KMH`): the lifts at the top may stop. That threshold is a first value, to
+adjust with use.
 
 The home page, the country pages, the map of every resort and `/api/stations` share the bulletins: every station
 over seven days, one stored object for them all. The pass reads them from the answer of each resort, its first seven
@@ -138,8 +151,8 @@ atmosphere cools by 6.5 K a geopotential kilometre up to 11 km (U.S. Standard At
 table 4, "−6.5" K/km′ for the layer from 0 to 11 km′; ntrs.nasa.gov/citations/19770009539, read on 2026-12-22):
 about 2.6 °C over 400 m, and 1.3 °C over 200 m, the threshold until issue #118. The page already shows once a
 measure that reads the same at both ends. The 114 resorts whose ends are 200 to 400 m apart, Valdesquí at 391 m or
-Passy - Plaine Joux at 398 m, now cost one location instead of two: about 312 calls a day less, room for about 200
-more resorts in the free tier.
+Passy - Plaine Joux at 398 m, now cost one location instead of two: 240 calls a day less at a call a location (about
+312 at the 1.3 calls of a location before issue #120), room for about 260 more resorts in the free tier.
 
 A station without both altitudes, or whose ends are that close, is asked at one location, its reference altitude
 (`alt`), which stays in the station files for that. Its page shows one forecast, and the bulletins give that

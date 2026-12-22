@@ -102,21 +102,22 @@ pub fn targets(stations: &[Station], asked: Asked) -> Vec<Target<'_>> {
 /// min", "5.000 calls / hour" and "10.000 calls / day" (open-meteo.com/en/terms, read on
 /// 2026-12-17), and counts each location of a request as a call or more
 /// ([`calls_per_location`]). The wait after a request pays for that request, so a window of a
-/// minute holds this many calls plus one request at most: 450 and the 130 calls of a hundred
+/// minute holds this many calls plus one request at most: 450 and the 100 calls of a hundred
 /// locations stay under 600.
 ///
 /// With the 569 stations of 2026-12-21 (France, Andorra, Spain and Switzerland), 298 asked at
 /// both ends of their pistes, more than 400 m apart since issue #118
 /// ([`MIN_ALTITUDE_SPAN_M`](crate::MIN_ALTITUDE_SPAN_M)), and 271 at their reference altitude,
-/// a pass over every station is 867 locations and 1 127 calls, spread over about two minutes
-/// and a half. Since issue #116 the 212 small resorts
+/// a pass over every station is 867 locations, a call each since issue #120 asks 10 variables,
+/// spread over about two minutes. Since issue #116 the 212 small resorts
 /// ([`SMALL_RESORT_KM`](crate::SMALL_RESORT_KM)), 222 locations, are asked by the first pass of
-/// the day only: the two others ask the 357 larger stations, 645 locations and 839 calls, in
-/// about two minutes. Three passes a day are then 2 804 calls; asking every station at each of
-/// them would be 3 381. Over 200 m, before issue #118, 412 stations were asked at both ends and
-/// three passes were 3 116 calls. Before issue #114 a pass also asked the bulletins, a call
-/// more for each station. A pass does not check the hourly and the daily limits: the stations
-/// of a continent would need more than the free tier gives in a day.
+/// the day only: the two others ask the 357 larger stations, 645 locations and as many calls,
+/// in about a minute and a half. Three passes a day are then 2 157 calls; asking every station at each
+/// of them would be 2 601. With the 13 variables of the query before issue #120, a location was
+/// 1.3 calls and three passes 2 804. Over 200 m, before issue #118, 412 stations were asked at
+/// both ends and three passes were 3 116 calls. Before issue #114 a pass also asked the
+/// bulletins, a call more for each station. A pass does not check the hourly and the daily
+/// limits: the stations of a continent would need more than the free tier gives in a day.
 pub const CALLS_PER_MINUTE: f64 = 450.0;
 
 /// How long to wait after a request that cost `calls` before the next one, so that the pass
@@ -439,7 +440,7 @@ pub async fn run<S: Services>(services: &S, endpoint: &str, targets: &[Target<'_
 mod tests {
     use super::{CALLS_PER_MINUTE, station_batches, wait_after};
     use crate::altitudes::Altitudes;
-    use crate::open_meteo::MAX_LOCATIONS_PER_REQUEST;
+    use crate::open_meteo::{MAX_LOCATIONS_PER_REQUEST, calls_per_location};
     use core::time::Duration;
     use ubac_core::stations::{Station, station_par_slug};
 
@@ -453,8 +454,10 @@ mod tests {
         assert_eq!(wait_after(75.0), Duration::from_secs(10));
         assert_eq!(wait_after(0.0), Duration::ZERO);
         // Under the limit of the free tier.
-        // A minute holds the calls the waits allow, plus the largest request: 130 calls.
-        const { assert!(CALLS_PER_MINUTE + 130.0 < 600.0) };
+        // A minute holds the calls the waits allow, plus the largest request: 100 calls.
+        let largest = MAX_LOCATIONS_PER_REQUEST as f64 * calls_per_location();
+        assert!((largest - 100.0).abs() < 1e-9, "{largest}");
+        assert!(CALLS_PER_MINUTE + largest < 600.0);
     }
 
     #[test]

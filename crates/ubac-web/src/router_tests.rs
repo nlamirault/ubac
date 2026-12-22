@@ -429,7 +429,7 @@ async fn station_page_is_written_from_its_detailed_forecast() {
 
     for expected in [
         "<p class=\"surtitre\">En ce moment</p>",
-        "<div><span>Isotherme 0 °C</span><b>2\u{202f}770 m</b></div>",
+        "<div><span>Isotherme 0 °C</span><b>2\u{202f}790 m</b></div>",
         "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
         "<summary>Jours 8 à 14, moins certains</summary>",
         "<strong class=\"alerte\">Vent fort</strong>",
@@ -440,6 +440,50 @@ async fn station_page_is_written_from_its_detailed_forecast() {
         );
     }
     assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
+}
+
+// Issue #120. What a pass stored before the query asked 10 variables: a forecast of version 4
+// whose `current` holds the five measures of the query of 13, without their time. The route
+// sends it as it is, and the page reads it until the next pass replaces it: its "now" card keeps
+// the temperature, the sky of the day and the gusts, without the 0 °C level of the hour.
+#[tokio::test]
+async fn station_file_stored_before_the_ten_variables_still_renders() {
+    let mut meteo: Value = serde_json::from_str(STATION_DETAIL).expect("should parse the fixture");
+    meteo["current"] = json!({
+        "temperature_2m": 4.8, "weather_code": 3, "wind_speed_10m": 26.0,
+        "wind_gusts_10m": 58.7, "freezing_level_height": 2770.0
+    });
+    let stored = json!({
+        "version": 4, "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333,
+        "alt": 1800, "fetched_at": FETCHED_AT.0,
+        "levels": [{"level": "reference", "altitude": 1800, "meteo": meteo}]
+    })
+    .to_string();
+    let files = ForecastFiles::Memory(Arc::new(HashMap::from([
+        (
+            BULLETINS_KEY.to_owned(),
+            stored_json(&bulletins_of_every_station()),
+        ),
+        (station_key("gourette"), stored.clone()),
+    ])));
+
+    let route = answer(forecasts_from(&files), "/api/forecast/gourette").await;
+    let page = answer(forecasts_from(&files), "/fr/resort/gourette").await;
+
+    assert_eq!(route.status(), StatusCode::OK);
+    assert_eq!(text(route).await, stored, "sent as it is");
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = without_icons(&text(page).await);
+    let now = "<p class=\"surtitre\">En ce moment</p>\n<div class=\"tuiles calme\">\
+               <div><span>Température</span><b>5 °C</b></div>\
+               <div><span>Ciel du jour</span><b>Nuages</b></div>\
+               <div><span>Rafales</span><b>59 km/h</b></div></div>";
+    assert!(page.contains(now), "the station page lacks: {now}");
+    assert!(
+        page.contains("<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>"),
+        "the days of the forecast"
+    );
+    assert!(!page.contains("2\u{202f}770 m"), "a measure no longer read");
 }
 
 // Issue #64 and issue #100. The time of the fetch is stored with the forecast by the pass: a

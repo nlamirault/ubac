@@ -11,7 +11,8 @@ use ubac_core::stations::Station;
 /// computed on 2026-12-21 from the figures each station holds: 212 of the 569 stations of
 /// France, Andorra, Spain and Switzerland are under it, and three passes a day then cost about
 /// 3 116 calls instead of 3 826; about 2 804 instead of 3 381 since issue #118 asks fewer
-/// stations at both ends of their pistes. A first value, to adjust with use.
+/// stations at both ends of their pistes; 2 157 instead of 2 601 since issue #120 asks 10
+/// variables, a call a location. A first value, to adjust with use.
 pub const SMALL_RESORT_KM: f64 = 5.0;
 
 /// Whether `station` is a small resort: its pistes, the lifts left out, add up to less than
