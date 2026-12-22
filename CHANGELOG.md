@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.0](https://github.com/nlamirault/ubac/compare/v0.5.0...v0.6.0) (2026-12-22)
+
+
+### 🚀 Features
+
+* **forecast:** ask both ends of the pistes only over 400 m apart ([#119](https://github.com/nlamirault/ubac/issues/119)) ([6a39e12](https://github.com/nlamirault/ubac/commit/6a39e1291c812b5dcd9d5a73754522eb0932addc)), closes [#118](https://github.com/nlamirault/ubac/issues/118) [#114](https://github.com/nlamirault/ubac/issues/114) [#116](https://github.com/nlamirault/ubac/issues/116)
+* **forecast:** ask the small resorts once a day ([#117](https://github.com/nlamirault/ubac/issues/117)) ([4cc1f4a](https://github.com/nlamirault/ubac/commit/4cc1f4a0de3eb721dc64414735f520631b010aaf)), closes [#116](https://github.com/nlamirault/ubac/issues/116) [#95](https://github.com/nlamirault/ubac/issues/95) [#96](https://github.com/nlamirault/ubac/issues/96) [#97](https://github.com/nlamirault/ubac/issues/97) [#98](https://github.com/nlamirault/ubac/issues/98) [#99](https://github.com/nlamirault/ubac/issues/99)
+* **forecast:** ask the station query with ten variables ([#121](https://github.com/nlamirault/ubac/issues/121)) ([7f7fc7f](https://github.com/nlamirault/ubac/commit/7f7fc7fe25b2e200bdf0cd5f4e42ba44ec83708e)), closes [#120](https://github.com/nlamirault/ubac/issues/120) [#114](https://github.com/nlamirault/ubac/issues/114) [#116](https://github.com/nlamirault/ubac/issues/116) [#118](https://github.com/nlamirault/ubac/issues/118)
+* **forecast:** read the bulletins from the station requests ([#115](https://github.com/nlamirault/ubac/issues/115)) ([254fe36](https://github.com/nlamirault/ubac/commit/254fe36d3d215daeaa998d6e0ec6170a8a1c1ad4)), closes [#114](https://github.com/nlamirault/ubac/issues/114) [#95](https://github.com/nlamirault/ubac/issues/95) [#96](https://github.com/nlamirault/ubac/issues/96) [#97](https://github.com/nlamirault/ubac/issues/97) [#100](https://github.com/nlamirault/ubac/issues/100)
+* **station:** cover the ski resorts of Spain ([#109](https://github.com/nlamirault/ubac/issues/109)) ([90af3b4](https://github.com/nlamirault/ubac/commit/90af3b4cdb09215d74c4081d176252d58d0b6a86)), closes [#92](https://github.com/nlamirault/ubac/issues/92)
+* **station:** cover the ski resorts of Switzerland ([#110](https://github.com/nlamirault/ubac/issues/110)) ([278df06](https://github.com/nlamirault/ubac/commit/278df0655a7d68ab501558151b4ec4db605dfbcd)), closes [#94](https://github.com/nlamirault/ubac/issues/94)
+* **station:** hold the key figures of each station in its catalogue ([#111](https://github.com/nlamirault/ubac/issues/111)) ([4bead5a](https://github.com/nlamirault/ubac/commit/4bead5a63e68e3a294a9ea03f723c65cb171ed7a)), closes [#101](https://github.com/nlamirault/ubac/issues/101)
+
+
+### 🐛 Bug Fixes
+
+* **station:** keep the slugs of Les Gets and Wägital on the new dump ([#113](https://github.com/nlamirault/ubac/issues/113)) ([e7fde00](https://github.com/nlamirault/ubac/commit/e7fde002f546eba0b816cefc34e85e2244693718))
+
 ## [0.5.0](https://github.com/nlamirault/ubac/compare/v0.4.0...v0.5.0) (2026-12-18)
 
 
