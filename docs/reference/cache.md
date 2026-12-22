@@ -69,10 +69,10 @@ The forecasts are not in the Worker cache. A forecast pass stores them, and the 
 | `bulletins.json`       | `/{lang}/`, `/{lang}/country/{code}`, `/{lang}/map` and their views, `/api/stations[/{code}]` |
 | `stations/{slug}.json` | `/{lang}/resort/{slug}`, `/api/forecast/{slug}`                                               |
 
-| Where        | Written by                              | Kept in                                                   |
-| ------------ | --------------------------------------- | --------------------------------------------------------- |
-| Cloudflare   | the Cron Trigger, `0 3,11,17 * * *` UTC | the R2 bucket `ubac-forecasts`, bound as `ubac_forecasts` |
-| Local server | `make forecasts`                        | `.cache/forecasts/`                                       |
+| Where        | Written by                                                | Kept in                                                   |
+| ------------ | --------------------------------------------------------- | --------------------------------------------------------- |
+| Cloudflare   | the Cron Triggers, `0 3 * * *` and `0 11,17 * * *` UTC    | the R2 bucket `ubac-forecasts`, bound as `ubac_forecasts` |
+| Local server | `make forecasts`                                          | `.cache/forecasts/`                                       |
 
 A stored forecast of another `version` is not read: the page says that the forecast is unavailable and the route
 answers `503`, until the next pass.

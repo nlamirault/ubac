@@ -9,7 +9,7 @@ This guide deploys ubac to Cloudflare as a Worker, from your machine.
   `rust-toolchain.toml` and `worker-build`; it installs rustup itself when `cargo` is missing.
 - The R2 bucket `ubac-domains`, which `wrangler.jsonc` binds to the Worker as `ubac_domains`. The Worker reads there
   the domain files that are not embedded: see [Refresh the ski domains](refresh-ski-domains.md).
-- The R2 bucket `ubac-forecasts`, bound as `ubac_forecasts`, where the Cron Trigger of the Worker stores the
+- The R2 bucket `ubac-forecasts`, bound as `ubac_forecasts`, where the Cron Triggers of the Worker store the
   forecasts. Create it once: `npx wrangler r2 bucket create ubac-forecasts`.
 - The Workers Paid plan. A forecast pass parses the forecasts of every station in one scheduled invocation, which
   needs more CPU time than the Free plan gives a Cron Trigger.
@@ -42,9 +42,10 @@ This guide deploys ubac to Cloudflare as a Worker, from your machine.
 4. If you want the satellite view or a Carto key, store the secrets: see
    [Configure the map keys](configure-map-keys.md). The site works without them.
 
-5. Wait for the first forecast pass. The Cron Trigger runs at 03:00, 11:00 and 17:00 UTC; until the first pass
+5. Wait for the first forecast pass. The Cron Triggers run at 03:00, 11:00 and 17:00 UTC; until the first pass
    after the first deployment, the pages say that the forecast is unavailable and the forecast routes answer `503`.
-   Then check that the forecasts are stored:
+   The passes of 11:00 and 17:00 leave the small resorts out: when the first pass is one of them, a small resort has
+   no forecast until the next pass of 03:00. Then check that the forecasts are stored:
 
     ```sh
     curl -s -o /dev/null -w '%{http_code}\n' https://<host>/api/stations

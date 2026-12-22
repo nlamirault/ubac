@@ -155,7 +155,8 @@ impl Bulletins {
     }
 
     /// The bulletins of `stations`, each with the days of its answer, given in the same order,
-    /// or `None` when its request failed. The last answer was received at `fetched_at`.
+    /// or `None` when its request failed or the pass did not ask it (issue #116). The last answer
+    /// was received at `fetched_at`.
     ///
     /// The dates are the first [`FORECAST_DAYS`] days every answered station holds: two
     /// stations of distant time zones share only six of their seven days during a part of the

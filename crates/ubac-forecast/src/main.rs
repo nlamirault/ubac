@@ -3,7 +3,7 @@
 
 //! Runs one forecast pass from a developer machine and writes its answers under
 //! `.cache/forecasts`, where the local server reads them: `make forecasts`. It is the pass the
-//! Worker runs from its Cron Trigger, with a directory in place of the R2 bucket. The work is
+//! Worker runs from its Cron Triggers, with a directory in place of the R2 bucket. The work is
 //! in `src/pass.rs`.
 use anyhow::{Context as _, Result};
 use core::time::Duration;
@@ -12,7 +12,7 @@ use ubac_core::USER_AGENT;
 use ubac_core::stations::STATIONS;
 use ubac_core::status::Timestamp;
 use ubac_forecast::open_meteo::FORECAST_ENDPOINT;
-use ubac_forecast::{Altitudes, Services, Target, pass};
+use ubac_forecast::{Asked, Services, pass};
 
 /// The services of a pass on a developer machine: Open-Meteo over HTTP, and a directory.
 struct Local {
@@ -79,14 +79,9 @@ fn repository() -> PathBuf {
 async fn main() -> Result<()> {
     let root = repository();
     // The ends of the pistes are those each station holds, as in the Worker: no domain file is
-    // read.
-    let targets: Vec<Target<'_>> = STATIONS
-        .iter()
-        .map(|station| Target {
-            station,
-            altitudes: Altitudes::for_station(station),
-        })
-        .collect();
+    // read. Every station is asked, the small resorts too, as by the first pass of the day of the
+    // Worker.
+    let targets = pass::targets(&STATIONS, Asked::Every);
     let local = Local {
         client: reqwest::Client::builder()
             .user_agent(USER_AGENT)

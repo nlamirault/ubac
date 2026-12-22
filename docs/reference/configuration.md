@@ -19,7 +19,8 @@ At the root of the repository, where `npx wrangler` runs. Its paths are relative
 | `r2_buckets[0].binding`     | `ubac_domains`                   | name the Worker reads the bucket under (`BUCKET_BINDING`)                  |
 | `r2_buckets[1].bucket_name` | `ubac-forecasts`                 | R2 bucket of the forecasts a pass stores                                   |
 | `r2_buckets[1].binding`     | `ubac_forecasts`                 | name the Worker reads and writes that bucket under                         |
-| `triggers.crons`            | `0 3,11,17 * * *`                | the forecast passes, in UTC: 04:00, 12:00 and 18:00 in Paris in winter     |
+| `triggers.crons[0]`         | `0 3 * * *`                      | the forecast pass of every station, in UTC: 04:00 in Paris in winter       |
+| `triggers.crons[1]`         | `0 11,17 * * *`                  | the passes without the small resorts: 12:00 and 18:00 in Paris in winter   |
 
 The file holds no `vars` entry.
 
@@ -71,6 +72,7 @@ rustup 1.28 or later.
 | `STATION_FORECAST_DAYS`     | 14    | `crates/ubac-forecast/src/open_meteo.rs` | days of the forecast of a resort page                            |
 | `MAX_LOCATIONS_PER_REQUEST` | 100   | `crates/ubac-forecast/src/open_meteo.rs` | locations in one request to Open-Meteo                           |
 | `MIN_ALTITUDE_SPAN_M`       | 200   | `crates/ubac-forecast/src/altitudes.rs`  | span above which a resort is asked at its bottom and top         |
+| `SMALL_RESORT_KM`           | 5 km  | `crates/ubac-forecast/src/asked.rs`      | pistes under which a resort is asked by the pass of 03:00 only   |
 | `STRONG_GUST_KMH`           | 60    | `crates/ubac-web/src/forecast.rs`        | gusts above which a day is marked as strong wind                 |
 | `STATION_WEATHER_VERSION`   | 4     | `crates/ubac-forecast/src/station.rs`    | version of the answer of `/api/forecast/{slug}`                  |
 | `ZOOM_MAX`                  | 18    | `crates/ubac-web/src/map.rs`             | finest zoom of the piste tiles                                   |

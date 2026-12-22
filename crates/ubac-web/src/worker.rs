@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The entry points of the Cloudflare Worker: `fetch` for a request, and `scheduled` for the
-//! Cron Trigger that fetches the forecasts. The module is only compiled for WebAssembly.
+//! Cron Triggers that fetch the forecasts. The module is only compiled for WebAssembly.
 use crate::cache::{cache_key, through_cache};
 use crate::forecast::BUCKET_BINDING;
+use crate::triggers::asked_by;
 use crate::upstream::{CLIENT, journal};
 use crate::{DomainFiles, ForecastFiles, Keys, router_with_files};
 use core::time::Duration;
 use ubac_core::stations::STATIONS;
 use ubac_core::status::Timestamp;
 use ubac_forecast::open_meteo::FORECAST_ENDPOINT;
-use ubac_forecast::{Altitudes, Services, Target, pass};
+use ubac_forecast::{Asked, Services, pass};
 
 /// Point d'entrée du Worker Cloudflare : chaque requête passe par le routeur axum.
 /// A GET request for a route the Worker stores goes through its cache first.
@@ -88,7 +89,8 @@ impl Services for WorkerServices {
             .map_err(|error| error.to_string())
     }
 
-    /// One R2 read, made only when a request of the pass failed.
+    /// One R2 read, made only when a station has no answer: a request of the pass failed, or
+    /// the pass leaves the small resorts out.
     async fn load(&self, key: String) -> Result<Option<String>, String> {
         let failed = |error: worker::Error| error.to_string();
         let Some(object) = self.bucket.get(key).execute().await.map_err(failed)? else {
@@ -112,29 +114,43 @@ impl Services for WorkerServices {
     }
 }
 
-/// The Cron Trigger of the Worker (`triggers.crons` in `wrangler.jsonc`): one forecast pass
-/// over every station of the site, stored in the R2 bucket the routes read. No page view and
-/// no route asks Open-Meteo.
+/// The Cron Triggers of the Worker (`triggers.crons` in `wrangler.jsonc`): one forecast pass
+/// over the stations of the site, stored in the R2 bucket the routes read. No page view and no
+/// route asks Open-Meteo.
 ///
-/// One invocation sends Open-Meteo one request per hundred locations: 10 for the 569 stations
-/// of 2026-12-21, where 412 stations are asked at both ends of their pistes and 157 at their
-/// reference altitude. The bulletins are read from the same answers (issue #114): before, 6
+/// The expression of the trigger chooses the stations the pass asks (issue #116, see
+/// [`asked_by`]): every station at 03:00 UTC, and every station but the small resorts at 11:00
+/// and 17:00 UTC. The bulletins list every station after every pass: a small resort keeps its
+/// days of the first pass of the day, matched by date. An expression the Worker does not know
+/// asks every station, and is logged.
+///
+/// One invocation sends Open-Meteo one request per hundred locations. With the 569 stations of
+/// 2026-12-21, where 412 stations are asked at both ends of their pistes and 157 at their
+/// reference altitude, the pass of 03:00 sends 10 requests, and those of 11:00 and 17:00 8, for
+/// the 357 larger stations. The bulletins are read from the same answers (issue #114): before, 6
 /// more requests asked every station again for them alone. The altitudes are those each
-/// station holds (issue #101): a pass that gets every answer reads nothing from R2, and writes
-/// one object per station and one for the bulletins, 570 operations on R2; a pass with a failed
-/// request also reads the bulletins before. Before issue #101, it also read the domain file of
-/// each of the 550 stations without an embedded one, 1 112 operations in all. The requests and
-/// the operations are under the subrequests of one invocation, on the Free plan (50 to other
-/// hosts, 1 000 to Cloudflare services) as on the Paid one (10 000 in all), read on
-/// developers.cloudflare.com/workers/platform/limits/ on 2026-12-21. The pass spaces its
-/// requests to stay under the calls a minute of Open-Meteo and lasts about three minutes, under
-/// the 15 minutes of a scheduled invocation.
+/// station holds (issue #101). The pass of 03:00, when it gets every answer, reads nothing from
+/// R2, and writes one object per station and one for the bulletins, 570 operations on R2; a
+/// pass of 11:00 or 17:00 reads the bulletins before and writes 358 objects, 359 operations; a
+/// pass with a failed request also reads the bulletins before. Before issue #101, it also read
+/// the domain file of each of the 550 stations without an embedded one, 1 112 operations in
+/// all. The requests and the operations are under the subrequests of one invocation, on the
+/// Free plan (50 to other hosts, 1 000 to Cloudflare services) as on the Paid one (10 000 in
+/// all), read on developers.cloudflare.com/workers/platform/limits/ on 2026-12-21. The pass
+/// spaces its requests to stay under the calls a minute of Open-Meteo and lasts about three
+/// minutes at 03:00, two at 11:00 and 17:00, under the 15 minutes of a scheduled invocation.
 ///
 /// A failure is logged and nothing is thrown: what the pass could not write keeps the
 /// forecast of the pass before, and the next trigger tries again.
 #[worker::event(scheduled)]
 async fn scheduled(event: worker::ScheduledEvent, env: worker::Env, _ctx: worker::ScheduleContext) {
     let cron = event.cron();
+    let asked = asked_by(&cron).unwrap_or_else(|| {
+        journal(&format!(
+            "forecast pass ({cron}): unknown Cron Trigger, every station is asked"
+        ));
+        Asked::Every
+    });
     let bucket = match env.bucket(BUCKET_BINDING) {
         Ok(bucket) => bucket,
         Err(error) => {
@@ -144,14 +160,9 @@ async fn scheduled(event: worker::ScheduledEvent, env: worker::Env, _ctx: worker
             return;
         }
     };
-    // The ends of the pistes are those each station holds: no domain file is read.
-    let targets: Vec<Target<'_>> = STATIONS
-        .iter()
-        .map(|station| Target {
-            station,
-            altitudes: Altitudes::for_station(station),
-        })
-        .collect();
+    // The ends of the pistes are those each station holds: no domain file is read. Every
+    // station is a target, asked or not: the bulletins list them all.
+    let targets = pass::targets(&STATIONS, asked);
     let report = pass::run(&WorkerServices { bucket }, FORECAST_ENDPOINT, &targets).await;
     for failure in &report.failures {
         journal(&format!("forecast pass ({cron}): {failure}"));

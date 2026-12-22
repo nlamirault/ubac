@@ -27,7 +27,7 @@ path = "src/main.rs"
 # The library does no I/O: whoever runs a pass gives it the network, the place the answers are
 # stored in, the wait between two requests and the clock (the trait `Services`). It builds for
 # the native target and for wasm32-unknown-unknown without any `cfg`: the Worker runs the pass
-# from its Cron Trigger, and `ubac-web` reads what a pass stored.
+# from its Cron Triggers, and `ubac-web` reads what a pass stored.
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

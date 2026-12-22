@@ -4,7 +4,7 @@
 //! The forecasts the site shows, and their routes.
 //!
 //! No page view and no route asks Open-Meteo. A pass of the crate `ubac-forecast` fetches the
-//! forecasts of every station on a schedule (the Cron Trigger of the Worker, `make forecasts`
+//! forecasts of every station on a schedule (the Cron Triggers of the Worker, `make forecasts`
 //! locally) and stores them: the bulletins of every station as one object, and the detailed
 //! forecast of each station as its own. This module reads what was stored, from where
 //! [`ForecastFiles`] says, and turns it into what a page shows. The cost at Open-Meteo is then

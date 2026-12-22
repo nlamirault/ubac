@@ -23,7 +23,7 @@ async fn main() -> Result<()> {
         DomainFiles::Embedded
     };
     // The forecasts, when `make forecasts` fetched them: the local server never asks Open-Meteo,
-    // as the Worker reads what its Cron Trigger stored in R2.
+    // as the Worker reads what its Cron Triggers stored in R2.
     let directory = cache.join("forecasts");
     let forecasts = if directory.is_dir() {
         ForecastFiles::Directory(directory)

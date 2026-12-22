@@ -11,16 +11,21 @@
 //! ([`BULLETINS_KEY`]). Before, a second request asked every station at its reference altitude
 //! for the bulletins alone: a call a station and a pass, of the 10 000 a day of the free tier.
 //!
+//! A pass may leave stations out (issue #116): the small resorts are asked by the first pass of
+//! the day only ([`Asked`]). A station a pass does not ask keeps what the pass before stored, as
+//! a station whose request failed does, and stays in the bulletins.
+//!
 //! What a pass could not fetch or store is left as the pass before wrote it. The station
 //! forecasts fail a request at a time: the stations of a failed request keep their forecast of
 //! the pass before, with its date, and the other requests go on. The bulletins are one object,
-//! written whole: the stations of a failed request keep their days of the bulletins stored
-//! before, which the pass reads back only then. A pass never fails as a whole: it reports what
-//! it wrote and what it could not ([`PassReport`]).
+//! written whole: the stations of a failed request, and those the pass did not ask, keep their
+//! days of the bulletins stored before, which the pass reads back only then. A pass never fails
+//! as a whole: it reports what it wrote and what it could not ([`PassReport`]).
 //!
 //! The requests are spaced so that a pass stays under the calls a minute Open-Meteo allows:
 //! see [`CALLS_PER_MINUTE`].
 use crate::altitudes::Altitudes;
+use crate::asked::Asked;
 use crate::bulletins::{BULLETINS_KEY, Bulletins, BulletinsError, DatedDays};
 use crate::open_meteo::{
     Forecast, ForecastError, Location, MAX_LOCATIONS_PER_REQUEST, calls_per_location, forecast_url,
@@ -50,8 +55,9 @@ pub trait Services {
     fn store(&self, key: String, body: String) -> impl Future<Output = Result<(), Self::Error>>;
 
     /// The JSON text stored under `key`, `None` when nothing is. A pass reads only the
-    /// bulletins it is about to replace, and only when a request failed: a pass that gets every
-    /// answer reads nothing.
+    /// bulletins it is about to replace, and only when a station has no answer, because its
+    /// request failed or because the pass did not ask it: a pass that asks every station and gets
+    /// every answer reads nothing.
     fn load(&self, key: String) -> impl Future<Output = Result<Option<String>, Self::Error>>;
 
     /// Waits `duration`.
@@ -61,15 +67,35 @@ pub trait Services {
     fn now(&self) -> Timestamp;
 }
 
-/// A station of a pass, and the altitudes it is asked its forecast for.
+/// A station of a pass, the altitudes it is asked its forecast for, and whether this pass asks
+/// it.
 #[derive(Clone, Copy, Debug)]
 pub struct Target<'a> {
     /// The station.
     pub station: &'a Station,
     /// The altitudes of its forecast, which the Worker and `make forecasts` take from the
     /// station ([`Altitudes::for_station`]): the reference altitude when it lacks the ends of
-    /// its pistes. Every station is asked, since its bulletins are read from its answer.
+    /// its pistes.
     pub altitudes: Altitudes,
+    /// Whether the pass asks the station. One it does not ask keeps its forecast of the pass
+    /// before, and its days of the bulletins before, matched by date: it stays in the bulletins
+    /// the pass stores.
+    pub asked: bool,
+}
+
+/// The targets of a pass over `stations`, in their order: each at the altitudes it holds
+/// ([`Altitudes::for_station`]), asked when `asked` includes it. The Worker and `make forecasts`
+/// give every station of the site: the bulletins list them all, asked or not.
+#[must_use]
+pub fn targets(stations: &[Station], asked: Asked) -> Vec<Target<'_>> {
+    stations
+        .iter()
+        .map(|station| Target {
+            station,
+            altitudes: Altitudes::for_station(station),
+            asked: asked.includes(station),
+        })
+        .collect()
 }
 
 /// API calls a pass allows itself in a minute. The free tier of Open-Meteo allows "600 calls /
@@ -80,10 +106,14 @@ pub struct Target<'a> {
 /// locations stay under 600.
 ///
 /// With the 569 stations of 2026-12-21 (France, Andorra, Spain and Switzerland), 412 asked at
-/// both ends of their pistes and 157 at their reference altitude, a pass is 981 locations and
-/// 1 275 calls, spread over about three minutes, and 3 826 a day with three passes. Before issue
-/// #114 it also asked the bulletins, 569 calls more. A pass does not check the hourly and the
-/// daily limits: the stations of a continent would need more than the free tier gives in a day.
+/// both ends of their pistes and 157 at their reference altitude, a pass over every station is
+/// 981 locations and 1 275 calls, spread over about three minutes. Since issue #116 the 212
+/// small resorts ([`SMALL_RESORT_KM`](crate::SMALL_RESORT_KM)), 273 locations, are asked by the
+/// first pass of the day only: the two others ask the 357 larger stations, 708 locations and
+/// 920 calls, in about two minutes. Three passes a day are then 3 116 calls; asking every
+/// station at each of them would be 3 826. Before issue #114 a pass also asked the bulletins, a
+/// call more for each station. A pass does not check the hourly and the daily limits: the
+/// stations of a continent would need more than the free tier gives in a day.
 pub const CALLS_PER_MINUTE: f64 = 450.0;
 
 /// How long to wait after a request that cost `calls` before the next one, so that the pass
@@ -146,8 +176,11 @@ pub enum PassError {
 pub struct PassReport {
     /// Stations of the bulletins the pass stored: every station, or none.
     pub bulletins: usize,
-    /// Stations whose request failed. In the bulletins the pass stored, they hold their days of
-    /// the bulletins before, or days without a measure.
+    /// Stations the pass did not ask ([`Target::asked`]). In the bulletins the pass stored, they
+    /// hold their days of the bulletins before, or days without a measure.
+    pub not_asked: usize,
+    /// Stations the pass asked whose request failed. In the bulletins the pass stored, they hold
+    /// their days of the bulletins before, or days without a measure.
     pub unanswered: usize,
     /// Stations whose detailed forecast the pass stored.
     pub stations: usize,
@@ -172,9 +205,10 @@ impl Display for PassReport {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "forecast pass: bulletins of {} stations ({} without an answer) and {} station \
-             forecasts stored, {} requests, {:.0} Open-Meteo calls, {} failures",
+            "forecast pass: bulletins of {} stations ({} not asked, {} without an answer) and {} \
+             station forecasts stored, {} requests, {:.0} Open-Meteo calls, {} failures",
             self.bulletins,
+            self.not_asked,
             self.unanswered,
             self.stations,
             self.requests,
@@ -243,16 +277,17 @@ impl<S: Services> Run<'_, S> {
     }
 
     /// Stores the bulletins of `stations`, from `answered`, the days of the answer of each
-    /// station in the same order, `None` for a station whose request failed. The last answer was
-    /// received at `fetched_at`. The stations without an answer keep their days of the bulletins
-    /// stored before, which are read only then. Returns the stations of the bulletins.
+    /// station in the same order, `None` for a station whose request failed or that the pass did
+    /// not ask. The last answer was received at `fetched_at`. The stations without an answer
+    /// keep their days of the bulletins stored before, which are read only then. Returns the
+    /// stations of the bulletins.
     async fn bulletins(
         &mut self,
         stations: &[&Station],
         answered: Vec<Option<DatedDays>>,
         fetched_at: Timestamp,
     ) -> Result<usize, PassError> {
-        let before = if self.report.unanswered == 0 {
+        let before = if self.report.unanswered == 0 && self.report.not_asked == 0 {
             None
         } else {
             let key = BULLETINS_KEY.to_owned();
@@ -353,8 +388,8 @@ fn station_batches<'a, 's>(
 }
 
 /// Runs one pass over `targets` with the Open-Meteo API at `endpoint`: fetches and stores the
-/// forecast of each station, then the bulletins read from the same answers. See the module for
-/// what a failure leaves.
+/// forecast of each station it asks, then the bulletins of every station, read from the same
+/// answers. See the module for what a failure, or a station not asked, leaves.
 pub async fn run<S: Services>(services: &S, endpoint: &str, targets: &[Target<'_>]) -> PassReport {
     let mut run = Run {
         services,
@@ -365,12 +400,27 @@ pub async fn run<S: Services>(services: &S, endpoint: &str, targets: &[Target<'_
     if targets.is_empty() {
         return run.report;
     }
-    let stations: Vec<(&Station, Altitudes)> = targets
+    let asked: Vec<(&Station, Altitudes)> = targets
         .iter()
+        .filter(|target| target.asked)
         .map(|target| (target.station, target.altitudes))
         .collect();
-    let (answered, last_answer) = run.stations(&stations).await;
-    run.report.unanswered = answered.iter().filter(|days| days.is_none()).count();
+    run.report.not_asked = targets.len() - asked.len();
+    let (fresh, last_answer) = run.stations(&asked).await;
+    run.report.unanswered = fresh.iter().filter(|days| days.is_none()).count();
+    // The days of every target in its order, as the bulletins zip them with the stations: `None`
+    // for a station the pass did not ask.
+    let mut fresh = fresh.into_iter();
+    let answered: Vec<Option<DatedDays>> = targets
+        .iter()
+        .map(|target| {
+            if target.asked {
+                fresh.next().flatten()
+            } else {
+                None
+            }
+        })
+        .collect();
     // No answer at all: the bulletins before stay as they are, and every failure is reported.
     if let Some(fetched_at) = last_answer {
         let every_station: Vec<&Station> = targets.iter().map(|target| target.station).collect();
