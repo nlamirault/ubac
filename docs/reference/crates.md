@@ -33,13 +33,15 @@ of every station. Its library opens no socket and no file: the caller gives it t
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | `open_meteo`         | the query, `forecast_url`, `parse_forecasts`, `Forecast`                                       |
 | `Altitudes`, `Level` | the altitudes a station is asked at: its reference, or the bottom and the top of its pistes    |
+| `Asked`              | the stations a pass asks: every one, or every one but the small resorts (`is_small_resort`)    |
 | `Bulletins`          | the stored bulletins of every station, `bulletins.json`, read from the answers of the stations |
 | `StationWeather`     | the stored forecast of a station, `stations/{slug}.json`: the answer of `/api/forecast/{slug}` |
 | `pass::Services`     | what a pass needs from its caller: `fetch`, `store`, `load`, `pause`, `now`                    |
+| `pass::targets`      | the stations of a pass, each marked asked or not                                               |
 | `pass::run`          | one pass over the stations given; returns a `PassReport` with what failed                      |
 
-The binary `ubac-forecast` runs a pass and writes `.cache/forecasts/`: `make forecasts`. The Worker runs the same
-pass from its `scheduled` entry point.
+The binary `ubac-forecast` runs a pass over every station and writes `.cache/forecasts/`: `make forecasts`. The
+Worker runs the same pass from its `scheduled` entry point, over the stations the Cron Trigger that fired asks.
 
 ## `ubac-openskidata`
 
@@ -71,6 +73,7 @@ The site. Its public items are `routeur`, `router_with_files`, `Keys`, `DomainFi
 | `lib.rs`   | the router: every route of the site                                                                     |
 | `main.rs`  | the local server, binary `ubac`                                                                         |
 | `worker`   | the `fetch` and `scheduled` entry points of the Cloudflare Worker; compiled for wasm32 only             |
+| `triggers` | the Cron Triggers of `wrangler.jsonc` and the stations each one asks; compiled for wasm32 and the tests |
 | `pages`    | the HTML pages: `home`, `country`, `station`, `full_map`, `search`, `about`, and the `frame` they share |
 | `forecast` | `ForecastFiles`, the stored forecasts as the pages show them, and their routes                          |
 | `domain`   | the embedded domain files, `DomainFiles` and `/api/domain/{slug}`                                       |

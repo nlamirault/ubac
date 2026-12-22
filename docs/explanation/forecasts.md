@@ -1,32 +1,36 @@
 # Forecasts
 
 The forecasts come from [Open-Meteo](https://open-meteo.com/). This page explains why the site fetches them on a
-schedule, why one request serves both the resort pages and the bulletins, why a resort is asked at two altitudes,
-and how the map of every resort stays cheap.
+schedule, why the small resorts are asked once a day, why one request serves both the resort pages and the bulletins,
+why a resort is asked at two altitudes, and how the map of every resort stays cheap.
 
 ## Fetched on a schedule, never on a page view
 
-No page view and no `/api/` route asks Open-Meteo. A forecast pass fetches the forecasts of every station and
-stores them, and the site reads what was stored. The cost at Open-Meteo is then the stations times the passes a
-day, whatever the traffic. Before, every page view could ask, and the quota of the free tier depended on the
+No page view and no `/api/` route asks Open-Meteo. A forecast pass fetches the forecasts of the stations and stores
+them, and the site reads what was stored. The cost at Open-Meteo is then the stations times the passes a day, whatever
+the traffic. Before, every page view could ask, and the quota of the free tier depended on the
 visitors.
 
 - **The pass** is the library of the crate `ubac-forecast`. It sends a hundred locations a request at most: 10
-  requests for the 569 stations of 2026-12-21.
+  requests for the 569 stations of 2026-12-21, 8 for the 357 of them that are not small resorts.
 - **What it reads**: Open-Meteo. The altitudes of a station are the bottom and the top of its pistes that the
   station holds (see [Two altitudes for one resort](#two-altitudes-for-one-resort)), never its domain file. A pass
-  with a failed request also reads the bulletins it is about to replace, and nothing else.
+  that leaves the small resorts out, or with a failed request, also reads the bulletins it is about to replace, and
+  nothing else.
 - **What it stores**: `stations/{slug}.json`, the answer of `/api/forecast/{slug}`, and last `bulletins.json`, the
   bulletins of every station, read from the same answers. Each holds the time its forecasts were received.
-- **In production** the Worker runs the pass from a Cron Trigger and stores into the R2 bucket `ubac-forecasts`, one
-  object per station and one for the bulletins (see [The quota](#the-quota)).
+- **In production** the Worker runs the pass from two Cron Triggers and stores into the R2 bucket `ubac-forecasts`,
+  one object per station it asked and one for the bulletins (see [The quota](#the-quota)).
   Three passes a day: 03:00, 11:00 and 17:00 UTC, which is 04:00, 12:00 and 18:00 in Paris in winter, and one hour
-  later in summer. A cron expression knows no daylight saving, and winter is the ski season.
-- **Locally** `make forecasts` runs the same pass and writes `.cache/forecasts`, which the local server reads.
+  later in summer. A cron expression knows no daylight saving, and winter is the ski season. The pass of 03:00 asks
+  every station, those of 11:00 and 17:00 leave the small resorts out (see
+  [Small resorts once a day](#small-resorts-once-a-day)).
+- **Locally** `make forecasts` runs the same pass over every station and writes `.cache/forecasts`, which the local
+  server reads.
 
 A failed pass keeps the pass before. A request that fails leaves the stations it held as they were stored: their
 resort pages keep their forecast, and their days in the bulletins are those of the bulletins before, matched by
-date, so that no station leaves the pages. A day the bulletins before did not hold has no measure, and shows
+date, so that no station leaves the pages. A station the pass does not ask is kept the same way. A day the bulletins before did not hold has no measure, and shows
 dashes. The bulletins are written once, whole, after the resorts: when no request is answered, or when the bulletins
 before cannot be read, they are left as they were. A page then shows the older forecast, and a resort page the time
 it was fetched. Before the first pass, or when what is stored has another `version` than the site reads, a page
@@ -41,18 +45,24 @@ Open-Meteo counts the free tier in calls: "Less than 10'000 API calls per day, 5
 where each location is a call and "more than 10 weather variables or … more than 2 weeks for a single location are
 considered multiple API calls" (open-meteo.com/en/terms and /en/pricing, read on 2026-12-17). A location, with its
 13 variables over 14 days, is 1.3 calls. The 569 resorts of France, Andorra, Spain and Switzerland are 981
-locations, 412 resorts at two altitudes and 157 at one: a pass is about 1 275 calls, and three passes about 3 826 a
-day. The pass spaces its requests so that no minute holds 600 calls, and lasts about three minutes.
+locations, 412 resorts at two altitudes and 157 at one: a pass over every resort is about 1 275 calls. The 212
+small resorts are 273 of these locations: the passes of 11:00 and 17:00 ask the 357 others, 708 locations and about
+920 calls. Three passes are then about 3 116 calls a day, where asking every resort three times would be 3 826. The
+pass spaces its requests so that no minute holds 600 calls, and lasts about three minutes, two without the small
+resorts.
 
 Until issue #114 the bulletins had a request of their own, every resort once more over seven days: one call a
-resort and a pass, about 5 533 calls a day with the same resorts. With the same share of resorts at two altitudes,
-the free tier now holds about 1 490 resorts, where it held about 1 030; about 1 280, where it held 925, if every
-resort is asked at two altitudes. The test
+resort and a pass, about 5 533 calls a day with the same resorts. With the same shares of small resorts and of
+resorts at two altitudes, the free tier now holds about 1 830 resorts, where it held about 1 490 with every resort
+asked three times a day, and about 1 030 before issue #114; about 1 710 if every resort is asked at two altitudes.
+Issue #116 estimated, from the figures of the whole catalogue on 2026-12-21, about 9 941 calls a day for its 2 362
+resorts, 1 338 of them small. The test
 `three_passes_over_the_stations_of_the_site_stay_in_the_free_tier` (`crates/ubac-forecast/tests/pass.rs`) pins these
 figures: a new country fails it until they are written again here.
 
-Cloudflare counts too. A pass writes one object per resort and one for the bulletins: with 569 resorts, 570
-operations on R2 in one invocation, and one read more when a request failed. The Free plan of Workers allows 1 000
+Cloudflare counts too. A pass writes one object per resort it asks and one for the bulletins: with 569 resorts, 570
+operations on R2 in the invocation of 03:00, and one read more when a request failed. The passes of 11:00 and 17:00
+write 358 objects and read the bulletins before: 359 operations. The Free plan of Workers allows 1 000
 "subrequests to internal services" an
 invocation, and the Paid plan 10 000 (developers.cloudflare.com/workers/platform/limits/, read on 2026-12-21). The
 pass reads the altitudes from the stations, never from R2 (issue #101). When it read the domain file of each resort
@@ -61,6 +71,33 @@ without an embedded one, it made 1 112 operations, over the limit of the Free pl
 Workers share their outgoing addresses, and the terms answer that: "Consider using Cloudflare Workers, as we apply
 limits per Cloudflare user". The free tier is for non-commercial use. The stations of a continent would need more
 calls a pass than the free tier gives in an hour: the computation must be done again when a country is added.
+
+## Small resorts once a day
+
+A small resort, a lift or two, costs Open-Meteo as many calls as a large one. A resort is small when its pistes, the
+lifts left out, add up to less than 5 km (`SMALL_RESORT_KM`, `crates/ubac-forecast/src/asked.rs`): the `km` of the
+station, as `make stations` writes them (see [Ski domains](ski-domains.md#the-figures-travel-with-the-station)). A
+station without these figures, or whose domain has no piste, is asked at every pass. With the figures of the dump
+built on 2026-12-21, 212 of the 569 stations are small resorts.
+
+- **The pass of 03:00 UTC asks every resort.** It is the first of the day: the days of a small resort then start on
+  the same date as those of the others until the evening. Asked at 17:00, a small resort would lack the last day of
+  the week every morning.
+- **The passes of 11:00 and 17:00 UTC leave the small resorts out.** A small resort keeps its resort page, with the
+  time its forecast was fetched, and its days of the bulletins before, matched by date: every resort stays in the
+  bulletins after every pass. Its forecast and its current conditions are up to 24 hours old, just before the next
+  pass of 03:00.
+- **Two Cron Triggers.** One expression, `0 3,11,17 * * *`, fired the three passes, and the `scheduled` handler of
+  the Worker could not tell them apart. `wrangler.jsonc` now holds `0 3 * * *`, every resort, and `0 11,17 * * *`, the
+  larger resorts. The handler receives the expression that fired, "the exact cron expression string from your
+  configuration" (developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/, read on 2026-12-22), and
+  `crates/ubac-web/src/triggers.rs` holds both, character for character. An expression the Worker does not know asks
+  every resort, and is logged; a test reads the crons of `wrangler.jsonc` and checks that the Worker knows each.
+- **The log line of a pass** counts the resorts not asked apart from those whose request failed:
+  `bulletins of 569 stations (212 not asked, 0 without an answer)`.
+
+A small resort whose request fails at 03:00 keeps its forecast of the day before until the next day, without the
+figures of the last day of the week. It is not asked again at 11:00.
 
 ## One request for two needs
 

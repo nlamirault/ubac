@@ -18,7 +18,7 @@ The two targets differ only where the platform does:
 
 - **The cache.** A Worker has the Cache API; the local server has none. The cache sits around the router, in the
   Worker entry point, and the handlers do not know it is there. See [Caching](caching.md).
-- **The forecasts.** The Worker reads them from an R2 bucket its Cron Trigger fills, the local server from the
+- **The forecasts.** The Worker reads them from an R2 bucket its Cron Triggers fill, the local server from the
   directory `make forecasts` writes. `ForecastFiles` names the place. The pass itself is the same code on both
   targets: it asks its caller for the HTTP client, the store, the timer and the clock (`Services`), because
   `std::time` has no clock in a Worker, and a test gives its own.

@@ -22,7 +22,7 @@
 	// block. It can stay empty: a Preview takes its settings from the top level.
 	"previews": {},
 	// The forecast pass: the `scheduled` handler of crates/ubac-web/src/worker.rs fetches the
-	// forecasts of every station from Open-Meteo and stores them in the bucket ubac-forecasts,
+	// forecasts of the stations from Open-Meteo and stores them in the bucket ubac-forecasts,
 	// which the pages and the /api/ routes read. No page view asks Open-Meteo.
 	//
 	// Three passes a day, wanted at 04:00, 12:00 and 18:00 in Europe/Paris. "Cron Triggers execute
@@ -31,8 +31,20 @@
 	// and 17:00 UTC: the wanted hours in winter (CET, UTC+1), the ski season. In summer (CEST,
 	// UTC+2, from the last Sunday of March to the last Sunday of October) the same passes run one
 	// hour later in Paris: 05:00, 13:00 and 19:00. Nothing is to change at either switch.
+	//
+	// Two expressions, since the handler tells the passes apart by the expression that fired
+	// (issue #116): the first asks every station, the second every station but the small resorts,
+	// which the free tier of Open-Meteo asks once a day. crates/ubac-web/src/triggers.rs holds both,
+	// character for character, and its tests read them here: an expression the Worker does not
+	// know asks every station. The Workers Free plan allows 5 Cron Triggers an account, the Paid
+	// plan 1 000 (developers.cloudflare.com/workers/platform/limits/, read on 2026-12-22).
 	"triggers": {
-		"crons": ["0 3,11,17 * * *"]
+		"crons": [
+			// 03:00 UTC: every station.
+			"0 3 * * *",
+			// 11:00 and 17:00 UTC: every station but the small resorts.
+			"0 11,17 * * *"
+		]
 	},
 	"r2_buckets": [
 		{

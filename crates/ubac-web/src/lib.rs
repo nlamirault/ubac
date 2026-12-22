@@ -21,6 +21,9 @@ mod map;
 mod pages;
 mod security;
 mod summary;
+// The Cron Triggers: read by the scheduled handler of the Worker, and checked by the tests.
+#[cfg(any(target_arch = "wasm32", test))]
+mod triggers;
 mod upstream;
 #[cfg(target_arch = "wasm32")]
 mod worker;

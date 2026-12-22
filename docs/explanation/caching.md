@@ -17,8 +17,8 @@ Both use the same lifetime: the Worker stores an answer for the `max-age` of its
 ## How long, and why
 
 **The forecast of a resort: half an hour. The bulletins of every station: an hour.** Both are what the last
-forecast pass stored, and a pass runs three times a day: these lifetimes only say how soon a browser sees a new
-pass. They cost Open-Meteo nothing, since no route asks it: see [Forecasts](forecasts.md). The Worker does not
+forecast pass stored, and a pass runs three times a day, once a day for a small resort: these lifetimes only say how
+soon a browser sees a new pass. They cost Open-Meteo nothing, since no route asks it: see [Forecasts](forecasts.md). The Worker does not
 store these answers, which it reads from R2.
 
 **The pages, the style sheet and the scripts: five minutes.** They share one short lifetime because a page calls
@@ -40,7 +40,8 @@ forecast is stored. A `502` or a `503` that the next request can turn into an an
 
 A resort page prints the time its forecast was fetched. The forecast pass stores the time with the forecast, so a
 page shows the time of the fetch and not the time it is served at. With three passes a day that time is up to ten
-hours old, and older when a pass failed: it is true however old the page and the forecast are.
+hours old, up to 24 hours for a small resort, which one pass a day asks, and older when a pass failed: it is true
+however old the page and the forecast are.
 
 ## Why the cache is around the router
 

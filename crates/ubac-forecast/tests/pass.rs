@@ -15,8 +15,8 @@ use ubac_forecast::open_meteo::{
 };
 use ubac_forecast::pass::{self, CALLS_PER_MINUTE};
 use ubac_forecast::{
-    Altitudes, BULLETINS_KEY, BULLETINS_VERSION, Bulletins, Jour, PassError, Services, StationDays,
-    StationWeather, Target, station_key,
+    Altitudes, Asked, BULLETINS_KEY, BULLETINS_VERSION, Bulletins, Jour, PassError, Services,
+    StationDays, StationWeather, Target, is_small_resort, station_key,
 };
 
 /// Recorded answer to the station query for Gourette alone: a single object, 14 days from
@@ -166,8 +166,39 @@ fn at_both_ends(stations: &[Station]) -> Vec<Target<'_>> {
                 bottom: 1353,
                 top: 2455,
             },
+            asked: true,
         })
         .collect()
+}
+
+/// `targets`, with the stations `slugs` left out of the requests of the pass.
+fn leaving_out<'a>(mut targets: Vec<Target<'a>>, slugs: &[&str]) -> Vec<Target<'a>> {
+    for target in &mut targets {
+        target.asked = !slugs.contains(&target.station.slug.as_str());
+    }
+    targets
+}
+
+/// Bulletins of a pass before, over the first days of the recorded answer, where each of
+/// `slugs` has the highest temperature of each day set to its position.
+fn bulletins_before(slugs: &[&str]) -> Bulletins {
+    Bulletins {
+        version: BULLETINS_VERSION,
+        fetched_at: Timestamp(FIRST_ANSWER - 8 * 3_600_000),
+        dates: answer_dates()[..FORECAST_DAYS].to_vec(),
+        stations: slugs
+            .iter()
+            .map(|slug| StationDays {
+                slug: (*slug).to_owned(),
+                jours: (0..FORECAST_DAYS)
+                    .map(|day| Jour {
+                        temp_max: Some(day as f64),
+                        ..Jour::default()
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
 }
 
 fn known(slug: &str) -> &'static Station {
@@ -198,6 +229,7 @@ async fn pass_stores_the_bulletins_and_one_forecast_per_station_from_one_request
         Target {
             station: known("la-pierre-saint-martin"),
             altitudes: Altitudes::Reference(1850),
+            asked: true,
         },
         Target {
             station: known("gourette"),
@@ -205,10 +237,12 @@ async fn pass_stores_the_bulletins_and_one_forecast_per_station_from_one_request
                 bottom: 1353,
                 top: 2455,
             },
+            asked: true,
         },
         Target {
             station: known("baqueira-beret"),
             altitudes: Altitudes::Reference(2000),
+            asked: true,
         },
     ];
     let memory = Memory::default();
@@ -216,7 +250,10 @@ async fn pass_stores_the_bulletins_and_one_forecast_per_station_from_one_request
     let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
 
     assert!(report.is_complete(), "{:?}", report.failures);
-    assert_eq!((report.bulletins, report.unanswered), (3, 0));
+    assert_eq!(
+        (report.bulletins, report.not_asked, report.unanswered),
+        (3, 0, 0)
+    );
     assert_eq!(report.stations, 3);
     assert_eq!(
         report.requests, 1,
@@ -537,23 +574,176 @@ async fn pass_over_no_station_asks_nothing() {
     assert!(memory.urls.borrow().is_empty() && memory.keys().is_empty());
     assert_eq!(
         report.to_string(),
-        "forecast pass: bulletins of 0 stations (0 without an answer) and 0 station forecasts \
-         stored, 0 requests, 0 Open-Meteo calls, 0 failures"
+        "forecast pass: bulletins of 0 stations (0 not asked, 0 without an answer) and 0 station \
+         forecasts stored, 0 requests, 0 Open-Meteo calls, 0 failures"
+    );
+}
+
+// Issue #116: a pass of 11:00 or 17:00 UTC leaves the small resorts out. They keep their
+// forecast of the pass before and their days of its bulletins, which the pass reads for them.
+#[tokio::test]
+async fn station_not_asked_keeps_its_forecast_and_its_bulletin_days_of_the_pass_before() {
+    let stations = many_stations(6);
+    let targets = leaving_out(at_both_ends(&stations), &["s1", "s4"]);
+    let memory = Memory::default();
+    for station in &stations {
+        memory
+            .stored
+            .borrow_mut()
+            .insert(station_key(&station.slug), "the pass before".to_owned());
+    }
+    // The first pass of the day knew s1, and not s4.
+    memory.stored.borrow_mut().insert(
+        BULLETINS_KEY.to_owned(),
+        serde_json::to_string(&bulletins_before(&["s1"])).expect("should write the bulletins"),
+    );
+
+    let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
+
+    assert!(report.is_complete(), "{:?}", report.failures);
+    assert_eq!(
+        (report.bulletins, report.not_asked, report.unanswered),
+        (6, 2, 0)
+    );
+    assert_eq!((report.stations, report.requests), (4, 1));
+    assert!((report.calls - 8.0 * 1.3).abs() < 1e-9, "{}", report.calls);
+    let asked: Vec<String> = parameter(&memory.urls.borrow()[0], "latitude");
+    let latitude = |slug: &str| {
+        let station = stations.iter().find(|s| s.slug == slug);
+        station.expect("should be a station").lat.to_string()
+    };
+    assert!(!asked.contains(&latitude("s1")) && !asked.contains(&latitude("s4")));
+    assert_eq!(asked.len(), 8, "the four stations asked, at both ends");
+    let kept = |slug: &str| memory.stored(&station_key(slug)).as_deref() == Some("the pass before");
+    assert!(kept("s1") && kept("s4"), "the stations not asked");
+    assert!(!kept("s0") && !kept("s5"));
+
+    assert_eq!(
+        *memory.loads.borrow(),
+        [BULLETINS_KEY],
+        "a pass that leaves stations out reads the bulletins before, its answers all in"
+    );
+    let bulletins = memory.bulletins();
+    let slugs: Vec<&str> = bulletins.stations.iter().map(|s| s.slug.as_str()).collect();
+    assert_eq!(
+        slugs,
+        ["s0", "s1", "s2", "s3", "s4", "s5"],
+        "in their order"
+    );
+    assert_eq!(bulletins.dates, answer_dates()[..FORECAST_DAYS]);
+    assert_eq!(temp_max(&bulletins, "s0")[0], Some(2455.0));
+    let before: Vec<Option<f64>> = (0..FORECAST_DAYS).map(|day| Some(day as f64)).collect();
+    assert_eq!(
+        temp_max(&bulletins, "s1"),
+        before,
+        "every day of the first pass of the day"
+    );
+    assert!(
+        days_of(&bulletins, "s4")
+            .iter()
+            .all(|day| *day == Jour::default()),
+        "not asked, and no day before"
+    );
+}
+
+#[tokio::test]
+async fn stations_not_asked_are_counted_apart_from_the_failed_requests() {
+    let stations = many_stations(120);
+    let not_asked: Vec<String> = (110..120).map(|n| format!("s{n}")).collect();
+    let not_asked: Vec<&str> = not_asked.iter().map(String::as_str).collect();
+    let targets = leaving_out(at_both_ends(&stations), &not_asked);
+    let memory = Memory {
+        // Three requests for 110 stations at both ends: the second fails.
+        failing_requests: vec![1],
+        ..Memory::default()
+    };
+    memory.stored.borrow_mut().insert(
+        BULLETINS_KEY.to_owned(),
+        serde_json::to_string(&bulletins_before(&["s60", "s119"]))
+            .expect("should write the bulletins"),
+    );
+
+    let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
+
+    assert_eq!(report.requests, 3);
+    assert_eq!(
+        (report.bulletins, report.not_asked, report.unanswered),
+        (120, 10, 50)
+    );
+    assert_eq!(report.stations, 60);
+    assert_eq!(
+        report.failures.len(),
+        1,
+        "a station not asked is no failure"
+    );
+    assert_eq!(*memory.loads.borrow(), [BULLETINS_KEY], "read once");
+    assert_eq!(
+        report.to_string(),
+        "forecast pass: bulletins of 120 stations (10 not asked, 50 without an answer) and 60 \
+         station forecasts stored, 3 requests, 286 Open-Meteo calls, 1 failures"
+    );
+    let bulletins = memory.bulletins();
+    assert_eq!(bulletins.stations.len(), 120);
+    let before: Vec<Option<f64>> = (0..FORECAST_DAYS).map(|day| Some(day as f64)).collect();
+    assert_eq!(temp_max(&bulletins, "s60"), before, "its request failed");
+    assert_eq!(temp_max(&bulletins, "s119"), before, "not asked");
+    assert_eq!(temp_max(&bulletins, "s109")[0], Some(2455.0), "asked last");
+}
+
+#[tokio::test]
+async fn pass_that_asks_no_station_leaves_the_bulletins_before() {
+    let stations = many_stations(3);
+    let targets = leaving_out(at_both_ends(&stations), &["s0", "s1", "s2"]);
+    let memory = Memory::default();
+    memory
+        .stored
+        .borrow_mut()
+        .insert(BULLETINS_KEY.to_owned(), "the pass before".to_owned());
+
+    let report = pass::run(&memory, FORECAST_ENDPOINT, &targets).await;
+
+    assert!(report.is_complete());
+    assert_eq!(
+        (report.bulletins, report.not_asked, report.requests),
+        (0, 3, 0)
+    );
+    assert!(memory.urls.borrow().is_empty() && memory.loads.borrow().is_empty());
+    assert_eq!(
+        memory.stored(BULLETINS_KEY).as_deref(),
+        Some("the pass before")
     );
 }
 
 // Issue #114: the free tier of Open-Meteo gives 10 000 calls a day, and the Worker runs three
-// passes a day. A new country changes these figures: update them, with the doc of
+// passes a day. Issue #116: the first asks every station, the two others leave the small
+// resorts out. A new country changes these figures: update them, with the doc of
 // `CALLS_PER_MINUTE`, of the scheduled event of the Worker and docs/explanation/forecasts.md.
 #[test]
 fn three_passes_over_the_stations_of_the_site_stay_in_the_free_tier() {
-    let locations: usize = STATIONS
-        .iter()
-        .map(|station| Altitudes::for_station(station).levels().len())
-        .sum();
-    let calls = locations as f64 * calls_per_location();
+    // The stations a pass asks, and their locations.
+    let asked = |asked: Asked| -> (usize, usize) {
+        let targets = pass::targets(&STATIONS, asked);
+        let targets: Vec<&Target<'_>> = targets.iter().filter(|target| target.asked).collect();
+        let locations = targets.iter().map(|t| t.altitudes.levels().len()).sum();
+        (targets.len(), locations)
+    };
+    let calls = |locations: usize| locations as f64 * calls_per_location();
+    let (every, every_locations) = asked(Asked::Every);
+    let (larger, larger_locations) = asked(Asked::LargerResorts);
+    let a_day = calls(every_locations) + 2.0 * calls(larger_locations);
 
-    assert_eq!((STATIONS.len(), locations), (569, 981));
-    assert!((calls - 1275.3).abs() < 1e-6, "{calls}");
-    assert!(3.0 * calls < 10_000.0, "{} calls a day", 3.0 * calls);
+    assert_eq!((STATIONS.len(), every, every_locations), (569, 569, 981));
+    assert_eq!((larger, larger_locations), (357, 708));
+    let small = STATIONS.iter().filter(|s| is_small_resort(s)).count();
+    assert_eq!(
+        (small, every_locations - larger_locations),
+        (212, 273),
+        "the small resorts, asked once a day"
+    );
+    assert!((calls(every_locations) - 1275.3).abs() < 1e-6);
+    assert!((calls(larger_locations) - 920.4).abs() < 1e-6);
+    assert!((a_day - 3116.1).abs() < 1e-6, "{a_day}");
+    assert!(a_day < 10_000.0, "{a_day} calls a day");
+    // Every station asked at the three passes, as before issue #116.
+    assert!((3.0 * calls(every_locations) - 3825.9).abs() < 1e-6);
 }
