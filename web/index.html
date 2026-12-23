@@ -41,7 +41,7 @@
 {% if let Some(day) = day %}<p class="jour">{{ day }}</p>{% else %}{% include "error.html" %}{% endif %}
 <div class="tuiles">
 <div><span>{{ measure }}</span><b aria-hidden="true">{{ figure }}<small>cm</small></b></div>
-<div><span>{{ t.temperatures }}</span><b>{{ temperatures }}</b></div>
+<div><span>{{ t.temperatures }}</span><b class="accent">{{ temperatures }}</b></div>
 </div>
 <p id="detail">{% if let Some(detail) = detail %}{{ detail.sentence }} <a href="{{ detail.href }}">{{ t.see_resort }} ›</a>{% endif %}</p>
 <p class="note">{{ t.forecast_note }}</p>

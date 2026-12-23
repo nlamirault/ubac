@@ -145,8 +145,8 @@ The weather at the bottom of a resort is not the weather at its top. When a stat
 its pistes more than 400 m apart (`MIN_ALTITUDE_SPAN_M`, `crates/ubac-forecast/src/altitudes.rs`), the pass asks it
 at two locations: the same point twice, at the two elevations
 (`latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455` for Gourette). The page shows the forecast of
-the top with the one of the bottom beside it; the new snow of the week and the strong wind mark are those of the
-top.
+the top with the one of the bottom beside it; the new snow of the week, the strong wind mark and the 0 °C level are
+those of the top.
 
 Two ends 400 m apart or less differ little, and each location costs calls of [the quota](#the-quota). The standard
 atmosphere cools by 6.5 K a geopotential kilometre up to 11 km (U.S. Standard Atmosphere, 1976, NASA-TM-X-74335,
@@ -176,6 +176,12 @@ wind, gusts and, on the first eight days, the 0 °C level.
 
 The page therefore assumes nothing and decides from each answer: a measure that reads the same at both ends on
 every day of a table is shown once, and a note names it.
+
+The 0 °C level is the exception (issue #125). It is one altitude of the air, not a measure at one end, and the two
+grid cells give two of them: at noon on 23 December, 2 220 m in the answer for the top of Val Thorens and 1 760 m in
+the one for its bottom. Two figures read as a contradiction, so the page shows the one of the top, once a day in the
+tables and once in the card of the moment, which keeps the air above the ski area. `/api/forecast/{slug}` still sends
+the `freezing_level_height` of both locations.
 
 ## Snow on the ground, today only
 

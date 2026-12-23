@@ -159,7 +159,7 @@ pub(super) const MESSAGES: Messages = Messages {
     at_altitude: "a {altitude}",
     same_at_both: "Misma previsión en la cota máxima y en la mínima de las pistas: {measures}.",
     fresh_today: "Nieve nueva del día",
-    max_wind: "Viento máximo",
+    max_gust: "Racha máxima",
     pistes_bottom: "Cota mínima",
     pistes_top: "Cota máxima",
     pistes_length: "Pistas",
@@ -206,7 +206,9 @@ pub(super) const MESSAGES: Messages = Messages {
     max: "Máx.",
     min: "Mín.",
     gusts: "Rachas",
-    freezing_level: "Isoterma 0 °C",
+    // A no-break space between the figure and its unit: the legend of a tile never breaks
+    // between "0" and "°C".
+    freezing_level: "Isoterma 0\u{a0}°C",
     temperature: "Temperatura",
     caption_range: "Previsión día a día, del {first} al {last}",
     caption_day: "Previsión del {day}",

@@ -158,7 +158,7 @@ pub(super) const MESSAGES: Messages = Messages {
     at_altitude: "at {altitude}",
     same_at_both: "Same forecast at the top and at the bottom of the pistes: {measures}.",
     fresh_today: "Fresh snow today",
-    max_wind: "Strongest wind",
+    max_gust: "Strongest gust",
     pistes_bottom: "Lowest piste",
     pistes_top: "Highest piste",
     pistes_length: "Pistes",

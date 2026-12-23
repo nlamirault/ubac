@@ -83,10 +83,9 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .tuiles div{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:12px;background:var(--nuit);border:1px solid var(--filet)}
 .tuiles span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--clair)}
 .tuiles b{font-size:26px;font-weight:800;line-height:1.2;white-space:nowrap}
-.tuiles div:nth-child(2) b{color:var(--accent)}
+/* The figure to read first, marked by its template, never by its position: the temperatures of the home and country cards, and on a station page the new snow of the day only when some falls, never a zero. */
+.tuiles b.accent{color:var(--accent)}
 .tuiles small{font-size:.55em;margin-left:.25em}
-/* The conditions of the moment: no figure of this group is the one to read first. */
-.tuiles.calme div:nth-child(2) b{color:inherit}
 /* A figure forecast at both ends of the pistes: the top first, in the size of the tile, then the bottom beside it, smaller; each after the icon of its end. On a narrow tile the bottom goes under the top. */
 .tuiles .pair{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
 .tuiles b .icone{width:16px;height:16px;margin-right:4px;vertical-align:-1px;color:var(--clair)}
@@ -215,6 +214,9 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .previsions .alerte{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
 .previsions .alerte .icone{width:14px;height:14px;margin-right:4px;vertical-align:-2px}
 .previsions .neige .alerte{color:var(--accent)}
+/* The same mark under the strongest gust of the day card, on its dark ground. */
+.tuiles .alerte{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)}
+.tuiles .alerte .icone{width:14px;height:14px;margin-right:4px;vertical-align:-2px}
 /* Days 8 to 14, closed until asked for. */
 .apres{margin-top:24px}
 .apres summary{width:fit-content;min-height:48px;line-height:48px;padding:0 4px;font-weight:700;cursor:pointer}

@@ -676,11 +676,20 @@ another site.
 ### Current conditions (`.tuiles.calme`)
 
 On a station page, the dark card of the band holds two groups of tiles (`.tuiles`), each under its overline: "Bulletin
-du jour" (snow on the ground, fresh snow of the day, maximum wind) and "En ce moment" (temperature, sky of the day,
-gusts, 0 °C level of the hour). In the first group the fresh snow is the figure in `#FF4D4F`; the second group has the
-modifier `.calme` and no red figure, so the card keeps one thing to read first. A measure Open-Meteo did not give has
-no tile, and a forecast without current conditions has no second group. The card ends with the note that says this
-is a model forecast, not a reading, and when it was fetched: see "Notes and footer".
+du jour" (snow on the ground, fresh snow of the day, strongest gust of the day) and "En ce moment" (temperature, sky of
+the day, gusts, 0 °C level of the hour). The card agrees with the first row of the week (issue #125):
+
+- **Strongest gust** ("Rafale maximale"): the figure of the gusts column on the same day, never the strongest wind,
+  which calls calm a day of 75 km/h gusts. When the gusts go above 60 km/h the tile carries the "Vent fort" mark of
+  the table under its figure: see "Strong wind".
+- **Fresh snow**: the figure in `#FF4D4F` when it rounds above zero. The server sets the class `.accent` on its `<b>`,
+  never on a "+0 cm", which keeps the white of the other figures: a red zero draws the eye to a figure that says
+  nothing. No rule colours a tile by its position.
+- **0 °C level**: one figure, see "Bottom and top of the pistes".
+
+The second group has the modifier `.calme` and no red figure, so the card keeps one figure to read first at most. A
+measure Open-Meteo did not give has no tile, and a forecast without current conditions has no second group. The card
+ends with the note that says this is a model forecast, not a reading, and when it was fetched: see "Notes and footer".
 
 ### Bottom and top of the pistes (`.ends`, `.pair`, `.upper`, `.lower`)
 
@@ -695,7 +704,8 @@ has none of what follows and looks as it did.
   table (`#111315`, under the dates; one end per line on a phone).
 - **Tile** (`.pair`): the figure of the top in the size of the tile, after the `sommet` icon (16px, `#D0D4D9`), and
   beside it the figure of the bottom, 14px 700 `#D0D4D9`, after the `bas` icon (14px). The pair wraps: on a narrow
-  tile the bottom goes under the top. The tile keeps its legend and its icon, and the fresh snow stays the red one.
+  tile the bottom goes under the top. The tile keeps its legend and its icon, and the fresh snow that falls stays the
+  red one.
 - **Table cell**: the top on the first line (`.upper`), after the `sommet` icon (14px `#555B63`), and the bottom
   under it (`.lower`, 13px 400 `#555B63`), after the `bas` icon. Both ends share the column of their measure: the
   table keeps its seven columns and does not get wider. In the sky column each end has the icon of its own sky,
@@ -705,15 +715,21 @@ has none of what follows and looks as it did.
   ("à 2 455 m", off screen with `.cache`); the icons are `aria-hidden`, as everywhere.
 - **Only what differs is shown twice.** A column shows both ends when its measure reads differently at the bottom on
   at least one day of the table. A measure that reads the same at both ends on every day keeps one figure per day,
-  without an end icon, and a `.note` under the table names it: "Même prévision en haut et en bas des pistes :
-  Isotherme 0 °C." A tile whose two figures read the same shows one, for both ends. A measure one end lacks shows
-  the figure of the other, with its icon.
-- **What is said of the week is said of the top**: the week snow headline, the dark row of a day with snow and the
-  "Vent fort" mark read the forecast of the top; the note under the week says so.
+  without an end icon, and a `.note` under the table names it: "Même prévision en haut et en bas des pistes : Ciel,
+  Vent." A tile whose two figures read the same shows one, for both ends. A measure one end lacks shows the figure of
+  the other, with its icon.
+- **One 0 °C level**: it is one altitude of the air, and the two locations give two of them, as two grid cells do
+  (2 220 m and 1 760 m at noon on 23 December at Val Thorens). Two figures read as a contradiction, so the tile of the
+  moment and the column of the tables give the one of the query of the top, once and without an end icon, and the
+  note never names it (issue #125). Without a figure at the top there is none: the bottom does not stand in for it.
+- **What is said of the week is said of the top**: the week snow headline, the dark row of a day with snow, the
+  "Vent fort" mark and the 0 °C level read the forecast of the top; the note under the week names the headline and
+  the mark.
 
 In the answer recorded on 2026-12-17 every measure differs between the two ends, the wind and the 0 °C level
 included: Open-Meteo picks the grid cell of a location with its elevation, so the two ends of one point are two
-cells. All seven columns therefore show both ends, and the "same forecast" note is for the day they stop differing.
+cells. The six columns of the measures read at each end therefore show both ends, the 0 °C level shows the top
+alone, and the "same forecast" note is for the day they stop differing.
 
 ### Week snow headline (`.cumul`)
 
@@ -746,14 +762,16 @@ shows the one of today.
   table holds has no column.
 
 The 0 °C level of a day is the value at noon; the note under the table says so. For a station forecast at both
-ends of its pistes, the caption ends with the key of the two ends and a cell may hold two figures: see "Bottom and
-top of the pistes".
+ends of its pistes it is the one of the top, and the caption ends with the key of the two ends and a cell may hold two
+figures: see "Bottom and top of the pistes".
 
 ### Strong wind (`.alerte`)
 
 A day whose gusts go above 60 km/h (`STRONG_GUST_KMH` in `crates/ubac-web/src/forecast.rs`) carries the words "Vent
-fort" under its gusts: 12px uppercase 700, `#B3261E` on white and `#FF4D4F` on a dark row. The words are the signal;
-the red only repeats them. When a day is marked, one sentence under the table says what it means: "Vent fort :
+fort" under its gusts: 12px uppercase 700, `#B3261E` on white and `#FF4D4F` on a dark row. The tile of the
+strongest gust in the dark card carries the same mark under its figure on such a day, read at the top as in the
+table, in `#FF4D4F` (`.tuiles .alerte`). The words are the signal; the red only repeats them. When a day is marked,
+one sentence under the table says what it means: "Vent fort :
 rafales de plus de 60 km/h. Les remontées du haut du domaine peuvent s’arrêter." The mark opens with the `rafales`
 icon. There is no warning color.
 
