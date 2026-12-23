@@ -19,10 +19,13 @@ The targets of the `Makefile`. `make` alone, or `make help`, lists them.
 | `domains`           | `cargo run --release --package ubac-openskidata`                          | `data/domains/`, for the stations of `data/stations.json` |
 | `domains-catalogue` | `cargo run --release --package ubac-openskidata -- catalogue-domains`     | `.cache/domains/`, for every station of `data/stations/`  |
 | `forecasts`         | `cargo run --release --package ubac-forecast`                             | `.cache/forecasts/`, the forecasts of every station       |
+| `avalanche-areas`   | `cargo run --release --package ubac-avalanche -- areas`                   | `data/avalanche-areas.json`, the area of every station    |
+| `avalanche`         | `cargo run --release --package ubac-avalanche -- ratings`                 | `.cache/forecasts/avalanche/`, the levels of the day      |
 | `domains-publish`   | `cf r2 buckets objects upload`, once per file                             | the objects of the R2 bucket `ubac-domains`               |
 | `stations`          | `cargo run --release --package ubac-openskidata -- stations $(COUNTRIES)` | `data/stations/` and `data/slugs.json`                    |
 
 `forecasts` asks Open-Meteo and takes about two minutes. The three generator targets download the OpenSkiData dump to `.cache/openskidata/` at most once a day.
+`avalanche-areas` downloads the shapes of the EAWS micro-regions at the pinned tag to `.cache/eaws-regions/` once; `avalanche` asks the SLF and Lauegi, one request each.
 
 | Variable       | Target            | Default                                     | Meaning                                                  |
 | -------------- | ----------------- | ------------------------------------------- | -------------------------------------------------------- |

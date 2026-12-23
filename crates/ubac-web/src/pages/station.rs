@@ -7,6 +7,7 @@
 //! are left to the script of the page, which reads where the station is in the page.
 use super::frame::{Frame, fitting_title, localized};
 use super::milliers;
+use crate::avalanche::AvalancheView;
 use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, SNOWY_DAY_CM, STRONG_GUST_KMH, StationBulletin,
     StationDay,
@@ -1024,6 +1025,9 @@ pub(super) struct StationPage<'a> {
     structured_data: Vec<JsonLd>,
     /// The texts the script of the page writes, as a JSON object.
     script_messages: String,
+    /// The avalanche danger of the day in the area of the station and the link to its full
+    /// bulletin (issue #124). Empty by default: the page sends the reader to Météo-France.
+    avalanche: AvalancheView,
 }
 
 impl<'a> StationPage<'a> {
@@ -1143,7 +1147,14 @@ impl<'a> StationPage<'a> {
                 "map_cmd_scroll": t.map_cmd_scroll,
             })
             .to_string(),
+            avalanche: AvalancheView::default(),
         }
+    }
+
+    /// The page with the avalanche block of its station.
+    pub(super) fn with_avalanche(mut self, avalanche: AvalancheView) -> Self {
+        self.avalanche = avalanche;
+        self
     }
 }
 

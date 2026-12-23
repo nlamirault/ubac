@@ -1328,6 +1328,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "ubac-avalanche"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "ubac-core",
+ "ubac-forecast",
+]
+
+[[package]]
 name = "ubac-core"
 version = "0.6.0"
 dependencies = [
@@ -1381,6 +1395,7 @@ dependencies = [
  "tokio",
  "tower",
  "tower-service",
+ "ubac-avalanche",
  "ubac-core",
  "ubac-forecast",
  "worker",

@@ -23,6 +23,7 @@ mod search;
 mod sitemap;
 mod station;
 
+use crate::avalanche::{AvalancheView, Danger, page_danger};
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
 use crate::forecast::{Reponse, StationBulletin, page_bulletins, page_station_bulletin};
 use crate::i18n::Lang;
@@ -35,7 +36,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
-use futures_util::future::join;
+use futures_util::future::join3;
 use ubac_core::stations::{STATIONS, Station, station_par_slug, stations_in_country};
 
 pub(crate) use country::Choice;
@@ -280,7 +281,7 @@ pub(crate) fn page_station(
     summary: Option<&Summary>,
 ) -> Result<String, PageError> {
     let station = station_par_slug(slug).ok_or(PageError::NotFound)?;
-    station_html(lang, station, origin, bulletin, summary)
+    station_html(lang, station, origin, bulletin, summary, None)
 }
 
 /// HTML of the page of `station`. Every value written into it is escaped, in the head (title,
@@ -292,8 +293,17 @@ fn station_html(
     origin: &str,
     bulletin: Option<&StationBulletin>,
     summary: Option<&Summary>,
+    danger: Option<&Danger>,
 ) -> Result<String, PageError> {
-    Ok(station::StationPage::new(lang, station, origin, bulletin, summary).render()?)
+    // The times of the avalanche bulletin are written on the clock of the forecast.
+    let utc_offset =
+        bulletin.and_then(|bulletin| bulletin.fetched.map(|fetched| fetched.utc_offset_seconds));
+    let avalanche = AvalancheView::new(lang, station, danger, utc_offset);
+    Ok(
+        station::StationPage::new(lang, station, origin, bulletin, summary)
+            .with_avalanche(avalanche)
+            .render()?,
+    )
 }
 
 /// The view of a country page a path names: its language, its country, and the measure and the
@@ -523,7 +533,8 @@ pub(crate) async fn fiche(
     // The key figures of the domain are those the station holds (issue #101): the page reads
     // no domain file, so it shows them when the bucket of the domain files does not answer.
     let summary_key = route_key(&uri, &summary_path(&slug, lang));
-    let (bulletins, summary) = join(
+    let now = crate::avalanche::now();
+    let (bulletins, summary, danger) = join3(
         page_station_bulletin(&upstream.forecasts, station),
         page_summary(
             &upstream.wikipedia_endpoint,
@@ -531,6 +542,7 @@ pub(crate) async fn fiche(
             lang,
             station,
         ),
+        page_danger(&upstream.forecasts, station, now),
     )
     .await;
     let bulletins = bulletins
@@ -542,10 +554,25 @@ pub(crate) async fn fiche(
         .inspect_err(|e| journal(&format!("station page {slug}, summary: {e:#}")))
         .ok()
         .flatten();
+    // A failed read of the avalanche ratings keeps the page out of the caches, as a missing
+    // forecast does; so does a bulletin that ends before the page would leave them.
+    let danger = danger
+        .inspect_err(|e| journal(&format!("station page {slug}, avalanche: {e}")))
+        .ok();
+    let rated = danger.is_some();
+    let danger = danger.flatten();
+    let lasting = danger.is_none_or(|danger| danger.outlasts_the_cache(now));
     let origin = origin(&uri, &headers).unwrap_or_default();
     page_response(
-        station_html(lang, station, &origin, bulletins.as_ref(), summary.as_ref()),
-        bulletins.is_some() && answered,
+        station_html(
+            lang,
+            station,
+            &origin,
+            bulletins.as_ref(),
+            summary.as_ref(),
+            danger.as_ref(),
+        ),
+        bulletins.is_some() && answered && rated && lasting,
     )
 }
 
@@ -895,6 +922,9 @@ mod tests {
                 "Mapterhorn",
                 "MapTiler",
                 "Maptoolkit",
+                "SLF",
+                "Lauegi",
+                "EAWS",
             ]
         );
         assert!(!page.contains("id=\"outils\""), "the tools are back");
@@ -1359,7 +1389,7 @@ mod tests {
         let station = hostile_station();
         let escaped = HOSTILE_ESCAPED;
 
-        let page = station_html(Lang::Fr, &station, "https://ubac.example", None, None)
+        let page = station_html(Lang::Fr, &station, "https://ubac.example", None, None, None)
             .expect("should write the page");
 
         assert_harmless(&page);

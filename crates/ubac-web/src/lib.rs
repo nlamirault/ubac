@@ -11,6 +11,7 @@
 //! tests.
 //! Each concern of the site has its module: the handlers of a route live with the code they serve.
 mod assets;
+mod avalanche;
 mod cache;
 mod domain;
 mod forecast;

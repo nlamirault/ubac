@@ -17,6 +17,7 @@ The `Cache-Control` header of every answer, and what the Worker stores. The valu
 | `/fonts/{file}`, the three `/maplibre-gl-*` files             | `public, max-age=31536000, immutable` | `CACHE_YEAR`      | no           |
 | the pages, `/style.css`, the scripts                          | `public, max-age=300`                 | `CACHE_SITE`      | no           |
 | a page that lacks its forecast or its summary                 | `no-store`                            | `CACHE_NONE`      | no           |
+| a resort page whose avalanche bulletin ends within 5 minutes  | `no-store`                            | `CACHE_NONE`      | no           |
 | `/`, the redirect by `Accept-Language`                        | `no-store`, `Vary: Accept-Language`   | `CACHE_NONE`      | no           |
 | errors, unknown addresses                                     | `no-store`                            | `CACHE_NONE`      | no           |
 
@@ -65,15 +66,16 @@ A page is not stored. A resort page reads and fills the stored answer of `/api/s
 
 The forecasts are not in the Worker cache. A forecast pass stores them, and the pages and the routes read them:
 
-| Object                 | Read by                                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| `bulletins.json`       | `/{lang}/`, `/{lang}/country/{code}`, `/{lang}/map` and their views, `/api/stations[/{code}]` |
-| `stations/{slug}.json` | `/{lang}/resort/{slug}`, `/api/forecast/{slug}`                                               |
+| Object                    | Read by                                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| `bulletins.json`          | `/{lang}/`, `/{lang}/country/{code}`, `/{lang}/map` and their views, `/api/stations[/{code}]` |
+| `stations/{slug}.json`    | `/{lang}/resort/{slug}`, `/api/forecast/{slug}`                                               |
+| `avalanche/{source}.json` | `/{lang}/resort/{slug}`, for a resort whose area the source rates                             |
 
 | Where        | Written by                                                | Kept in                                                   |
 | ------------ | --------------------------------------------------------- | --------------------------------------------------------- |
 | Cloudflare   | the Cron Triggers, `0 3 * * *` and `0 11,17 * * *` UTC    | the R2 bucket `ubac-forecasts`, bound as `ubac_forecasts` |
-| Local server | `make forecasts`                                          | `.cache/forecasts/`                                       |
+| Local server | `make forecasts`, `make avalanche`                        | `.cache/forecasts/`                                       |
 
 A stored forecast of another `version` is not read: the page says that the forecast is unavailable and the route
 answers `503`, until the next pass.

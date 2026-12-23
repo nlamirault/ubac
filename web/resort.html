@@ -90,7 +90,7 @@
 <p class="note spaced">{{ t.later_note }}</p>
 </details>
 {% endif %}<p class="note spaced">{{ week_note }}{% if let Some(fetched) = forecast_fetched %} {{ fetched }}{% endif %}</p>{% else %}<p>{{ t.forecast_unavailable }}</p>{% endif %}
-<p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
+{% include "avalanche.html" %}
 </section>
 </main>
 {% include "footer.html" %}

@@ -16,8 +16,9 @@ an exact address, header, setting or command.
 
 - [Configuration](configuration.md): `wrangler.jsonc`, the keys, the toolchain and the limits written in the code.
 - [Make targets](make-targets.md)
-- [Crates](crates.md): the four crates of the workspace.
+- [Crates](crates.md): the five crates of the workspace.
 - [Data files](data-files.md): the files of `data/` and of the generator cache.
+- [Avalanche sources](avalanche-sources.md): the avalanche services, their access, licence and credit.
 
 The API of each crate is in its rustdoc: `make doc`.
 

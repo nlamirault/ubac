@@ -80,7 +80,8 @@ write 358 objects and read the bulletins before: 359 operations. The Free plan o
 "subrequests to internal services" an
 invocation, and the Paid plan 10 000 (developers.cloudflare.com/workers/platform/limits/, read on 2026-12-21). The
 pass reads the altitudes from the stations, never from R2 (issue #101). When it read the domain file of each resort
-without an embedded one, it made 1 112 operations, over the limit of the Free plan.
+without an embedded one, it made 1 112 operations, over the limit of the Free plan. The avalanche pass runs in the
+same invocation and adds 2 requests and 2 writes: see [Avalanche danger](avalanche.md).
 
 Workers share their outgoing addresses, and the terms answer that: "Consider using Cloudflare Workers, as we apply
 limits per Cloudflare user". The free tier is for non-commercial use. The stations of a continent would need more

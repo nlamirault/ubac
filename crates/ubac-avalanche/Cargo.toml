@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "ubac-avalanche"
+description = "The avalanche danger levels of Ubac: the area of each station, and the bulletins fetched on a schedule."
+autobenches = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+# Also the contact of the `User-Agent` sent to the avalanche services (`ubac_core::USER_AGENT`).
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+path = "src/lib.rs"
+
+# `make avalanche-areas` and `make avalanche`.
+[[bin]]
+bench = false
+name = "ubac-avalanche"
+path = "src/main.rs"
+
+# The library does no I/O and builds for wasm32-unknown-unknown: the Worker runs its pass.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# The stations, the languages of the site and the `Timestamp` of the stored files. No I/O.
+ubac-core = { path = "../ubac-core" }
+# `Services`, what a pass needs from outside: the Worker gives the avalanche pass the same
+# services as the forecast pass. No I/O either.
+ubac-forecast = { path = "../ubac-forecast" }
+
+# The binary: it downloads the shapes and the bulletins, and writes files, on a developer machine.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+anyhow = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

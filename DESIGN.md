@@ -665,6 +665,7 @@ another site.
 | `fermer`                                                    | The button that closes the card of a station      |
 | `relief`                                                    | The 3D view button of that map                    |
 | `layers`                                                    | The basemap toggle of every map                   |
+| `avalanche`                                                 | The avalanche danger level of a resort page       |
 
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
@@ -678,6 +679,29 @@ another site.
   (navigation, home page, country page). On that map, the measure toggle, the markers, the legend and the cards of the list carry the icon of their measure. The basemap toggle of every map carries
   `layers`. The heading of each region of a country page carries `region`. The home page and the country pages have
   no other icon yet.
+
+### Avalanche danger (`.danger`)
+
+At the end of the week of a resort page, the avalanche danger level of the day in the area of the resort (issue #124):
+the `avalanche` icon and "Risque d’avalanche", a swatch (`.pastille`), the number of the level and its word
+("3 Marqué"), then a note with the name of the area, the validity of the bulletin and the credit of its service, and the
+sentence that asks to read the full bulletin before going off-piste.
+
+| Class         | Fill                                                           | Level              |
+| ------------- | -------------------------------------------------------------- | ------------------ |
+| `danger-1`    | `#CCFF66`                                                      | 1, low             |
+| `danger-2`    | `#FFFF00`                                                      | 2, moderate        |
+| `danger-3`    | `#FF9900`                                                      | 3, considerable    |
+| `danger-4`    | `#FF0000`                                                      | 4, high            |
+| `danger-5`    | red `#C00000` and black chequer                                | 5, very high       |
+| `danger-none` | none, dashed border in `--gris`                                | not rated          |
+
+- **The official colours.** The fills are the "Colors" of the European danger scale, read on the downloads page of
+  EAWS (avalanches.org) on 2026-12-23, and the chequer of level 5 is the pattern of its scale. They are the only
+  colours of the site that are not its own.
+- **Next to the words, never behind them.** The swatch is a 20px square with a 1px border, before the number and the
+  word: yellow is never a ground for text, and the colour is never the only signal. The swatch is `aria-hidden`.
+- **Not rated is not level 1.** An area its service does not rate has an empty swatch and no number.
 
 ### Current conditions (`.tuiles.calme`)
 

@@ -76,7 +76,8 @@ pub(crate) const SNOWY_DAY_CM: f64 = 0.5;
 pub(crate) const BUCKET_BINDING: &str = "ubac_forecasts";
 
 /// Where the forecasts a pass stored are read from. A key of the pass names an object of the
-/// bucket or a file of the directory: `bulletins.json` and `stations/{slug}.json`.
+/// bucket or a file of the directory: `bulletins.json` and `stations/{slug}.json`, and the
+/// ratings of the avalanche pass, `avalanche/{source}.json`.
 #[derive(Clone, Debug, Default)]
 pub enum ForecastFiles {
     /// Nowhere: the site has no forecast. For the tests of the pages that need none.
@@ -112,7 +113,7 @@ impl ForecastFiles {
         clippy::unused_async,
         reason = "same signature as the Worker, which waits for R2"
     )]
-    async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
+    pub(crate) async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
         match self {
             Self::Nowhere => Ok(None),
             Self::Directory(directory) => {
@@ -131,7 +132,7 @@ impl ForecastFiles {
     /// The text stored under `key`, or `None` when nothing is.
     #[cfg(target_arch = "wasm32")]
     #[worker::send]
-    async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
+    pub(crate) async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
         let Self::Bucket(env) = self else {
             return Ok(None);
         };

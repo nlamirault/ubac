@@ -36,6 +36,14 @@ address, so a browser never needs to ask again.
 **Everything else: never.** An error, an unknown address, a page that lacks a block because a service failed or no
 forecast is stored. A `502` or a `503` that the next request can turn into an answer must not be kept by anyone.
 
+## Why a resort page may be kept for less
+
+A resort page shows the avalanche danger level of the day only while its bulletin is valid, and a page written a
+minute before the end of the bulletin would show it for five more minutes from a cache. A page whose bulletin ends in
+less than five minutes is therefore sent with `no-store`, and so is a page whose stored levels could not be read. The
+page is written again at the next request, without the level once the bulletin has ended: see
+[Avalanche danger](avalanche.md).
+
 ## Why a page shows a true time
 
 A resort page prints the time its forecast was fetched. The forecast pass stores the time with the forecast, so a
