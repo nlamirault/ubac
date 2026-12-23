@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The files embedded in the binary and their routes: the style sheet, the scripts, the logos, the
-//! fonts and MapLibre.
+//! preview image of the pages, the fonts and MapLibre.
 use crate::cache::{CACHE_DAY, CACHE_SITE, CACHE_YEAR};
 use axum::{
     extract::Path,
@@ -47,7 +47,36 @@ pub(crate) async fn favicon() -> Svg {
     svg(include_str!("../../../assets/logo/favicon.svg"))
 }
 
-pub(crate) type Police = ([(header::HeaderName, &'static str); 2], &'static [u8]);
+/// The preview image of the pages, as `hack/preview-image.sh` writes it: the mark of the logo on
+/// the ground of the band, 1200 x 630. Link previews show a PNG or a JPEG, never an SVG.
+pub(crate) const PREVIEW_IMAGE: &[u8] = include_bytes!("../../../assets/logo/ubac-preview.png");
+
+/// Address of [`PREVIEW_IMAGE`], which every page names in its `og:image`.
+pub(crate) const PREVIEW_IMAGE_PATH: &str = "/ubac-preview.png";
+
+/// Width of [`PREVIEW_IMAGE`] in pixels, given in `og:image:width`: the size link previews ask
+/// for, with [`PREVIEW_IMAGE_HEIGHT`].
+pub(crate) const PREVIEW_IMAGE_WIDTH: u32 = 1200;
+
+/// Height of [`PREVIEW_IMAGE`] in pixels, given in `og:image:height`.
+pub(crate) const PREVIEW_IMAGE_HEIGHT: u32 = 630;
+
+/// A binary file embedded in the binary, with its `Content-Type` and `Cache-Control` headers.
+pub(crate) type Bytes = ([(header::HeaderName, &'static str); 2], &'static [u8]);
+
+/// The preview image of the pages: [`PREVIEW_IMAGE`]. It changes with a deployment only, as the
+/// logos do.
+pub(crate) async fn preview_image() -> Bytes {
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, CACHE_DAY),
+        ],
+        PREVIEW_IMAGE,
+    )
+}
+
+pub(crate) type Police = Bytes;
 
 /// Polices des pages, servies par le site : le navigateur n'appelle plus Google Fonts. Le nom
 /// du fichier porte la version de la police ; une nouvelle version change donc d'adresse, et le
@@ -145,7 +174,31 @@ pub(crate) async fn maplibre_style() -> Text {
 
 #[cfg(test)]
 mod tests {
-    use super::common_script;
+    use super::{PREVIEW_IMAGE, PREVIEW_IMAGE_HEIGHT, PREVIEW_IMAGE_WIDTH, common_script};
+
+    /// The eight bytes every PNG file opens with.
+    const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
+
+    /// A big-endian number of four bytes of `bytes`, from `start`.
+    fn four_bytes(bytes: &[u8], start: usize) -> u32 {
+        let read: [u8; 4] = bytes[start..start + 4]
+            .try_into()
+            .expect("should hold four bytes there");
+        u32::from_be_bytes(read)
+    }
+
+    // The head of a page gives the size of the image: it must be the size of the file. A PNG
+    // opens with its signature, then its IHDR chunk: length, type, width, height.
+    #[test]
+    fn preview_image_is_a_png_of_the_size_the_pages_give() {
+        assert_eq!(PREVIEW_IMAGE[..8], PNG_SIGNATURE, "not a PNG file");
+        assert_eq!(&PREVIEW_IMAGE[12..16], b"IHDR", "first chunk");
+
+        let size = (four_bytes(PREVIEW_IMAGE, 16), four_bytes(PREVIEW_IMAGE, 20));
+
+        assert_eq!(size, (PREVIEW_IMAGE_WIDTH, PREVIEW_IMAGE_HEIGHT));
+        assert_eq!(size, (1200, 630), "the size link previews ask for");
+    }
 
     #[tokio::test]
     async fn shared_script_holds_no_key_and_no_placeholder() {

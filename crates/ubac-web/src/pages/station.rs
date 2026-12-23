@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The page of a station: the key figures of its ski domain, its figures of the day, its week,
-//! its summary and the share of each piste colour. The map and the list of the pistes are left
-//! to the script of the page, which reads where the station is in the page.
-use super::frame::{Frame, localized};
+//! its summary, the share of each piste colour and the kilometres of each, and its structured
+//! data for search engines. The map, the link to the official piste maps and the ways of the map
+//! are left to the script of the page, which reads where the station is in the page.
+use super::frame::{Frame, fitting_title, localized};
 use super::milliers;
 use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, SNOWY_DAY_CM, STRONG_GUST_KMH, StationBulletin,
@@ -17,9 +18,11 @@ use crate::format::{
 use crate::i18n::{Lang, Messages, fill, language_in, messages, plural};
 use crate::summary::Summary;
 use askama::Template;
+use core::fmt;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ubac_core::domain::{DomainFigures, WayCategory};
-use ubac_core::stations::{Station, country_name};
+use ubac_core::stations::{Station, country_name, region_name};
 
 /// Icon of the bottom of the pistes: the one of its key figure.
 const BOTTOM_ICON: &str = "bas";
@@ -681,8 +684,8 @@ const fn piste_colours(t: &Messages) -> [(WayCategory, &'static str, &'static st
 }
 
 /// Shortest length of a category that has a part in the bar, in kilometres: a shorter one is
-/// written `0 km`. The list under the bar, which `station.js` fills, leaves out the same
-/// categories, so the bar and the list name the same colours.
+/// written `0 km`. The table under the bar ([`area_rows`]) leaves out the same categories, so
+/// the bar and the table name the same colours.
 const SHOWN_FROM_KM: f64 = 0.05;
 
 /// The whole of the bar, in the unit of its shares: tenths of a percent.
@@ -786,6 +789,138 @@ impl PisteBar {
     }
 }
 
+/// One row of the table of the domain: a kind of way with the class of its dot in
+/// `web/style.css`, its label and its length.
+#[derive(Debug, PartialEq)]
+struct AreaRow {
+    class: &'static str,
+    label: &'static str,
+    /// The kilometres of the kind, such as `12,3 km`.
+    length: String,
+}
+
+/// A length in kilometres written in `lang` with one decimal at most, such as `12,3 km`: the
+/// writing of `toLocaleString(lang, {maximumFractionDigits: 1})`, which the script of the page
+/// used before the server wrote the table.
+fn kilometres(lang: Lang, km: f64) -> String {
+    // A length of a domain is positive and far below the largest `u32` in tenths: a value out
+    // of range could only come from a broken file, and is written as a zero.
+    let in_tenths = u32::try_from(rounded(km * 10.0)).unwrap_or(0);
+    format!("{} km", tenths(lang, in_tenths))
+}
+
+/// The table of the domain of a station whose kinds of way have the lengths `km`, written in
+/// `lang` from the figures the catalogue holds (issue #127): the pistes in the order of the bar,
+/// by difficulty, then the lifts. A kind shorter than [`SHOWN_FROM_KM`] is left out, as in the
+/// bar. Empty when no kind is left: the page then says that OpenSkiData holds no piste.
+fn area_rows(lang: Lang, km: &BTreeMap<WayCategory, f64>) -> Vec<AreaRow> {
+    let t = messages(lang);
+    piste_colours(t)
+        .into_iter()
+        .chain([(WayCategory::Lift, "remontee", t.lifts)])
+        .filter_map(|(category, class, label)| {
+            let length = *km.get(&category)?;
+            (length >= SHOWN_FROM_KM).then(|| AreaRow {
+                class,
+                label,
+                length: kilometres(lang, length),
+            })
+        })
+        .collect()
+}
+
+/// A JSON-LD document, written whole into a `<script type="application/ld+json">` element of
+/// the page. A script element holds raw text, where HTML entities are not read: Askama must
+/// not escape it (`|safe` in `web/resort.html`), or `&#34;` would break the JSON. Instead each
+/// `<` is written `\u003c`, which JSON reads back as `<`, so no text of the document, a name of
+/// the catalogue or a description, can close the element (`</script>`) or open a comment
+/// (`<!--`). A `<` can only stand inside a JSON string, so the document stays valid JSON.
+#[derive(Debug, PartialEq)]
+struct JsonLd(String);
+
+impl JsonLd {
+    fn new(document: &Value) -> Self {
+        Self(document.to_string().replace('<', "\\u003c"))
+    }
+}
+
+impl fmt::Display for JsonLd {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// What a station page tells search engines in its own words (issue #127), each a JSON-LD
+/// document of schema.org: the station as a `SkiResort`, and the way to it from the page of its
+/// country as a `BreadcrumbList`.
+struct StructuredData<'a> {
+    station: &'a Station,
+    lang: Lang,
+    /// The whole URL of the page, its canonical URL.
+    url: &'a str,
+    /// The whole URL of the page of the country, in the language of the page.
+    country_url: &'a str,
+    country: &'a str,
+    /// The description of the page, its `<meta name="description">`.
+    description: &'a str,
+}
+
+impl StructuredData<'_> {
+    /// The two documents, `SkiResort` then `BreadcrumbList`. The country is its ISO 3166-1
+    /// alpha-2 code, the writing schema.org recommends for `addressCountry`; the region, when
+    /// the station has one, its name in the language of the page. The elevation is the altitude
+    /// of the station in metres, the unit schema.org reads in a bare number.
+    fn documents(&self) -> Vec<JsonLd> {
+        let station = self.station;
+        let mut address = json!({
+            "@type": "PostalAddress",
+            "addressCountry": station.pays.to_ascii_uppercase(),
+        });
+        if let Some(region) = &station.region {
+            address["addressRegion"] = json!(region_name(self.lang, region));
+        }
+        let resort = json!({
+            "@context": "https://schema.org",
+            "@type": "SkiResort",
+            "name": station.nom,
+            "url": self.url,
+            "description": self.description,
+            "geo": {
+                "@type": "GeoCoordinates",
+                "latitude": station.lat,
+                "longitude": station.lon,
+                "elevation": station.alt,
+            },
+            "address": address,
+        });
+        let breadcrumb = json!({
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": 1,
+                    "name": self.country,
+                    "item": self.country_url,
+                },
+                {
+                    "@type": "ListItem",
+                    "position": 2,
+                    "name": station.nom,
+                    "item": self.url,
+                },
+            ],
+        });
+        vec![JsonLd::new(&resort), JsonLd::new(&breadcrumb)]
+    }
+}
+
+/// Path of the page of the station `slug` after the language: the canonical path of the page,
+/// which the sitemap lists too.
+pub(super) fn station_path(slug: &str) -> String {
+    format!("/resort/{slug}")
+}
+
 /// The sentence that dates the forecast of `bulletin`, written in `lang`: when it was fetched
 /// from Open-Meteo, on the clock of the station, such as `Prévision récupérée le 17 décembre à
 /// 10 h 05 (heure de la station).` The time is the one kept with the forecast, so a page written
@@ -882,6 +1017,11 @@ pub(super) struct StationPage<'a> {
     summary: Option<SummaryView<'a>>,
     /// `None` when the domain of the station has no piste: the page draws no bar.
     piste_bar: Option<PisteBar>,
+    /// The table of the domain under the bar. Empty when the station holds no length: the page
+    /// says that OpenSkiData holds no piste.
+    area_rows: Vec<AreaRow>,
+    /// The JSON-LD documents of the head, for search engines.
+    structured_data: Vec<JsonLd>,
     /// The texts the script of the page writes, as a JSON object.
     script_messages: String,
 }
@@ -902,7 +1042,7 @@ impl<'a> StationPage<'a> {
         let t = messages(lang);
         let country = country_name(lang, &station.pays);
         let altitude = milliers(lang, station.alt);
-        let path = format!("/resort/{}", station.slug);
+        let path = station_path(&station.slug);
         // The altitudes of the forecast: those of the bulletin when there is one, and those a
         // forecast pass asks for otherwise, so the notes never name another altitude than
         // the figures next to them.
@@ -933,18 +1073,36 @@ impl<'a> StationPage<'a> {
         // forecast at one altitude.
         let either =
             |at_both: &str, at_one: &str| fill(if both { at_both } else { at_one }, &named);
+        let frame = Frame::new(lang, origin, &path, &path);
+        let country_href = localized(
+            lang,
+            &format!("/country/{}", station.pays.to_ascii_lowercase()),
+        );
+        let description = either(t.resort_description_both, t.resort_description);
+        let structured_data = StructuredData {
+            station,
+            lang,
+            url: &frame.url,
+            country_url: &format!("{origin}{country_href}"),
+            country,
+            description: &description,
+        }
+        .documents();
         Self {
             t,
-            frame: Frame::new(lang, origin, &path, &path),
             name: &station.nom,
             slug: &station.slug,
             country,
-            country_href: localized(
-                lang,
-                &format!("/country/{}", station.pays.to_ascii_lowercase()),
-            ),
-            title: fill(t.resort_title, &named),
-            description: either(t.resort_description_both, t.resort_description),
+            // The place first and the brand last, with as much of the page as the title can
+            // hold: the name alone with the brand when even the shortest sentence is too long.
+            title: fitting_title([
+                either(t.resort_title_both, t.resort_title),
+                fill(t.resort_title_short, &named),
+                fill(t.resort_title_name, &named),
+            ]),
+            frame,
+            country_href,
+            description,
             back: fill(t.back_to_country, &named),
             key_figures: key_figures(lang, domain),
             forecast_around: either(t.forecast_at_both, t.forecast_around),
@@ -956,7 +1114,10 @@ impl<'a> StationPage<'a> {
             figures: bulletin.and_then(|bulletin| Figures::new(lang, bulletin)),
             summary: summary.map(|summary| SummaryView::new(lang, summary)),
             piste_bar: domain.and_then(|domain| PisteBar::new(lang, &domain.km)),
-            // The keys of `runs` are the fields of `km` in the answer of /api/domain/{slug}.
+            area_rows: domain.map_or_else(Vec::new, |domain| area_rows(lang, &domain.km)),
+            structured_data,
+            // The keys of `runs` are the categories of the ways in the answer of
+            // /api/domain/{slug}: a way without a name shows the label of its category.
             script_messages: serde_json::json!({
                 "runs": {
                     "novice": t.runs_green,
@@ -966,8 +1127,6 @@ impl<'a> StationPage<'a> {
                     "autre": t.runs_other,
                     "remontee": t.lifts,
                 },
-                "no_runs": t.no_runs,
-                "runs_unavailable": t.runs_unavailable,
                 "view_3d": t.view_3d,
                 "view_flat": t.view_flat,
                 "satellite_view": t.satellite_view,
@@ -991,8 +1150,8 @@ impl<'a> StationPage<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Cell, Ends, FREEZING_ICON, Figures, GUSTS_ICON, PisteBar, StationPage, Table, Tile, WHOLE,
-        domain_dated, forecast_fetched, key_figures, shares,
+        AreaRow, Cell, Ends, FREEZING_ICON, Figures, GUSTS_ICON, JsonLd, PisteBar, StationPage,
+        Table, Tile, WHOLE, area_rows, domain_dated, forecast_fetched, key_figures, shares,
     };
     use crate::forecast::tests_support::{
         day, gourette_bottom_top_bulletin, gourette_bulletin, gourette_detailed_bulletin,
@@ -1001,11 +1160,13 @@ mod tests {
     use crate::forecast::{Conditions, FetchTime, LowerBulletin, StationBulletin, StationDay};
     use crate::format::SnowHeadline;
     use crate::i18n::{Lang, messages};
+    use crate::pages::frame::TITLE_MOST_CHARS;
     use crate::pages::tests_support::{icon_names, symbol_names, without_icons};
     use askama::Template as _;
+    use serde_json::{Value, json};
     use std::collections::BTreeMap;
     use ubac_core::domain::{DomainFigures, SkiDomain, WayCategory};
-    use ubac_core::stations::{FIRST_STATIONS, Station, station_par_slug};
+    use ubac_core::stations::{FIRST_STATIONS, STATIONS, Station, lire_stations, station_par_slug};
     use ubac_core::status::Timestamp;
 
     /// Labels and values of some tiles.
@@ -1278,16 +1439,21 @@ mod tests {
     }
 
     #[test]
-    fn page_of_a_domain_without_a_piste_draws_no_bar() {
+    fn page_of_a_domain_without_a_piste_draws_no_bar_and_says_so_in_its_table() {
         let mut page = StationPage::new(Lang::Fr, three_stations()[1], "", None, None);
         assert!(page.piste_bar.is_some());
+        assert!(!page.area_rows.is_empty());
         page.piste_bar = None;
+        page.area_rows = Vec::new();
 
         let html = page.render().expect("should write the page");
 
         assert!(!html.contains("class=\"shares\""), "a bar is drawn");
         assert!(!html.contains("<rect"), "a segment is drawn");
-        assert!(html.contains("<ul class=\"domaine\" id=\"domaine\">"));
+        assert!(html.contains(
+            "<ul class=\"domaine\"><li><span></span>\
+             <span>Aucune piste trouvée dans OpenSkiData.</span></li></ul>"
+        ));
     }
 
     // The answer to the station query recorded on 2026-12-16: 14 days and every measure.
@@ -3087,6 +3253,306 @@ mod tests {
         assert!(
             !html.contains("Export OpenSkiData"),
             "a date the file does not hold"
+        );
+    }
+
+    /// Class, label and length of each row of a table of the domain.
+    fn table(rows: &[AreaRow]) -> Vec<(&str, &str, &str)> {
+        rows.iter()
+            .map(|row| (row.class, row.label, row.length.as_str()))
+            .collect()
+    }
+
+    // Issue #127: the server writes the kilometres the script of the page wrote before, from
+    // the figures of the catalogue, in the order the script followed.
+    #[test]
+    fn table_of_gourette_lists_its_pistes_by_difficulty_then_its_lifts() {
+        let km = domain_km("gourette");
+
+        assert_eq!(
+            table(&area_rows(Lang::Fr, &km)),
+            [
+                ("novice", "Vertes", "4,5 km"),
+                ("easy", "Bleues", "9,9 km"),
+                ("intermediate", "Rouges", "12,8 km"),
+                ("advanced", "Noires", "2,3 km"),
+                ("remontee", "Remontées", "8,3 km"),
+            ],
+            "13 m of another kind is left out, as in the bar"
+        );
+        for lang in Lang::ALL {
+            let t = messages(lang);
+            let rows = area_rows(lang, &km);
+            let labels: Vec<&str> = rows.iter().map(|row| row.label).collect();
+
+            assert_eq!(
+                labels,
+                [t.runs_green, t.runs_blue, t.runs_red, t.runs_black, t.lifts],
+                "{lang}"
+            );
+        }
+        assert_eq!(area_rows(Lang::En, &km)[2].length, "12.8 km");
+    }
+
+    #[test]
+    fn table_writes_tenths_in_each_language_and_leaves_out_what_rounds_to_zero() {
+        let km = lengths([
+            (WayCategory::Novice, 12.0),
+            (WayCategory::Easy, 1234.56),
+            (WayCategory::Other, 0.049),
+            (WayCategory::Lift, 0.05),
+        ]);
+
+        for (lang, expected) in [
+            (
+                Lang::Fr,
+                [
+                    ("novice", "Vertes", "12 km"),
+                    ("easy", "Bleues", "1\u{202f}234,6 km"),
+                    ("remontee", "Remontées", "0,1 km"),
+                ],
+            ),
+            (
+                Lang::En,
+                [
+                    ("novice", "Green", "12 km"),
+                    ("easy", "Blue", "1,234.6 km"),
+                    ("remontee", "Lifts", "0.1 km"),
+                ],
+            ),
+            (
+                Lang::Es,
+                [
+                    ("novice", "Verdes", "12 km"),
+                    ("easy", "Azules", "1234,6 km"),
+                    ("remontee", "Remontes", "0,1 km"),
+                ],
+            ),
+        ] {
+            assert_eq!(table(&area_rows(lang, &km)), expected, "{lang}");
+        }
+        assert_eq!(
+            area_rows(Lang::Fr, &lengths([(WayCategory::Other, 0.01)])),
+            [],
+            "nothing to show"
+        );
+        assert_eq!(area_rows(Lang::Fr, &BTreeMap::new()), []);
+    }
+
+    #[test]
+    fn page_of_a_station_without_figures_says_that_openskidata_holds_no_piste() {
+        let stations = lire_stations(
+            r#"[{"slug": "col", "nom": "Col", "pays": "FR", "lat": 43.0, "lon": 0.0, "alt": 1800}]"#,
+        )
+        .expect("should read the station");
+
+        let html = StationPage::new(Lang::Fr, &stations[0], "", None, None)
+            .render()
+            .expect("should write the page");
+
+        assert!(html.contains(
+            "<ul class=\"domaine\"><li><span></span>\
+             <span>Aucune piste trouvée dans OpenSkiData.</span></li></ul>"
+        ));
+    }
+
+    #[test]
+    fn title_of_a_station_forecast_at_both_ends_names_them_in_every_language() {
+        let val_thorens = station_par_slug("val-thorens").expect("should be a known station");
+
+        for (lang, expected) in [
+            (
+                Lang::Fr,
+                "Val Thorens : neige et météo en haut et en bas des pistes · Ubac",
+            ),
+            (
+                Lang::En,
+                "Val Thorens: snow and weather, top and foot of the pistes · Ubac",
+            ),
+            (
+                Lang::Es,
+                "Val Thorens: nieve y tiempo arriba y abajo de las pistas · Ubac",
+            ),
+        ] {
+            let page = StationPage::new(lang, val_thorens, "", None, None);
+
+            assert_eq!(page.title, expected, "{lang}");
+        }
+    }
+
+    #[test]
+    fn title_gives_up_its_details_one_after_the_other_as_the_name_grows() {
+        let stations = lire_stations(
+            r#"[
+                {"slug": "col", "nom": "Col", "pays": "FR", "lat": 43.0, "lon": 0.0, "alt": 1800},
+                {"slug": "long", "nom": "Station de la vallée du Grand Col du Midi", "pays": "FR",
+                 "lat": 43.0, "lon": 0.0, "alt": 1800},
+                {"slug": "longer", "nom": "Station de la vallée du Grand Col du Midi et de ses hameaux",
+                 "pays": "FR", "lat": 43.0, "lon": 0.0, "alt": 1800}
+            ]"#,
+        )
+        .expect("should read the stations");
+        let titles: Vec<String> = stations
+            .iter()
+            .map(|station| StationPage::new(Lang::Fr, station, "", None, None).title)
+            .collect();
+
+        assert_eq!(
+            titles,
+            [
+                "Col : neige et météo vers 1\u{202f}800 m · Ubac",
+                "Station de la vallée du Grand Col du Midi : neige et météo · Ubac",
+                "Station de la vallée du Grand Col du Midi et de ses hameaux · Ubac",
+            ]
+        );
+    }
+
+    // The rule of issue #127 for every station of the site: the place first, the brand last,
+    // within the limit, but for a name too long for any sentence, which keeps the brand alone.
+    #[test]
+    fn every_title_names_its_station_first_and_the_brand_last_within_the_limit() {
+        for lang in Lang::ALL {
+            for station in STATIONS.iter() {
+                let title = StationPage::new(lang, station, "", None, None).title;
+                let name_alone = format!("{} · Ubac", station.nom);
+
+                assert!(title.starts_with(&station.nom), "{lang}: {title}");
+                assert!(title.ends_with(" · Ubac"), "{lang}: {title}");
+                assert!(
+                    title.chars().count() <= TITLE_MOST_CHARS || title == name_alone,
+                    "{lang}: {title}"
+                );
+            }
+        }
+    }
+
+    /// The blocks of structured data of `html`: their bodies, as the page writes them.
+    fn structured_data_blocks(html: &str) -> Vec<&str> {
+        html.split("<script type=\"application/ld+json\">")
+            .skip(1)
+            .map(|rest| {
+                rest.split_once("</script>")
+                    .expect("should close the block")
+                    .0
+            })
+            .collect()
+    }
+
+    /// The blocks of structured data of `html`, read as JSON.
+    fn structured_data(html: &str) -> Vec<Value> {
+        structured_data_blocks(html)
+            .into_iter()
+            .map(|body| serde_json::from_str(body).expect("should be a JSON document"))
+            .collect()
+    }
+
+    #[test]
+    fn page_describes_its_station_and_the_way_from_its_country_to_search_engines() {
+        let gourette = station_par_slug("gourette").expect("should be a known station");
+        let page = StationPage::new(Lang::Es, gourette, "https://ubac.example", None, None);
+        let description = page.description.clone();
+
+        let html = page.render().expect("should write the page");
+
+        assert_eq!(
+            structured_data(&html),
+            [
+                json!({
+                    "@context": "https://schema.org",
+                    "@type": "SkiResort",
+                    "name": "Gourette",
+                    "url": "https://ubac.example/es/resort/gourette",
+                    "description": description,
+                    "geo": {
+                        "@type": "GeoCoordinates",
+                        "latitude": 42.958,
+                        "longitude": -0.333,
+                        "elevation": 1800,
+                    },
+                    "address": {
+                        "@type": "PostalAddress",
+                        "addressCountry": "FR",
+                        "addressRegion": "Pirineos Atlánticos",
+                    },
+                }),
+                json!({
+                    "@context": "https://schema.org",
+                    "@type": "BreadcrumbList",
+                    "itemListElement": [
+                        {
+                            "@type": "ListItem",
+                            "position": 1,
+                            "name": "Francia",
+                            "item": "https://ubac.example/es/country/fr",
+                        },
+                        {
+                            "@type": "ListItem",
+                            "position": 2,
+                            "name": "Gourette",
+                            "item": "https://ubac.example/es/resort/gourette",
+                        },
+                    ],
+                }),
+            ]
+        );
+        assert!(
+            description.starts_with("Gourette (Francia)"),
+            "the description of the page: {description}"
+        );
+    }
+
+    #[test]
+    fn json_ld_writes_every_less_than_sign_as_an_escape_of_json() {
+        let document = json!({"name": "</script><!--", "n": 1});
+
+        let written = JsonLd::new(&document).to_string();
+
+        assert_eq!(written, r#"{"n":1,"name":"\u003c/script>\u003c!--"}"#);
+        assert_eq!(
+            serde_json::from_str::<Value>(&written).expect("should still be JSON"),
+            document,
+            "JSON reads the escape back as the text"
+        );
+    }
+
+    // Issue #127: no text of the catalogue, here a name and a region, can close the element of
+    // the structured data and start markup of its own.
+    #[test]
+    fn structured_data_cannot_close_its_element() {
+        let stations = lire_stations(
+            r#"[{"slug": "x", "nom": "</script><!--<script>alert(1)</script>", "pays": "FR",
+                 "region": "FR-</script>", "lat": 43.0, "lon": 0.0, "alt": 1500}]"#,
+        )
+        .expect("should read the station");
+        let station = &stations[0];
+
+        let html = StationPage::new(Lang::Fr, station, "https://ubac.example", None, None)
+            .render()
+            .expect("should write the page");
+
+        let blocks = structured_data_blocks(&html);
+        assert_eq!(blocks.len(), 2);
+        for block in blocks {
+            assert!(!block.contains('<'), "a block holds a <: {block}");
+        }
+        assert_eq!(
+            html.matches("</script>").count(),
+            html.matches("<script").count(),
+            "each script element is closed once, by the page"
+        );
+        assert!(!html.contains("<!--"), "a comment was opened");
+        let documents = structured_data(&html);
+        assert_eq!(documents[0]["name"], station.nom.as_str());
+        assert_eq!(documents[0]["address"]["addressRegion"], "FR-</script>");
+        assert_eq!(
+            documents[1]["itemListElement"][1]["name"],
+            station.nom.as_str()
+        );
+        assert!(
+            documents[0]["description"]
+                .as_str()
+                .is_some_and(|text| text.starts_with(&station.nom)),
+            "the description names the station"
         );
     }
 }

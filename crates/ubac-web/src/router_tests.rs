@@ -7,6 +7,7 @@
 //! answers a recorded answer and keeps what each request asked: no test here reaches another
 //! host.
 use crate::ForecastFiles;
+use crate::assets::PREVIEW_IMAGE;
 use crate::cache::{
     CACHE_BULLETINS, CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK,
 };
@@ -29,7 +30,7 @@ use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::response::Response;
 use axum::routing::get;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
 use ubac_core::USER_AGENT;
@@ -244,6 +245,8 @@ async fn static_routes_answer_with_their_content_type() {
         ("/maplibre-gl-5.24.2.css", "text/css; charset=utf-8"),
         ("/logo.svg", svg),
         ("/favicon.svg", svg),
+        ("/ubac-preview.png", "image/png"),
+        ("/sitemap.xml", "application/xml; charset=utf-8"),
     ] {
         let response = answer(router_with(offline()), path).await;
 
@@ -2294,7 +2297,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
         (
             "/en/country/fr",
             vec![
-                "<title>Ubac: snow report, France</title>",
+                "<title>France: snow report of the ski resorts · Ubac</title>",
                 "<a href=\"/en/country/fr/ground\">",
                 "<a class=\"station\" href=\"/en/resort/gourette\">",
                 "Tue 15",
@@ -2304,7 +2307,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
         (
             "/es/country/fr/ground",
             vec![
-                "<title>Ubac: parte de nieve, Francia</title>",
+                "<title>Francia: parte de nieve de las estaciones de esquí · Ubac</title>",
                 "<a href=\"/es/country/fr\">",
                 "<a class=\"station\" href=\"/es/resort/gourette\">",
                 "mar 15",
@@ -2314,7 +2317,7 @@ async fn pages_are_written_in_the_language_of_their_path() {
         (
             "/en/resort/gourette",
             vec![
-                "<title>Ubac: Gourette, weather and pistes</title>",
+                "<title>Gourette: snow and weather, top and foot of the pistes · Ubac</title>",
                 "<a href=\"/en/country/fr\">France</a>",
                 "<p>Description unavailable.</p>",
             ],
@@ -2961,6 +2964,175 @@ async fn every_map_page_gives_common_js_the_messages_it_reads() {
                     .is_some_and(|message| !message.is_empty()),
                 "{path} does not give T.{key}"
             );
+        }
+    }
+}
+
+/// The whole URLs `sitemap` lists, in its order.
+fn listed(sitemap: &str) -> Vec<&str> {
+    sitemap
+        .split("<loc>")
+        .skip(1)
+        .map(|rest| rest.split_once("</loc>").expect("should close the URL").0)
+        .collect()
+}
+
+/// The addresses of the alternates `sitemap` gives its pages.
+fn alternates(sitemap: &str) -> Vec<&str> {
+    sitemap
+        .split("<xhtml:link rel=\"alternate\" hreflang=\"")
+        .skip(1)
+        .map(|rest| {
+            rest.split_once(" href=\"")
+                .and_then(|(_, href)| href.split_once('"'))
+                .expect("should give an address")
+                .0
+        })
+        .collect()
+}
+
+// Issue #127: the sitemap is written for the site that answers it, is kept a day as the logos
+// are, and carries the headers of every answer.
+#[tokio::test]
+async fn sitemap_is_xml_for_the_origin_of_the_request() {
+    let response = answer(router_with(offline()), "/sitemap.xml").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CONTENT_TYPE),
+        Some("application/xml; charset=utf-8")
+    );
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_DAY)
+    );
+    assert_security_headers(response.headers(), "/sitemap.xml");
+    let sitemap = text(response).await;
+    assert!(sitemap.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+    assert_eq!(listed(&sitemap)[0], "http://ubac.example/fr/");
+}
+
+// A sitemap lists whole URLs only: without a host to build them from, there is none to give.
+#[tokio::test]
+async fn sitemap_without_a_host_is_a_bad_request() {
+    let request = Request::builder()
+        .uri("/sitemap.xml")
+        .body(Body::empty())
+        .expect("should build the request");
+
+    let response = router_with(offline())
+        .oneshot(request)
+        .await
+        .expect("should answer the request");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_security_headers(response.headers(), "/sitemap.xml without a host");
+}
+
+// Issue #127, rule 1: the sitemap lists exactly the pages the router answers, read from the same
+// catalogue, whether a pass stored the forecasts or not. A country without a stored forecast
+// keeps its page, which says that the forecast is unavailable.
+#[tokio::test]
+async fn every_page_of_the_sitemap_answers_whatever_the_stored_forecasts() {
+    let origin = "http://ubac.example";
+    let countries = STATIONS
+        .iter()
+        .map(|station| station.pays.as_str())
+        .collect::<BTreeSet<_>>()
+        .len();
+    let slugs: BTreeSet<&str> = STATIONS
+        .iter()
+        .map(|station| station.slug.as_str())
+        .collect();
+    assert_eq!(slugs.len(), STATIONS.len(), "two stations share a slug");
+
+    for (forecasts, store) in [
+        (ForecastFiles::Nowhere, "no forecast"),
+        (stored_files(), "stored forecasts"),
+    ] {
+        let router = forecasts_from(&forecasts);
+        let sitemap = text(answer(router.clone(), "/sitemap.xml").await).await;
+        let pages = listed(&sitemap);
+
+        assert_eq!(
+            pages.iter().collect::<BTreeSet<_>>().len(),
+            pages.len(),
+            "{store}: a page is listed twice"
+        );
+        assert_eq!(
+            pages.len(),
+            3 * (3 + countries + STATIONS.len()),
+            "{store}: the home page, About, the map, each country and each station, in three \
+             languages"
+        );
+        for station in STATIONS.iter() {
+            let url = format!("{origin}/en/resort/{}", station.slug);
+            assert!(pages.contains(&url.as_str()), "{store}: lacks {url}");
+        }
+        for page in &pages {
+            let path = page
+                .strip_prefix(origin)
+                .expect("should be a URL of the site");
+
+            let response = answer(router.clone(), path).await;
+
+            assert_eq!(response.status(), StatusCode::OK, "{store}: {page}");
+        }
+        for href in alternates(&sitemap) {
+            assert!(
+                pages.contains(&href) || href == format!("{origin}/"),
+                "{store}: the alternate {href} is not a page of the sitemap"
+            );
+        }
+    }
+}
+
+// Issue #127, rule 4: Cloudflare answers /robots.txt with its Content Signals Policy while the
+// site has none of its own, and would no longer give it if the site served one.
+#[tokio::test]
+async fn robots_txt_is_left_to_cloudflare() {
+    let response = answer(router_with(offline()), "/robots.txt").await;
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+// Issue #127: the preview image is the PNG the head of every page names, kept a day.
+#[tokio::test]
+async fn preview_image_is_the_png_every_page_names() {
+    let response = answer(router_with(offline()), "/ubac-preview.png").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CONTENT_TYPE),
+        Some("image/png")
+    );
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_DAY)
+    );
+    assert_security_headers(response.headers(), "/ubac-preview.png");
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("should read the body");
+    assert_eq!(bytes.as_ref(), PREVIEW_IMAGE);
+
+    for path in [
+        "/fr/",
+        "/en/about",
+        "/es/country/fr",
+        "/fr/resort/gourette",
+        "/en/map/ground",
+        "/fr/search?q=gourette",
+    ] {
+        let page = text(answer(router_with(offline()), path).await).await;
+
+        for tag in [
+            "<meta property=\"og:image\" content=\"http://ubac.example/ubac-preview.png\">",
+            "<meta property=\"og:image:width\" content=\"1200\">",
+            "<meta property=\"og:image:height\" content=\"630\">",
+            "<meta name=\"twitter:card\" content=\"summary_large_image\">",
+        ] {
+            assert!(page.contains(tag), "{path} lacks {tag}");
         }
     }
 }

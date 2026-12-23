@@ -74,7 +74,9 @@ Allowed in `img-src` only, each as one address:
 
 ## What the pages hold
 
-- No `<script>` block, no `style` attribute and no `on…` attribute.
+- No `<script>` block, no `style` attribute and no `on…` attribute. The one exception is the structured data of a
+    resort page, `<script type="application/ld+json">`: a data block, which the browser never runs, so `script-src`
+    does not apply to it. Its JSON writes every `<` as `\u003c`.
 - The data of a script is in `data-` attributes; a color is a class of `web/style.css`.
 - MapLibre GL JS is served by the site: see [assets/maplibre/README.md](../../assets/maplibre/README.md).
 - The one form of the site is the search, which sends its query to the site.
@@ -88,7 +90,7 @@ The tests of `crates/ubac-web/src/security.rs` check, among others:
 | `every_answer_of_the_router_carries_the_security_headers`    | the headers of every kind of answer                      |
 | `scripts_and_styles_only_come_from_the_site`                 | `script-src` and `style-src`                             |
 | `every_address_a_script_calls_is_allowed_by_connect_src`     | the addresses the scripts of `web/` name                 |
-| `pages_hold_no_inline_script_style_or_handler`               | the HTML of the pages                                    |
+| `pages_hold_no_inline_script_style_or_handler`               | the HTML of the pages, the blocks of structured data     |
 
 ## Related
 

@@ -58,6 +58,7 @@ catalogue! {
     avalanche_before, avalanche_link, avalanche_after,
     catalogue_overline, map_overline, map_loading,
     map_fullscreen, map_fullscreen_exit, map_two_fingers, map_ctrl_scroll, map_cmd_scroll,
+    preview_image_alt,
     // Home page.
     home_title, home_description, home_badge, home_headline, home_headline_em, home_lead,
     see_resort, home_countries_heading, home_countries_text, see_bulletin, coming_title,
@@ -74,14 +75,15 @@ catalogue! {
     card_overline, count_one, count_other, sorted_by, no_match, map_note, map_unsupported,
     region_other, region_count_one, region_count_other,
     // Resort page.
-    resort_title, resort_description, resort_description_both, back_to_country, forecast_around,
+    resort_title, resort_title_both, resort_title_short, resort_title_name, resort_description,
+    resort_description_both, back_to_country, forecast_around,
     forecast_at_both, at_altitude, same_at_both, fresh_today, max_gust,
     pistes_bottom, pistes_top, pistes_length, lift_count_one, lift_count_other,
     now_overline, piste_map_heading, satellite_view, map_view, view_3d, view_flat,
     basemap_winter, basemap_default, basemap_failed,
     runs_green, runs_blue, runs_red, runs_black, runs_other, lifts,
     runs_shares, runs_share,
-    area_heading, area_loading, official_map, on_skimap, area_note_lead, osm_contributors,
+    area_heading, official_map, on_skimap, area_note_lead, osm_contributors,
     area_dump_date,
     resort_heading, summary_source, summary_other_language, summary_unavailable,
     week_overline, week_heading, later_note, week_note, week_note_both, forecast_fetched,
@@ -91,7 +93,7 @@ catalogue! {
     strong_wind, strong_wind_notice, days_one, days_other, no_snowfall, snowfall_peak, snowfall,
     week_strong_wind, week_strong_wind_span, week_clear, week_clear_span, week_coming_snow,
     weekdays_two, weekdays_three,
-    no_runs, runs_unavailable, map3d_unsupported, terrain_credit, wikipedia_search,
+    no_runs, map3d_unsupported, terrain_credit, wikipedia_search,
     // About page.
     about_title, about_description, back_home, about_lead, sources_overline, sources_heading,
     sources_text, licence, tiles_licence, credit, credit_asked, quote_open, quote_close,
@@ -251,7 +253,7 @@ mod tests {
     }
 
     /// The files of `web/` a visitor reads: the templates and the scripts.
-    const TEMPLATES: [(&str, &str); 12] = [
+    const TEMPLATES: [(&str, &str); 13] = [
         ("switch.html", include_str!("../../../web/switch.html")),
         ("index.html", include_str!("../../../web/index.html")),
         ("country.html", include_str!("../../../web/country.html")),
@@ -264,6 +266,7 @@ mod tests {
         ("forecast.html", include_str!("../../../web/forecast.html")),
         ("tile.html", include_str!("../../../web/tile.html")),
         ("icons.html", include_str!("../../../web/icons.html")),
+        ("sitemap.xml", include_str!("../../../web/sitemap.xml")),
     ];
     const SCRIPTS: [(&str, &str); 4] = [
         ("common.js", include_str!("../../../web/common.js")),
@@ -361,7 +364,7 @@ mod tests {
 
             for word in words(&read) {
                 assert!(
-                    NAMES.contains(&word) || VIEWPORT.contains(&word),
+                    NAMES.contains(&word) || VIEWPORT.contains(&word) || CARD.contains(&word),
                     "{name} holds a text of its own: {word}"
                 );
             }
@@ -370,6 +373,10 @@ mod tests {
 
     /// The words of the value of the `viewport` meta tag.
     const VIEWPORT: [&str; 6] = ["width", "initial", "scale", "fit", "cover", "device"];
+
+    /// The words of the kind of card a link to the page shows on X, `summary_large_image`: a
+    /// value of the protocol, not a text.
+    const CARD: [&str; 3] = ["summary", "large", "image"];
 
     /// The string literals of `script`, its comments left out.
     fn literals(script: &str) -> Vec<String> {
@@ -423,23 +430,22 @@ mod tests {
         }
     }
 
-    // The page gives the labels of the kinds of way as an object, whose keys have no order: the
-    // script lists them by difficulty, then the lifts, in every language.
+    // The server writes the table of the domain, by difficulty then the lifts (`area_rows` in
+    // `pages/station.rs`, issue #127): the script of a station page lists no kind of way and
+    // writes no length, so the order of the object of labels the page gives it matters nowhere.
     #[test]
-    fn station_script_lists_the_runs_by_difficulty() {
+    fn station_script_leaves_the_table_of_the_domain_to_the_server() {
         let script = include_str!("../../../web/station.js");
 
-        assert!(script.contains(
-            "const ORDRE = ['novice', 'easy', 'intermediate', 'advanced', 'autre', 'remontee'];"
-        ));
-        assert!(
-            script.contains("ORDRE.filter("),
-            "the list follows that order"
-        );
-        assert!(
-            !script.contains("Object.keys("),
-            "no list in the order of an object"
-        );
+        for written in [
+            "ORDRE",
+            "#domaine",
+            "toLocaleString",
+            "' km'",
+            "Object.keys(",
+        ] {
+            assert!(!script.contains(written), "station.js holds {written}");
+        }
     }
 
     // What a script asks the page for is in the catalogue of every language: the page writes
@@ -453,8 +459,6 @@ mod tests {
             "map_unsupported",
             "terrain_credit",
             "runs",
-            "no_runs",
-            "runs_unavailable",
             "view_3d",
             "view_flat",
             "satellite_view",

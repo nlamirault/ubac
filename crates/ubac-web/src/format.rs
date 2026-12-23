@@ -57,7 +57,7 @@ pub(crate) fn number(lang: Lang, value: Option<f64>) -> String {
 /// A figure given in tenths, written in `lang` with one decimal that a whole number leaves out:
 /// 287 gives `28,7` in French and in Spanish and `28.7` in English, and 1000 gives `100`. This
 /// is `toLocaleString(lang, {maximumFractionDigits: 1})`, which the script of a station page
-/// writes its kilometres with.
+/// wrote its kilometres with before the server wrote them (issue #127).
 pub(crate) fn tenths(lang: Lang, value: u32) -> String {
     let units = grouped(lang, i64::from(value / 10));
     match value % 10 {

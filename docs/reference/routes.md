@@ -53,13 +53,29 @@ after today.
 
 ### What every page declares
 
-| Element                               | Value                                                                              |
-| ------------------------------------- | ---------------------------------------------------------------------------------- |
-| `<html lang>`                         | the language of the page                                                           |
-| `<link rel="canonical">`              | the whole URL of the page                                                          |
-| `<link rel="alternate" hreflang>`     | the same page in the three languages, with whole URLs                              |
-| `hreflang="x-default"`                | `/` for the home page, the French page for the others                              |
-| `og:locale`                           | `fr_FR`, `en_GB` or `es_ES`, the two others as `og:locale:alternate`               |
+| Element                             | Value                                                                            |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| `<html lang>`                       | the language of the page                                                         |
+| `<title>`                           | station and country pages: the place first, `· Ubac` last, 65 characters at most |
+| `<link rel="canonical">`            | the whole URL of the page                                                        |
+| `<link rel="alternate" hreflang>`   | the same page in the three languages, with whole URLs                            |
+| `hreflang="x-default"`              | `/` for the home page, the French page for the others                            |
+| `og:locale`                         | `fr_FR`, `en_GB` or `es_ES`, the two others as `og:locale:alternate`             |
+| `og:image`                          | the whole URL of `/ubac-preview.png`                                             |
+| `og:image:width`, `og:image:height` | `1200` and `630`                                                                 |
+| `og:image:alt`                      | the text of the image, in the language of the page                               |
+| `twitter:card`                      | `summary_large_image`                                                            |
+
+A resort page also holds two blocks of structured data, `<script type="application/ld+json">`, in the vocabulary of
+[schema.org](https://schema.org/):
+
+| `@type`          | Properties                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `SkiResort`      | `name`, `url`, `description`, `geo` (latitude, longitude, elevation in metres), `address`          |
+| `BreadcrumbList` | the country page, then the resort page, each with its whole URL                                    |
+
+`address` holds the country code (`addressCountry`) and, when the catalogue knows it, the name of the region
+(`addressRegion`). Every `<` of a block is written `\u003c`, so that no text of the catalogue can close the element.
 
 The anchors of the pages are `#countries`, `#features`, `#resorts`, `#map`, `#piste-map` and `#week`.
 
@@ -76,9 +92,30 @@ The anchors of the pages are `#countries`, `#features`, `#resorts`, `#map`, `#pi
 | `/maplibre-gl-csp-worker-5.24.2.js` | `assets/maplibre/maplibre-gl-csp-worker-5.24.2.js`      |
 | `/maplibre-gl-5.24.2.css`           | `assets/maplibre/maplibre-gl-5.24.2.css`                |
 | `/logo.svg`, `/favicon.svg`         | files of `assets/logo/`                                 |
+| `/ubac-preview.png`                 | `assets/logo/ubac-preview.png`, 1200 × 630              |
 | `/fonts/{file}`                     | one of the four `.woff2` files of `assets/fonts/`       |
 
 The files are compiled into the binary. A font the site does not hold is a `404`.
+
+## For search engines
+
+| Address        | Answer                                                                                 |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `/sitemap.xml` | every page a search engine may index, in the three languages, with their alternates    |
+| `/robots.txt`  | `404` from the site: Cloudflare answers it                                             |
+
+`/sitemap.xml` lists the home page, the About page, the map, the page of each country and the page of each resort of
+the catalogue, each in French, English and Spanish: the pages that answer `200` whatever forecast is stored. Each
+entry gives the alternates of the head of its page, `x-default` included. The URLs are whole, built from the
+address the sitemap was asked from; a request without a sound host is a `400`. The search page (`noindex`) and the
+views of a country or of the map, whose canonical URL is their page, are not listed.
+
+The site serves no `/robots.txt`. On the Free plan, Cloudflare answers a domain that has none with its Content
+Signals Policy; a `robots.txt` of the site would take its place, and Cloudflare adds its signals to an existing file
+only with its managed `robots.txt`, a setting of the zone
+([Managed robots.txt](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/)).
+Without a `Sitemap:` line to read, a search engine learns the address of the sitemap when it is submitted in its own
+console.
 
 ## API and relays
 

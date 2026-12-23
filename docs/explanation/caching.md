@@ -27,8 +27,8 @@ functions of its script: a fresh page must not run long with a stale script.
 **The Wikipedia summary: a week.** The introduction of an article changes rarely. A week keeps the calls to
 Wikipedia to a few per station, and a correction made in Wikipedia shows within a week.
 
-**The map style, the piste tiles, the domain of a resort, the redirects: a day.** They change rarely, or only with a
-deployment.
+**The map style, the piste tiles, the domain of a resort, the redirects, the logos, the preview image and the
+sitemap: a day.** They change rarely, or only with a deployment.
 
 **The fonts and MapLibre: a year, immutable.** The address of each file holds its version. A new version has a new
 address, so a browser never needs to ask again.

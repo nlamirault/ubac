@@ -74,12 +74,12 @@ The site. Its public items are `routeur`, `router_with_files`, `Keys`, `DomainFi
 | `main.rs`  | the local server, binary `ubac`                                                                         |
 | `worker`   | the `fetch` and `scheduled` entry points of the Cloudflare Worker; compiled for wasm32 only             |
 | `triggers` | the Cron Triggers of `wrangler.jsonc` and the stations each one asks; compiled for wasm32 and the tests |
-| `pages`    | the HTML pages: `home`, `country`, `station`, `full_map`, `search`, `about`, and the `frame` they share |
+| `pages`    | the HTML pages: `home`, `country`, `station`, `full_map`, `search`, `about`, `frame`; the `sitemap`     |
 | `forecast` | `ForecastFiles`, the stored forecasts as the pages show them, and their routes                          |
 | `domain`   | the embedded domain files, `DomainFiles` and `/api/domain/{slug}`                                       |
 | `summary`  | the Wikipedia summary and its routes                                                                    |
 | `map`      | the relay of the Carto style and the relay of the OpenSnowMap piste tiles                               |
-| `assets`   | the embedded files: style sheet, scripts, MapLibre, logos, fonts                                        |
+| `assets`   | the embedded files: style sheet, scripts, MapLibre, logos, preview image, fonts                         |
 | `cache`    | the `Cache-Control` constants and the cache of the Worker                                               |
 | `security` | the security headers and the Content-Security-Policy                                                    |
 | `i18n`     | `Messages` and the catalogues `fr`, `en`, `es`                                                          |
@@ -111,10 +111,10 @@ Where the forecasts a pass stored are read from, by key: `bulletins.json` and `s
 
 | Path               | Holds                                                           |
 | ------------------ | --------------------------------------------------------------- |
-| `web/`             | the Askama templates (`*.html`), the scripts and `style.css`    |
-| `assets/`          | the fonts, the logos and MapLibre GL JS 5.24.2                  |
+| `web/`             | the Askama templates (`*.html`, `*.xml`), scripts, `style.css`  |
+| `assets/`          | fonts, logos, the preview image and MapLibre GL JS 5.24.2       |
 | `data/`            | the data files: see [Data files](data-files.md)                 |
-| `hack/`            | `worker-build.sh` and the license header `header.txt`           |
+| `hack/`            | `worker-build.sh`, `preview-image.sh`, the header `header.txt`  |
 
 ## Related
 
