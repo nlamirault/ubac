@@ -79,6 +79,8 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 /* Les hauteurs minimales réservent la place des contenus qui arrivent du réseau : la page ne saute pas. */
 .fiche #detail{font-size:14px;color:var(--clair);min-height:3em}
 .fiche #detail a{color:#fff}
+/* The credit of the snow measured near a station, a link on the dark card. */
+.fiche .note a{color:#fff}
 .tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
 .tuiles div{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:12px;background:var(--nuit);border:1px solid var(--filet)}
 .tuiles span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--clair)}

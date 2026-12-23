@@ -112,7 +112,7 @@ impl ForecastFiles {
         clippy::unused_async,
         reason = "same signature as the Worker, which waits for R2"
     )]
-    async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
+    pub(crate) async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
         match self {
             Self::Nowhere => Ok(None),
             Self::Directory(directory) => {
@@ -131,7 +131,7 @@ impl ForecastFiles {
     /// The text stored under `key`, or `None` when nothing is.
     #[cfg(target_arch = "wasm32")]
     #[worker::send]
-    async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
+    pub(crate) async fn read(&self, key: &str) -> Result<Option<String>, ForecastFileError> {
         let Self::Bucket(env) = self else {
             return Ok(None);
         };

@@ -292,4 +292,18 @@ pub(super) const MESSAGES: Messages = Messages {
     search_found_other: "{count} resorts for “{query}”",
     search_first: "{total} resorts for “{query}”: here are the first {count}. Type more of the name to see fewer.",
     search_results: "Results",
+    // Snow measured near a station (issue #123), and its sources on the About page.
+    measured_overline: "Measured near the ski area",
+    measured_snow: "Measured snow depth",
+    measured_where: "{name}, {altitude}, {distance} from the resort.",
+    measured_when: "Measured on {date} (UTC).",
+    measured_source: "Source:",
+    measured_post_note: "Natural snow read at an observation site near the ski area, not on the pistes.",
+    measured_flat_field_note: "Natural snow measured on flat ground near the ski area, not on the pistes.",
+    measured_field_sensor_note: "Natural snow measured by a field sensor near the ski area, not on the pistes.",
+    about_meteo_france: "The nivo-meteorological network: the observation sites of the French ski areas, read once or twice a day and published as open data the next day. A station page shows the snow depth of the nearest site, within 15 km and at the altitude of its pistes, as long as its measure is less than three days old.",
+    about_meteo_france_credit: " and the date of the data, which a station page writes beside each measure.",
+    about_slf: "The IMIS network of the WSL Institute for Snow and Avalanche Research SLF: automatic stations of the Swiss Alps, measuring every 30 minutes. A station page shows the snow depth of the nearest station on flat ground, within 15 km and at the altitude of its pistes, as long as its measure is less than a day old.",
+    about_slf_credit: ", with a link to www.slf.ch, on every page that shows one of its measures.",
+    about_arpa_lombardia: "The sensors of the regional environmental agency of Lombardy, measuring every 10 minutes and published every 6 hours. The page of a Swiss station near the border shows the snow depth of the nearest sensor, within 15 km and at the altitude of its pistes, as long as its measure is less than a day old.",
 };

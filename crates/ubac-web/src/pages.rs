@@ -19,6 +19,7 @@ mod country;
 mod frame;
 mod full_map;
 mod home;
+mod measured;
 mod search;
 mod sitemap;
 mod station;
@@ -35,7 +36,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
-use futures_util::future::join;
+use futures_util::future::join3;
 use ubac_core::stations::{STATIONS, Station, station_par_slug, stations_in_country};
 
 pub(crate) use country::Choice;
@@ -280,20 +281,23 @@ pub(crate) fn page_station(
     summary: Option<&Summary>,
 ) -> Result<String, PageError> {
     let station = station_par_slug(slug).ok_or(PageError::NotFound)?;
-    station_html(lang, station, origin, bulletin, summary)
+    station_html(lang, station, origin, bulletin, summary, None)
 }
 
 /// HTML of the page of `station`. Every value written into it is escaped, in the head (title,
 /// description, Open Graph tags, canonical URL) as in the body. The key figures of its domain
-/// are those the station holds: no domain file is read.
+/// are those the station holds: no domain file is read. `measured` is the snow measured near
+/// it, when one of its sensors has a measure young enough.
 fn station_html(
     lang: Lang,
     station: &Station,
     origin: &str,
     bulletin: Option<&StationBulletin>,
     summary: Option<&Summary>,
+    measured: Option<measured::MeasuredSnow>,
 ) -> Result<String, PageError> {
-    Ok(station::StationPage::new(lang, station, origin, bulletin, summary).render()?)
+    let page = station::StationPage::new(lang, station, origin, bulletin, summary);
+    Ok(page.with_measured(measured).render()?)
 }
 
 /// The view of a country page a path names: its language, its country, and the measure and the
@@ -507,9 +511,9 @@ pub(crate) async fn full_map_day(
 }
 
 /// The page of a station: /{lang}/resort/{slug}.
-/// The stored forecast is read and the summary is asked at the same time, and the page is
-/// written with what answered. The forecast is the same in every language; the summary is the
-/// one of the language of the page.
+/// The stored forecast and the stored measures are read and the summary is asked at the same
+/// time, and the page is written with what answered. The forecast and the measures are the same
+/// in every language; the summary is the one of the language of the page.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn fiche(
     State(upstream): State<Upstream>,
@@ -523,7 +527,7 @@ pub(crate) async fn fiche(
     // The key figures of the domain are those the station holds (issue #101): the page reads
     // no domain file, so it shows them when the bucket of the domain files does not answer.
     let summary_key = route_key(&uri, &summary_path(&slug, lang));
-    let (bulletins, summary) = join(
+    let (bulletins, summary, measures) = join3(
         page_station_bulletin(&upstream.forecasts, station),
         page_summary(
             &upstream.wikipedia_endpoint,
@@ -531,6 +535,7 @@ pub(crate) async fn fiche(
             lang,
             station,
         ),
+        measured::page_measures(&upstream.forecasts),
     )
     .await;
     let bulletins = bulletins
@@ -542,9 +547,20 @@ pub(crate) async fn fiche(
         .inspect_err(|e| journal(&format!("station page {slug}, summary: {e:#}")))
         .ok()
         .flatten();
+    // The measures are not needed to keep the page: a station without one is shown as before.
+    let measured = measures.and_then(|stored| {
+        measured::station_measured_snow(lang, &station.slug, &stored, measured::now())
+    });
     let origin = origin(&uri, &headers).unwrap_or_default();
     page_response(
-        station_html(lang, station, &origin, bulletins.as_ref(), summary.as_ref()),
+        station_html(
+            lang,
+            station,
+            &origin,
+            bulletins.as_ref(),
+            summary.as_ref(),
+            measured,
+        ),
         bulletins.is_some() && answered,
     )
 }
@@ -887,6 +903,9 @@ mod tests {
             entry_names(sources),
             [
                 "Open-Meteo",
+                "Météo-France",
+                "SLF",
+                "ARPA Lombardia",
                 "OpenSkiData",
                 "OpenStreetMap",
                 "Skimap.org",
@@ -1359,7 +1378,7 @@ mod tests {
         let station = hostile_station();
         let escaped = HOSTILE_ESCAPED;
 
-        let page = station_html(Lang::Fr, &station, "https://ubac.example", None, None)
+        let page = station_html(Lang::Fr, &station, "https://ubac.example", None, None, None)
             .expect("should write the page");
 
         assert_harmless(&page);

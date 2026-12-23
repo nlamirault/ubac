@@ -108,6 +108,11 @@ catalogue! {
     // Search page.
     search_button, search_title, search_description, search_heading, search_prompt,
     search_none, search_found_one, search_found_other, search_first, search_results,
+    // Snow measured near a station (issue #123): its block on a station page, and its two
+    // sources on the About page.
+    measured_overline, measured_snow, measured_where, measured_when, measured_source,
+    measured_post_note, measured_flat_field_note, measured_field_sensor_note, about_meteo_france,
+    about_meteo_france_credit, about_slf, about_slf_credit, about_arpa_lombardia,
 }
 
 /// The catalogue of `lang`.
@@ -253,7 +258,7 @@ mod tests {
     }
 
     /// The files of `web/` a visitor reads: the templates and the scripts.
-    const TEMPLATES: [(&str, &str); 13] = [
+    const TEMPLATES: [(&str, &str); 14] = [
         ("switch.html", include_str!("../../../web/switch.html")),
         ("index.html", include_str!("../../../web/index.html")),
         ("country.html", include_str!("../../../web/country.html")),
@@ -265,6 +270,7 @@ mod tests {
         ("error.html", include_str!("../../../web/error.html")),
         ("forecast.html", include_str!("../../../web/forecast.html")),
         ("tile.html", include_str!("../../../web/tile.html")),
+        ("measure.html", include_str!("../../../web/measure.html")),
         ("icons.html", include_str!("../../../web/icons.html")),
         ("sitemap.xml", include_str!("../../../web/sitemap.xml")),
     ];
@@ -277,7 +283,7 @@ mod tests {
 
     /// The words a template may hold itself: the name of the site, units, the names of the
     /// sources and of their licences, and the credits their owners ask for word for word.
-    const NAMES: [&str; 32] = [
+    const NAMES: [&str; 47] = [
         "ubac",
         "cm",
         "km",
@@ -310,6 +316,22 @@ mod tests {
         "website",
         "viewport",
         "device",
+        // The sources of the snow measured near a station, their licences and their credits.
+        "Météo",
+        "France",
+        "Licence",
+        "Ouverte",
+        "SLF",
+        "WSL",
+        "Institute",
+        "for",
+        "Snow",
+        "and",
+        "Avalanche",
+        "Research",
+        "ARPA",
+        "Regione",
+        "Lombardia",
     ];
 
     /// `text` without what stands between each `open` and the next `close`, a space in its
