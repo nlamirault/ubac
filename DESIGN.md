@@ -698,7 +698,7 @@ has none of what follows and looks as it did.
   tile the bottom goes under the top. The tile keeps its legend and its icon, and the fresh snow stays the red one.
 - **Table cell**: the top on the first line (`.upper`), after the `sommet` icon (14px `#555B63`), and the bottom
   under it (`.lower`, 13px 400 `#555B63`), after the `bas` icon. Both ends share the column of their measure: the
-  table keeps its eight columns and does not get wider. In the sky column each end has the icon of its own sky,
+  table keeps its seven columns and does not get wider. In the sky column each end has the icon of its own sky,
   26px for the top and 18px for the bottom. On a dark row the bottom and the end icons are `#D0D4D9`. On a phone the
   two figures stay on the line of their measure, the top then the bottom, and wrap when the line is full.
 - **Words, not icons alone**: each figure of one end is followed by its altitude in words for a screen reader
@@ -713,7 +713,7 @@ has none of what follows and looks as it did.
 
 In the answer recorded on 2026-12-17 every measure differs between the two ends, the wind and the 0 °C level
 included: Open-Meteo picks the grid cell of a location with its elevation, so the two ends of one point are two
-cells. All eight columns therefore show both ends, and the "same forecast" note is for the day they stop differing.
+cells. All seven columns therefore show both ends, and the "same forecast" note is for the day they stop differing.
 
 ### Week snow headline (`.cumul`)
 
@@ -727,8 +727,12 @@ that have a snowfall figure. Without any figure the headline is absent.
 
 The week of a station, and the days after it, as a real `<table>`: a `<caption>` that gives the dates ("Prévisions
 jour par jour, du mer. 16 au mar. 22"), a header row of `<th scope="col">` (Jour, Ciel, Maxi, Mini, Neige fraîche,
-Neige au sol, Vent, Rafales, Isotherme 0 °C) and one row per day that opens with a `<th scope="row">` ("jeu. 17").
+Vent, Rafales, Isotherme 0 °C) and one row per day that opens with a `<th scope="row">` ("jeu. 17").
 Every element carries its ARIA table role, because the phone layout changes their `display`.
+
+The snow on the ground has no column: past today the modelled depth jumps where Open-Meteo changes model, without
+any snowfall (issue #122, explained in `docs/explanation/forecasts.md`). The tile "Neige au sol" of the dark card
+shows the one of today.
 
 - **Desktop**: a white block with a 16px radius and a 1px `#D3D6DA` border (`.tableau`, which scrolls sideways when
   the columns do not fit). Rows are ruled lines, 1px `#D3D6DA`. Figures are right-aligned, 15px, weight 500, on one

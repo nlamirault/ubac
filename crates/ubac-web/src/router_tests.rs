@@ -11,8 +11,9 @@ use crate::cache::{
     CACHE_BULLETINS, CACHE_DAY, CACHE_FORECAST, CACHE_NONE, CACHE_SITE, CACHE_WEEK,
 };
 use crate::forecast::tests_support::{
-    BOTTOM_TOP, FETCHED_AT, GOURETTE_ENDS, ONE_STATION, STATION_DETAIL, bulletins_of_every_station,
-    files_with, json as stored_json, stored_files, stored_gourette,
+    BOTTOM_TOP, FETCHED_AT, GOURETTE_ENDS, ONE_STATION, STATION_DETAIL, VAL_THORENS,
+    VAL_THORENS_ENDS, bulletins_of_every_station, files_with, json as stored_json, stored_files,
+    stored_gourette,
 };
 use crate::forecast::{Altitudes, FetchTime, page_station_bulletin};
 use crate::pages::tests_support::without_icons;
@@ -356,9 +357,9 @@ async fn station_page_shows_both_ends_of_its_pistes() {
          <span class=\"cache\"> à 2\u{202f}455 m</span></b><span class=\"lower\">4 °C\
          <span class=\"cache\"> à 1\u{202f}353 m</span></span></p></div>",
         "<p class=\"cumul\"><b>147 cm</b> en 7 jours, dont 46 cm lundi.</p>",
-        "<td role=\"cell\" data-label=\"Neige au sol\"><span class=\"upper\">18 cm\
-         <span class=\"cache\"> à 2\u{202f}455 m</span></span> <span class=\"lower\">1 cm\
-         <span class=\"cache\"> à 1\u{202f}353 m</span></span></td>",
+        "<div><span>Neige au sol</span><p class=\"pair\"><b>18 cm\
+         <span class=\"cache\"> à 2\u{202f}455 m</span></b><span class=\"lower\">1 cm\
+         <span class=\"cache\"> à 1\u{202f}353 m</span></span></p></div>",
     ] {
         assert!(
             page.contains(expected),
@@ -366,6 +367,47 @@ async fn station_page_shows_both_ends_of_its_pistes() {
         );
     }
     assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
+    assert!(
+        !page.contains("data-label=\"Neige au sol\""),
+        "the snow on the ground past today (issue #122)"
+    );
+}
+
+// Issue #122. What a pass stores from the answer recorded on 2026-12-23 for Val Thorens, whose
+// snow on the ground jumps where the model `best_match` picks changes: at the bottom, 37, 36, 5,
+// 4, 3, 78 and 77 cm over the week without any snowfall. The page served shows the snow on the
+// ground of today in its day card, and none of the days after.
+#[tokio::test]
+async fn station_page_shows_the_snow_on_the_ground_of_today_alone() {
+    let forecasts = parse_forecasts(VAL_THORENS, 2).expect("should read the answer");
+    let station = station_par_slug("val-thorens").expect("should be a known station");
+    let stored = StationWeather::at(station, VAL_THORENS_ENDS, forecasts, FETCHED_AT);
+    let files = ForecastFiles::Memory(Arc::new(HashMap::from([
+        (
+            BULLETINS_KEY.to_owned(),
+            stored_json(&bulletins_of_every_station()),
+        ),
+        (station_key("val-thorens"), stored_json(&stored)),
+    ])));
+
+    let response = answer(forecasts_from(&files), "/fr/resort/val-thorens").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let page = without_icons(&text(response).await);
+    let tile = "<div><span>Neige au sol</span><p class=\"pair\"><b>141 cm\
+                <span class=\"cache\"> à 3\u{202f}181 m</span></b><span class=\"lower\">37 cm\
+                <span class=\"cache\"> à 1\u{202f}727 m</span></span></p></div>";
+    assert!(page.contains(tile), "the station page lacks: {tile}");
+    assert_eq!(
+        page.matches("Neige au sol").count(),
+        1,
+        "the tile of the day card alone"
+    );
+    assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
+    assert!(
+        page.contains("<p class=\"cumul\">Aucune chute de neige prévue sur 7 jours.</p>"),
+        "the sentence of the week reads the snowfall"
+    );
 }
 
 // What is stored is not a forecast of the version of today, as between a deployment that

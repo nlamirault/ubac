@@ -210,6 +210,10 @@ fn fresh(lang: Lang, day: &StationDay) -> Option<String> {
 }
 
 /// A measure of a day: a column of the table of forecasts.
+///
+/// The snow on the ground is no column (issue #122): past today it is not weather. The model
+/// `best_match` picks changes along the forecast, each with its own snowpack, and the depth jumps
+/// at each changeover without a flake of new snow. The day card shows the depth of today alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Measure {
     /// The column whose cells carry the icon of their own sky.
@@ -217,7 +221,6 @@ enum Measure {
     High,
     Low,
     Fresh,
-    Ground,
     Wind,
     /// The column that carries the mark of a strong wind.
     Gusts,
@@ -226,12 +229,11 @@ enum Measure {
 
 impl Measure {
     /// The measures of a day, in the order of the columns of the table.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 7] = [
         Self::Sky,
         Self::High,
         Self::Low,
         Self::Fresh,
-        Self::Ground,
         Self::Wind,
         Self::Gusts,
         Self::FreezingLevel,
@@ -244,7 +246,6 @@ impl Measure {
             Self::High => "chaud",
             Self::Low => "froid",
             Self::Fresh => "flocon",
-            Self::Ground => "sol",
             Self::Wind => "vent",
             Self::Gusts => GUSTS_ICON,
             Self::FreezingLevel => FREEZING_ICON,
@@ -258,7 +259,6 @@ impl Measure {
             Self::High => t.max,
             Self::Low => t.min,
             Self::Fresh => t.fresh_snow,
-            Self::Ground => t.snow_on_ground,
             Self::Wind => t.wind,
             Self::Gusts => t.gusts,
             Self::FreezingLevel => t.freezing_level,
@@ -272,7 +272,6 @@ impl Measure {
             Self::High => with_unit(lang, day.jour.temp_max, "°C"),
             Self::Low => with_unit(lang, day.jour.temp_min, "°C"),
             Self::Fresh => fresh(lang, day),
-            Self::Ground => with_unit(lang, day.jour.neige_cm, "cm"),
             Self::Wind => with_unit(lang, day.jour.vent_kmh, "km/h"),
             Self::Gusts => with_unit(lang, day.gusts_kmh, "km/h"),
             Self::FreezingLevel => with_unit(lang, day.freezing_level_m, "m"),
@@ -457,7 +456,8 @@ struct Later {
 struct Figures {
     /// The key of the two ends of the pistes, for a station forecast at both.
     ends: Option<Ends>,
-    /// The figures of the day, for the dark card.
+    /// The figures of the day, for the dark card: the snow on the ground of today among them,
+    /// which no table repeats for the days after.
     today: Vec<Tile>,
     /// The conditions at the time of the forecast: the temperature and the gusts of the moment,
     /// the sky of the day and the 0 °C level of the hour. Empty when Open-Meteo gave none: the
@@ -555,6 +555,8 @@ impl Figures {
         let at_bottom = |text: fn(Lang, &StationDay) -> Option<String>| {
             today_lower.and_then(|day| text(lang, day))
         };
+        // The snow on the ground of today, the only day the page shows it: the tables leave it
+        // out (issue #122). The note of the card says it is a model figure, not a reading.
         let ground: fn(Lang, &StationDay) -> Option<String> =
             |lang, day| with_unit(lang, day.jour.neige_cm, "cm");
         let wind: fn(Lang, &StationDay) -> Option<String> =
@@ -917,11 +919,11 @@ mod tests {
     };
     use crate::forecast::tests_support::{
         day, gourette_bottom_top_bulletin, gourette_bulletin, gourette_detailed_bulletin,
-        station_days, three_stations,
+        station_days, three_stations, val_thorens_bulletin,
     };
     use crate::forecast::{FetchTime, LowerBulletin, StationBulletin, StationDay};
     use crate::format::SnowHeadline;
-    use crate::i18n::Lang;
+    use crate::i18n::{Lang, messages};
     use crate::pages::tests_support::{icon_names, symbol_names, without_icons};
     use askama::Template as _;
     use std::collections::BTreeMap;
@@ -1254,11 +1256,11 @@ mod tests {
                 "Maxi",
                 "Mini",
                 "Neige fraîche",
-                "Neige au sol",
                 "Vent",
                 "Rafales",
                 "Isotherme 0 °C"
-            ]
+            ],
+            "no snow on the ground past today (issue #122)"
         );
         assert_eq!(week.rows.len(), 7);
         assert_eq!(week.rows[1].day, "jeu. 17");
@@ -1269,7 +1271,6 @@ mod tests {
                 "3 °C",
                 "-3 °C",
                 "+2 cm",
-                "22 cm",
                 "15 km/h",
                 "47 km/h",
                 "1\u{202f}840 m"
@@ -1334,11 +1335,11 @@ mod tests {
             .collect();
         assert_eq!(
             marks[0],
-            [None, None, None, None, None, None, Some("Vent fort"), None]
+            [None, None, None, None, None, Some("Vent fort"), None]
         );
-        assert_eq!(marks[1], [None; 8]);
+        assert_eq!(marks[1], [None; 7]);
         assert_eq!(
-            figures.week.rows[0].cells[6],
+            figures.week.rows[0].cells[5],
             Cell {
                 label: "Rafales",
                 value: Some("68 km/h".to_owned()),
@@ -1435,19 +1436,13 @@ mod tests {
         );
         assert_eq!(
             columns(&figures.week),
-            [
-                "Ciel",
-                "Maxi",
-                "Mini",
-                "Neige fraîche",
-                "Neige au sol",
-                "Vent"
-            ]
+            ["Ciel", "Maxi", "Mini", "Neige fraîche", "Vent"]
         );
         assert_eq!(row(&figures.week, 1)[3], "+0 cm");
         assert_eq!(
             row(&figures.week, 2),
-            ["", "3 °C", "-4 °C", "", "1\u{202f}234 cm", "25 km/h"]
+            ["", "3 °C", "-4 °C", "", "25 km/h"],
+            "1 234 cm on the ground on the third day, which no table shows"
         );
         assert_eq!(figures.week.rows[2].day, "jeu. 17");
         assert_eq!(
@@ -1856,7 +1851,6 @@ mod tests {
                 "Maxi",
                 "Mini",
                 "Neige fraîche",
-                "Neige au sol",
                 "Vent",
                 "Rafales",
                 "Isotherme 0 °C"
@@ -1871,7 +1865,6 @@ mod tests {
                 "-1 °C",
                 "-7 °C",
                 "+0 cm",
-                "18 cm",
                 "21 km/h",
                 "48 km/h",
                 "2\u{202f}010 m"
@@ -1884,7 +1877,6 @@ mod tests {
                 "8 °C",
                 "1 °C",
                 "+0 cm",
-                "1 cm",
                 "6 km/h",
                 "49 km/h",
                 "1\u{202f}920 m"
@@ -1937,7 +1929,7 @@ mod tests {
             [false, true, true, true, true, true, true],
             "0 cm at the bottom on the second day, 7.42 cm at the top"
         );
-        let gusts = &figures.week.rows[1].cells[6];
+        let gusts = &figures.week.rows[1].cells[5];
         assert_eq!(gusts.value.as_deref(), Some("72 km/h"));
         assert_eq!(gusts.mark, Some("Vent fort"));
         assert_eq!(
@@ -1945,7 +1937,7 @@ mod tests {
             Some("56 km/h")
         );
         assert_eq!(
-            figures.week.rows[0].cells[6].mark, None,
+            figures.week.rows[0].cells[5].mark, None,
             "48 km/h at the top"
         );
         assert!(figures.strong_wind.is_some());
@@ -1963,10 +1955,10 @@ mod tests {
         assert_eq!(row(week, 1)[1], "3 °C");
         assert_eq!(
             lower_row(week, 0),
-            ["", "3 °C", "", "", "", "", "", ""],
+            ["", "3 °C", "", "", "", "", ""],
             "the column shows both ends on every day, the day they agree too"
         );
-        assert_eq!(lower_row(week, 1), ["", "9 °C", "", "", "", "", "", ""]);
+        assert_eq!(lower_row(week, 1), ["", "9 °C", "", "", "", "", ""]);
         let marked: Vec<bool> = week.rows[1]
             .cells
             .iter()
@@ -1974,15 +1966,16 @@ mod tests {
             .collect();
         assert_eq!(
             marked,
-            [false, true, false, false, false, false, false, false],
+            [false, true, false, false, false, false, false],
             "a figure for both ends carries the icon of none"
         );
         assert_eq!(
             week.same.as_deref(),
             Some(
                 "Même prévision en haut et en bas des pistes : Ciel, Mini, Neige fraîche, \
-                 Neige au sol, Vent, Rafales, Isotherme 0 °C."
-            )
+                 Vent, Rafales, Isotherme 0 °C."
+            ),
+            "the snow on the ground is no measure of a table"
         );
         assert_eq!(
             paired(&figures.today),
@@ -1997,12 +1990,12 @@ mod tests {
             (
                 Lang::En,
                 "Same forecast at the top and at the bottom of the pistes: Sky, Low, Fresh \
-                 snow, Snow depth, Wind, Gusts, Freezing level.",
+                 snow, Wind, Gusts, Freezing level.",
             ),
             (
                 Lang::Es,
                 "Misma previsión en la cota máxima y en la mínima de las pistas: Cielo, Mín., \
-                 Nieve nueva, Espesor de nieve, Viento, Rachas, Isoterma 0 °C.",
+                 Nieve nueva, Viento, Rachas, Isoterma 0 °C.",
             ),
         ] {
             let figures = Figures::new(lang, &bulletin).expect("should hold a day");
@@ -2012,11 +2005,12 @@ mod tests {
 
     #[test]
     fn measure_one_end_lacks_is_the_figure_of_the_other_with_its_icon() {
-        let mut without_ground = plain_day();
-        without_ground.jour.neige_cm = None;
-        let mut without_wind = plain_day();
-        without_wind.jour.vent_kmh = None;
-        let bulletin = both_ends(vec![without_ground], vec![without_wind]);
+        let mut top = plain_day();
+        top.jour.neige_cm = None;
+        top.jour.temp_min = None;
+        let mut bottom = plain_day();
+        bottom.jour.vent_kmh = None;
+        let bulletin = both_ends(vec![top], vec![bottom]);
 
         let figures = Figures::new(Lang::Fr, &bulletin).expect("should hold a day");
 
@@ -2028,17 +2022,16 @@ mod tests {
                 ("25 km/h", Some("sommet"), None),
             ]
         );
-        let ground = &figures.week.rows[0].cells[4];
-        assert_eq!(ground.label, "Neige au sol");
-        assert_eq!((ground.value.as_deref(), ground.end.as_ref()), (None, None));
+        let low = &figures.week.rows[0].cells[2];
+        assert_eq!(low.label, "Mini");
+        assert_eq!((low.value.as_deref(), low.end.as_ref()), (None, None));
         assert_eq!(
-            ground
-                .lower
+            low.lower
                 .as_ref()
                 .map(|lower| (lower.end.icon, lower.value.as_str())),
-            Some(("bas", "85 cm"))
+            Some(("bas", "-4 °C"))
         );
-        let wind = &figures.week.rows[0].cells[5];
+        let wind = &figures.week.rows[0].cells[4];
         assert_eq!(wind.value.as_deref(), Some("25 km/h"));
         assert_eq!(wind.end.as_ref().map(|end| end.icon), Some("sommet"));
         assert_eq!(wind.lower, None);
@@ -2059,10 +2052,7 @@ mod tests {
             "3 °C",
             "the last day of the bottom"
         );
-        assert_eq!(
-            lower_row(&figures.week, 3),
-            ["", "", "", "", "", "", "", ""]
-        );
+        assert_eq!(lower_row(&figures.week, 3), ["", "", "", "", "", "", ""]);
         assert!(
             figures.week.rows[5]
                 .cells
@@ -2213,7 +2203,7 @@ mod tests {
             );
             assert_eq!(
                 page.matches("scope=\"col\"").count(),
-                18,
+                16,
                 "{lang}: both ends share the column of their measure"
             );
             assert_eq!(page.matches("class=\"ends\"").count(), 3, "{lang}");
@@ -2237,7 +2227,7 @@ mod tests {
                 "{lang}: every measure of the recorded answer holds both ends"
             );
             assert!(
-                count("bas") > 14 * 8,
+                count("bas") > 14 * 7,
                 "{lang}: {} figures at the bottom",
                 count("bas")
             );
@@ -2281,6 +2271,122 @@ mod tests {
         ] {
             assert!(!page.contains(absent), "the page holds: {absent}");
         }
+    }
+
+    /// Every value of `table`, at the top and at the bottom of the pistes.
+    fn values(table: &Table) -> Vec<&str> {
+        table
+            .rows
+            .iter()
+            .flat_map(|day| &day.cells)
+            .flat_map(|cell| {
+                cell.value
+                    .as_deref()
+                    .into_iter()
+                    .chain(cell.lower.as_ref().map(|lower| lower.value.as_str()))
+            })
+            .collect()
+    }
+
+    // Issue #122. The answer recorded on 2026-12-23 for Val Thorens: at the bottom (1 727 m) the
+    // snow on the ground at noon goes 37, 36, 5, 4, 3, 78 and 77 cm over the week without a
+    // centimetre of snowfall, and at the top (3 181 m) from 113 to 101 cm on the eighth day, the
+    // first of the later table, under 2.59 cm of new snow. Each jump is a change of the model
+    // `best_match` picks, not weather: no table shows the figure, and the day card keeps today's.
+    #[test]
+    fn recorded_changeover_jump_leaves_the_snow_on_the_ground_to_the_day_card() {
+        let bulletin = val_thorens_bulletin();
+        let station = station_par_slug("val-thorens").expect("should be a known station");
+        let bottom = &bulletin
+            .lower
+            .as_ref()
+            .expect("should hold the bottom")
+            .days;
+        let ground = |days: &[StationDay]| -> Vec<Option<f64>> {
+            days.iter()
+                .map(|day| day.jour.neige_cm.map(f64::round))
+                .collect()
+        };
+        assert_eq!(
+            ground(&bottom[..7]),
+            [37.0, 36.0, 5.0, 4.0, 3.0, 78.0, 77.0].map(Some),
+            "the jumps of the recorded answer at the bottom"
+        );
+        assert!(
+            bottom[..7]
+                .iter()
+                .all(|day| day.jour.fraiche_cm == Some(0.0)),
+            "no snowfall at the bottom over the week"
+        );
+        assert_eq!(ground(&bulletin.days[6..8]), [Some(113.0), Some(101.0)]);
+        assert_eq!(bulletin.days[7].jour.fraiche_cm, Some(2.59));
+
+        for lang in Lang::ALL {
+            let t = messages(lang);
+            let figures = Figures::new(lang, &bulletin).expect("should hold a day");
+            let html = StationPage::new(lang, station, "", Some(&bulletin), None)
+                .render()
+                .expect("should write the page");
+            let page = without_icons(&html);
+
+            let later = figures.later.as_ref().expect("should hold the days after");
+            for table in [&figures.week, &later.table] {
+                assert!(
+                    !columns(table).contains(&t.snow_on_ground),
+                    "{lang}: {:?}",
+                    columns(table)
+                );
+                assert!(
+                    table.columns.iter().all(|column| column.icon != "sol"),
+                    "{lang}: a column of snow on the ground"
+                );
+                for value in values(table) {
+                    assert!(
+                        !value.ends_with(" cm") || value.starts_with('+'),
+                        "{lang}: {value} in a table, where every centimetre is new snow"
+                    );
+                }
+            }
+            assert_eq!(figures.today[0].label, t.snow_on_ground, "{lang}");
+            assert_eq!(
+                paired(&figures.today)[0],
+                ("141 cm", Some("sommet"), Some("37 cm")),
+                "{lang}: the snow on the ground of today, at both ends"
+            );
+            assert_eq!(
+                page.matches(&format!("data-label=\"{}\"", t.snow_on_ground))
+                    .count(),
+                0,
+                "{lang}: a cell of snow on the ground"
+            );
+            assert!(
+                page.contains(&format!(
+                    "<div><span>{}</span><p class=\"pair\"><b>141 cm",
+                    t.snow_on_ground
+                )),
+                "{lang}: the tile of the day card"
+            );
+            assert!(
+                page.contains(&format!("<p class=\"note\">{}</p>", t.forecast_note)),
+                "{lang}: the day card says its figures come from a model"
+            );
+            assert_eq!(
+                icon_names(&html)
+                    .iter()
+                    .filter(|name| *name == "sol")
+                    .count(),
+                1,
+                "{lang}: the icon of the day card alone"
+            );
+        }
+        assert_eq!(
+            Figures::new(Lang::Fr, &bulletin).and_then(|figures| figures.snow),
+            Some(SnowHeadline {
+                figure: None,
+                sentence: "Aucune chute de neige prévue sur 7 jours.".to_owned(),
+            }),
+            "0.28 cm at the top over the week: the sentence still reads the snowfall"
+        );
     }
 
     /// 2026-12-17T09:05:00Z, 10:05 at Gourette: Open-Meteo gave an offset of 3 600 s that day.
