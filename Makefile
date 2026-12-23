@@ -106,6 +106,12 @@ domains-publish: ## Send .cache/domains to the R2 bucket ubac-domains with the C
 stations: ## Write data/stations and data/slugs.json from the OpenSkiData dump (COUNTRIES=fr,es for a few)
 	@cargo run --release --package ubac-openskidata -- stations $(COUNTRIES)
 
+##@ Assets
+
+.PHONY: preview-image
+preview-image: ## Write assets/logo/ubac-preview.png, the 1200 x 630 link preview of the pages, from the logo (needs rsvg-convert)
+	@./hack/preview-image.sh
+
 ##@ Cloudflare
 
 .PHONY: worker-dev

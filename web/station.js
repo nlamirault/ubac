@@ -1,47 +1,42 @@
-// The server wrote the forecast, the week and the summary. This script adds the map, its 3D view,
-// its satellite imagery and the pistes: the clickable layer needs them in the browser, and their
-// lines are too heavy to hold the page back.
+// The server wrote the forecast, the week, the summary and the kilometres of the domain. This
+// script adds the map, its 3D view, its satellite imagery, the pistes and the link to the
+// official piste maps: the clickable layer needs the ways in the browser, and their lines are
+// too heavy to hold the page back.
 const {slug, lat, lon} = $('#carte').dataset;
-// Label of each kind of way, in the language of the page; its colour is the class of the same
-// name in style.css.
+// Label of each kind of way, in the language of the page: a way without a name shows the label
+// of its kind.
 const PISTES = T.runs;
-// The order of the list: by difficulty, then the lifts. The object the page gives has no order
-// of its own.
-const ORDRE = ['novice', 'easy', 'intermediate', 'advanced', 'autre', 'remontee'];
-const ligne = texte => h('li', {}, h('span', {}), h('span', {}, texte));
 
 /** Pistes and lifts of the station, which the server holds: a part of the OpenSkiData dump. */
 async function domaine(carte, pret) {
+  let ways, skimap;
   try {
     const reponse = await fetch('/api/domain/' + slug);
     if (!reponse.ok) throw new Error(reponse.status);
-    const {km, ways, skimap} = await reponse.json();
-    const lignes = ORDRE.filter(n => km[n] >= 0.05).map(n => h('li', {},
-      h('span', {class: 'point ' + n}), h('span', {}, PISTES[n]),
-      h('b', {}, km[n].toLocaleString(LANG, {maximumFractionDigits: 1}) + ' km')));
-    $('#domaine').replaceChildren(...(lignes.length ? lignes : [ligne(T.no_runs)]));
-    // The official piste maps stay at Skimap.org: the page links to the ski area there, whose
-    // address the page holds without its identifier, and the site fetches, stores and relays no
-    // map. A domain without a Skimap.org identifier leaves the link hidden.
-    if (skimap) {
-      const plan = $('#plan-officiel');
-      plan.querySelector('a').href = plan.dataset.skimap + encodeURIComponent(skimap);
-      plan.hidden = false;
-    }
-    if (!carte) return;
-    await pret;
-    // A way without a name shows the label of its category.
-    const features = ways.map(w => ({type: 'Feature', properties: {nom: w.name || PISTES[w.category]},
-      geometry: {type: 'LineString', coordinates: w.line}}));
-    // Calque invisible et large : il rend les pistes cliquables par-dessus les tuiles.
-    carte.addSource('domaine', {type: 'geojson', data: {type: 'FeatureCollection', features}});
-    carte.addLayer({id: 'domaine', type: 'line', source: 'domaine', paint: {'line-width': 12, 'line-opacity': 0}});
-    carte.on('mouseenter', 'domaine', () => carte.getCanvas().style.cursor = 'pointer');
-    carte.on('mouseleave', 'domaine', () => carte.getCanvas().style.cursor = '');
-    carte.on('click', 'domaine', e => new maplibregl.Popup().setLngLat(e.lngLat).setText(e.features[0].properties.nom).addTo(carte));
+    ({ways, skimap} = await reponse.json());
   } catch {
-    $('#domaine').replaceChildren(ligne(T.runs_unavailable));
+    // The page keeps the table of the domain the server wrote, the link to the piste maps stays
+    // hidden, and the map shows the pistes of its tiles, without their names.
+    return;
   }
+  // The official piste maps stay at Skimap.org: the page links to the ski area there, whose
+  // address the page holds without its identifier, and the site fetches, stores and relays no
+  // map. A domain without a Skimap.org identifier leaves the link hidden.
+  if (skimap) {
+    const plan = $('#plan-officiel');
+    plan.querySelector('a').href = plan.dataset.skimap + encodeURIComponent(skimap);
+    plan.hidden = false;
+  }
+  if (!carte) return;
+  await pret;
+  const features = ways.map(w => ({type: 'Feature', properties: {nom: w.name || PISTES[w.category]},
+    geometry: {type: 'LineString', coordinates: w.line}}));
+  // Calque invisible et large : il rend les pistes cliquables par-dessus les tuiles.
+  carte.addSource('domaine', {type: 'geojson', data: {type: 'FeatureCollection', features}});
+  carte.addLayer({id: 'domaine', type: 'line', source: 'domaine', paint: {'line-width': 12, 'line-opacity': 0}});
+  carte.on('mouseenter', 'domaine', () => carte.getCanvas().style.cursor = 'pointer');
+  carte.on('mouseleave', 'domaine', () => carte.getCanvas().style.cursor = '');
+  carte.on('click', 'domaine', e => new maplibregl.Popup().setLngLat(e.lngLat).setText(e.features[0].properties.nom).addTo(carte));
 }
 
 let carte, pret;

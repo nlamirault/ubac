@@ -574,9 +574,9 @@ are in the HTML it sends. Nothing of the forecast loads later, and a heading nev
 When a whole forecast is missing, the figures of the band show an en dash ("– cm") with their legend, next to the
 sentence that says so. On a station page that has its forecast, a single measure Open-Meteo did not give is left
 out: its tile, its cell or its whole column is absent, and the page never shows a dash or a zero in its place. Only
-the map and the piste table of a station fill in the browser: each holds a sentence until then, and has a
-`min-height`, so that nothing moves when the data lands. The key figures of the ski domain and the piste share bar
-are not among them: the server writes them from the domain file.
+the map of a station fills in the browser: it holds a sentence until then, and has a `min-height`, so that nothing
+moves when the data lands. The key figures of the ski domain, the piste share bar and the ski area table are not
+loaded: the server writes them from the figures of the catalogue.
 
 ### Country cards (`.pays-cartes`)
 
@@ -614,6 +614,12 @@ with `gap:18px`. An optional overline (`.surtitre`) in `#B3261E` sits above a he
 
 Same ruled-list language as the station list: piste dot, label (500), length in Bricolage Grotesque 800 22px,
 `padding:14px 0`.
+
+The server writes the table from the kilometres of the catalogue, in the order green, blue, red, black, other, then
+the lifts, each length with one decimal in the language of the page ("12,8 km", "12.8 km"). A category under
+0.05 km, which would read "0 km", is left out, as in the bar. A domain without a way says so in one row ("Aucune
+piste trouvée dans OpenSkiData."). The script of the page adds nothing to the table: it draws the ways on the map
+and shows the link to the official piste maps.
 
 ### Piste share bar (`.shares`)
 
@@ -927,6 +933,23 @@ It is there to change language in one click from the top of any page; the footer
 
 Inline links are `#111315` with the default underline. Links inside components have no underline and show hover
 through the component.
+
+### Title and link preview (`web/head.html`)
+
+What a search result, a browser tab or a shared link shows of a page, before the page itself.
+
+- **Title of a station or a country page**: the place first, the brand last, after a middle dot, in 65 characters
+  at most, so that a search result shows it whole: "Val Thorens : neige et météo en haut et en bas des pistes ·
+  Ubac", "Espagne : bulletin neige des stations de ski · Ubac". A station whose name is too long drops the details
+  one after the other: the altitudes, then the words, until "{name} · Ubac" is left. The home page, the About page
+  and the map keep a title that opens with the brand: they are the site itself, not a place. A title is a key of the
+  catalogue, as every text is.
+- **Preview image**: `assets/logo/ubac-preview.png`, a PNG of 1200 × 630, the size a link preview asks for; a link
+  preview refuses an SVG. It is the mark of `assets/logo/ubac-dark.svg`, white and `#FF4D4F`, centred on `#111315`,
+  with no text, so it is the same in every language. There is no photo and no illustration, as on the pages.
+  `make preview-image` writes it again from the logo (`hack/preview-image.sh`, which needs `rsvg-convert`). Every page
+  names it in `og:image`, with its size and a text of the catalogue in `og:image:alt`, and asks for the large card
+  (`twitter:card` `summary_large_image`).
 
 ## Do's and Don'ts
 

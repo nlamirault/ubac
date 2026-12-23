@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What every page holds whatever it shows: its language, its canonical URL, the same page in
-//! the other languages and the links of the header and of the footer.
+//! the other languages, its preview image and the links of the header and of the footer.
+use crate::assets::{PREVIEW_IMAGE_HEIGHT, PREVIEW_IMAGE_PATH, PREVIEW_IMAGE_WIDTH};
 use crate::i18n::{Lang, messages};
 
 /// `hreflang` of the address for a visitor whose language is none of the site
@@ -12,6 +13,23 @@ const X_DEFAULT: &str = "x-default";
 
 /// Path of the map of every station after the language, the one the navigation links to.
 pub(super) const MAP_PATH: &str = "/map";
+
+/// Most characters of a page title that search results show whole (issue #127): a title names
+/// its place first and the brand last, and a longer one loses its end.
+pub(super) const TITLE_MOST_CHARS: usize = 65;
+
+/// The first of `titles`, written from the most to the least detailed, that holds at most
+/// [`TITLE_MOST_CHARS`] characters; the last one when none does, which is the shortest.
+pub(super) fn fitting_title<const N: usize>(titles: [String; N]) -> String {
+    let mut shortest = String::new();
+    for title in titles {
+        if title.chars().count() <= TITLE_MOST_CHARS {
+            return title;
+        }
+        shortest = title;
+    }
+    shortest
+}
 
 /// Path of a page in `lang`: `suffix` is the path after the language, `/` for the home page.
 pub(crate) fn localized(lang: Lang, suffix: &str) -> String {
@@ -36,6 +54,18 @@ pub(super) struct SwitchLink {
     pub(super) current: bool,
 }
 
+/// The image a link to the page shows when it is shared, in `og:image` and the tags after it:
+/// one image for the whole site, the mark of the logo (`hack/preview-image.sh`).
+#[derive(Debug, PartialEq)]
+pub(super) struct PreviewImage {
+    /// URL of the image, whole when the origin of the request is known, as the canonical URL.
+    pub(super) url: String,
+    pub(super) width: u32,
+    pub(super) height: u32,
+    /// What the image shows, in the language of the page, for `og:image:alt`.
+    pub(super) alt: &'static str,
+}
+
 /// The frame of a page, placed by `web/head.html` and `web/footer.html`.
 #[derive(Debug, PartialEq)]
 pub(super) struct Frame {
@@ -49,6 +79,7 @@ pub(super) struct Frame {
     /// The canonical URL in every language, then `x-default`. Google only reads fully-qualified
     /// URLs here: without an origin (no sound `Host`), these are paths, as the canonical URL is.
     pub(super) alternates: Vec<Alternate>,
+    pub(super) image: PreviewImage,
     pub(super) switch: Vec<SwitchLink>,
     /// Address of the home page in the language.
     pub(super) home: String,
@@ -96,6 +127,12 @@ impl Frame {
                 .collect(),
             url: format!("{origin}{}", localized(lang, canonical)),
             alternates,
+            image: PreviewImage {
+                url: format!("{origin}{PREVIEW_IMAGE_PATH}"),
+                width: PREVIEW_IMAGE_WIDTH,
+                height: PREVIEW_IMAGE_HEIGHT,
+                alt: messages(lang).preview_image_alt,
+            },
             switch: Lang::ALL
                 .into_iter()
                 .map(|other| SwitchLink {
@@ -115,8 +152,53 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
-    use super::{Frame, localized};
-    use crate::i18n::Lang;
+    use super::{Frame, PreviewImage, TITLE_MOST_CHARS, fitting_title, localized};
+    use crate::i18n::{Lang, messages};
+
+    #[test]
+    fn every_page_names_the_preview_image_with_its_size_and_its_text() {
+        for lang in Lang::ALL {
+            let frame = Frame::new(lang, "https://ubac.example", "/about", "/about");
+
+            assert_eq!(
+                frame.image,
+                PreviewImage {
+                    url: "https://ubac.example/ubac-preview.png".to_owned(),
+                    width: 1200,
+                    height: 630,
+                    alt: messages(lang).preview_image_alt,
+                },
+                "{lang}"
+            );
+        }
+        let without_origin = Frame::new(Lang::Fr, "", "/", "/");
+        assert_eq!(
+            without_origin.image.url, "/ubac-preview.png",
+            "without an origin the URL is a path, as the canonical URL"
+        );
+    }
+
+    #[test]
+    fn title_is_the_most_detailed_one_that_fits() {
+        let fits = "a".repeat(TITLE_MOST_CHARS);
+        let too_long = format!("{fits}b");
+
+        assert_eq!(
+            fitting_title([too_long.clone(), fits.clone(), "short".to_owned()]),
+            fits,
+            "a title of the limit fits"
+        );
+        assert_eq!(
+            fitting_title(["é".repeat(TITLE_MOST_CHARS), "short".to_owned()]),
+            "é".repeat(TITLE_MOST_CHARS),
+            "the limit counts characters, not bytes"
+        );
+        assert_eq!(
+            fitting_title([format!("{too_long}c"), too_long.clone()]),
+            too_long,
+            "when none fits, the last one, the shortest of the list"
+        );
+    }
 
     fn alternates(frame: &Frame) -> Vec<(&str, &str)> {
         frame

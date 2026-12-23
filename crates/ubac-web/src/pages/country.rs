@@ -598,7 +598,9 @@ mod tests {
     use crate::forecast::tests_support::{bulletins_of, day, three_bulletins, three_stations};
     use crate::forecast::{Bulletin, FORECAST_DAYS, Jour, Reponse};
     use crate::i18n::Lang;
-    use ubac_core::stations::{STATIONS, Station, lire_stations, station_par_slug};
+    use crate::pages::frame::TITLE_MOST_CHARS;
+    use crate::pages::home::country_codes;
+    use ubac_core::stations::{STATIONS, Station, country_name, lire_stations, station_par_slug};
 
     const FRESH: Measure = Measure::Fresh;
     const GROUND: Measure = Measure::Ground;
@@ -976,7 +978,10 @@ mod tests {
             )
             .expect("should find the country");
 
-            assert_eq!(page.title, "Ubac : bulletin neige, Espagne");
+            assert_eq!(
+                page.title,
+                "Espagne : bulletin neige des stations de ski · Ubac"
+            );
             assert_eq!(page.frame.url, "https://ubac.example/fr/country/es");
             let current: Vec<&str> = page
                 .countries
@@ -1091,5 +1096,29 @@ mod tests {
             .expect("should have a group for Valais");
         assert_eq!(valais.name, "Valais");
         assert_eq!(valais.count, format!("{} resorts", valais.cards.len()));
+    }
+
+    // Issue #127: the title of a country page names the country first and the brand last,
+    // within the limit, for every country of the site and in every language.
+    #[test]
+    fn every_country_title_names_its_country_first_and_the_brand_last_within_the_limit() {
+        for lang in Lang::ALL {
+            for code in country_codes(&STATIONS) {
+                let page = CountryPage::new(lang, &STATIONS, code, "", Choice::default(), None)
+                    .expect("should find the country");
+
+                assert!(
+                    page.title.starts_with(country_name(lang, code)),
+                    "{lang}: {}",
+                    page.title
+                );
+                assert!(page.title.ends_with(" · Ubac"), "{lang}: {}", page.title);
+                assert!(
+                    page.title.chars().count() <= TITLE_MOST_CHARS,
+                    "{lang}: {}",
+                    page.title
+                );
+            }
+        }
     }
 }

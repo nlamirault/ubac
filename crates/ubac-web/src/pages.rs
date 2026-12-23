@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The HTML pages: the home page, the page of a country, the page of a station and the About
-//! page.
+//! page, and the sitemap that lists them for search engines.
 //!
 //! The server writes a page whole: its head, its figures, its sentences and its lists. Each page
 //! has a module that turns the forecasts into the texts of the page (`home`, `country`,
@@ -10,7 +10,10 @@
 //! forecast. Every page exists in each language of the site, under /{lang}/: a template holds no
 //! text of its own, it places the texts of the catalogue of the language (`crate::i18n`) and
 //! the `frame` every page shares. The templates are compiled into the binary by Askama, which
-//! escapes every value it writes: no text reaches a page as markup.
+//! escapes every value it writes: no text reaches a page as markup. The one exception is the
+//! structured data of a station page, JSON-LD that a `<script>` element holds as raw text: it is
+//! written without the escaping of HTML, and with every `<` escaped for JSON instead (see
+//! `station::JsonLd`).
 mod about;
 mod country;
 mod frame;
@@ -18,6 +21,7 @@ mod full_map;
 mod home;
 mod measured;
 mod search;
+mod sitemap;
 mod station;
 
 use crate::cache::{CACHE_DAY, CACHE_NONE, CACHE_SITE, cached, route_key};
@@ -187,6 +191,36 @@ pub(crate) async fn search(Path(lang): Path<String>, uri: Uri, headers: HeaderMa
     let origin = origin(&uri, &headers).unwrap_or_default();
     let page = search::SearchPage::new(lang, &origin, &STATIONS, &query).render();
     page_response(page.map_err(PageError::from), true)
+}
+
+/// The sitemap of the site in XML, for the site at `origin`: every page in every language, with
+/// its alternates (see [`sitemap::Sitemap`]).
+pub(crate) fn sitemap_xml(origin: &str) -> Result<String, PageError> {
+    Ok(sitemap::Sitemap::new(origin, &STATIONS).render()?)
+}
+
+/// The sitemap: /sitemap.xml. A sitemap lists whole URLs only, so it is written for the origin of
+/// the request, as the canonical URLs of the pages are; a request without a sound host is a
+/// `400`. It reads the catalogue alone, which changes with a deployment only: it is kept a day,
+/// as the logos are.
+pub(crate) async fn sitemap(uri: Uri, headers: HeaderMap) -> Response {
+    let Some(origin) = origin(&uri, &headers) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match sitemap_xml(&origin) {
+        Ok(xml) => cached(
+            CACHE_DAY,
+            (
+                [(header::CONTENT_TYPE, "application/xml; charset=utf-8")],
+                xml,
+            ),
+        )
+        .into_response(),
+        Err(error) => {
+            journal(&format!("sitemap: {error}"));
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }
 
 /// Tells whether `host` is a plain `host` or `host:port`. It comes from the request, so anything
@@ -626,7 +660,7 @@ mod tests {
         let page = page_station(Lang::Fr, "la-pierre-saint-martin", "", None, None)
             .expect("station du fichier");
         assert!(page.contains("<h1 class=\"mot\">La Pierre Saint-Martin</h1>"));
-        assert!(page.contains("<title>Ubac : La Pierre Saint-Martin, météo et pistes</title>"));
+        assert!(page.contains("<title>La Pierre Saint-Martin : neige et météo · Ubac</title>"));
         assert!(page.contains("href=\"/fr/country/fr\">← France : toutes les stations</a>"));
         assert!(
             page.contains(
@@ -655,7 +689,9 @@ mod tests {
     fn page_pays_ecrit_le_nom_sans_egard_a_la_casse() {
         for code in ["es", "ES"] {
             let page = page_pays(Lang::Fr, code, "", Choice::default(), None).expect("pays suivi");
-            assert!(page.contains("<title>Ubac : bulletin neige, Espagne</title>"));
+            assert!(
+                page.contains("<title>Espagne : bulletin neige des stations de ski · Ubac</title>")
+            );
             assert!(page.contains("Espagne : le bulletin neige, <em>jour par jour.</em>"));
             assert_finished(&page);
         }
@@ -688,8 +724,10 @@ mod tests {
         )
         .expect("known station");
 
-        assert!(gourette.contains("<title>Ubac : Gourette, météo et pistes</title>"));
-        assert!(baqueira.contains("<title>Ubac : Baqueira Beret, météo et pistes</title>"));
+        assert!(gourette.contains(
+            "<title>Gourette : neige et météo en haut et en bas des pistes · Ubac</title>"
+        ));
+        assert!(baqueira.contains("<title>Baqueira Beret : neige et météo · Ubac</title>"));
         assert_eq!(
             head_content(&gourette, "name=\"description\""),
             "Gourette (France) : neige prévue et météo sur 7 jours en haut (2\u{202f}455 m) et \
@@ -709,7 +747,7 @@ mod tests {
         }
         assert_eq!(
             head_content(&baqueira, "property=\"og:title\""),
-            "Ubac : Baqueira Beret, météo et pistes"
+            "Baqueira Beret : neige et météo · Ubac"
         );
     }
 
@@ -747,7 +785,7 @@ mod tests {
         );
         assert_eq!(
             head_content(&spain, "property=\"og:title\""),
-            "Ubac : bulletin neige, Espagne"
+            "Espagne : bulletin neige des stations de ski · Ubac"
         );
         assert!(head_content(&spain, "name=\"description\"").contains("Espagne"));
         assert_ne!(
@@ -1143,7 +1181,12 @@ mod tests {
              data-lon=\"-0.333\">Chargement de la carte…</div>",
             "<li><span class=\"point novice\"></span>Vertes</li>",
             "<li><span class=\"point remontee\"></span>Remontées</li>",
-            "<li><span></span><span>Chargement du domaine…</span></li>",
+            "<ul class=\"domaine\"><li><span class=\"point novice\"></span><span>Vertes</span>\
+             <b>4,5 km</b></li><li><span class=\"point easy\"></span><span>Bleues</span>\
+             <b>9,9 km</b></li><li><span class=\"point intermediate\"></span><span>Rouges</span>\
+             <b>12,8 km</b></li><li><span class=\"point advanced\"></span><span>Noires</span>\
+             <b>2,3 km</b></li><li><span class=\"point remontee\"></span><span>Remontées</span>\
+             <b>8,3 km</b></li></ul>",
         ] {
             assert!(page.contains(text), "the station page lacks: {text}");
         }
@@ -1339,11 +1382,12 @@ mod tests {
             .expect("should write the page");
 
         assert_harmless(&page);
-        assert!(page.contains(&format!("<title>Ubac : {escaped}, météo et pistes</title>")));
+        // The name is too long for any sentence: the title is the name and the brand.
+        assert!(page.contains(&format!("<title>{escaped} · Ubac</title>")));
         assert!(page.contains(&format!("<h1 class=\"mot\">{escaped}</h1>")));
         assert_eq!(
             head_content(&page, "property=\"og:title\""),
-            format!("Ubac : {escaped}, météo et pistes")
+            format!("{escaped} · Ubac")
         );
         for marker in ["name=\"description\"", "property=\"og:description\""] {
             assert!(
@@ -1429,7 +1473,10 @@ mod tests {
         assert!(country.contains(
             "<link rel=\"canonical\" href=\"http://a&#34;&#62;&#60;script&#62;&#38;/fr/country/f&#34;&#60;\">"
         ));
-        assert!(country.contains("<title>Ubac : bulletin neige, F&#34;&#60;</title>"));
+        assert!(
+            country
+                .contains("<title>F&#34;&#60; : bulletin neige des stations de ski · Ubac</title>")
+        );
     }
 
     #[test]
