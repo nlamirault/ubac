@@ -1168,7 +1168,8 @@ mod tests {
             "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>\
              <div><span>Rafale maximale</span><b>68 km/h</b> \
              <strong class=\"alerte\">Vent fort</strong></div></div>",
-            "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
+            "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi. Vent fort en altitude \
+             sur 6 jours (rafales jusqu’à 93 km/h). Neige à partir du mercredi 23, en tendance.</p>",
             "<caption>Prévisions jour par jour, du mer. 16 au mar. 22</caption>",
             "<tr role=\"row\"><th scope=\"row\" role=\"rowheader\">mer. 16</th>\
              <td role=\"cell\" data-label=\"Ciel\">Nuages</td>\
@@ -1228,7 +1229,11 @@ mod tests {
             assert!(page.contains(text), "the station page lacks: {text}");
         }
         assert!(
-            without.contains("<p class=\"cumul\">Aucune chute de neige prévue sur 2 jours.</p>")
+            without.contains(
+                "<p class=\"cumul\">Aucune chute de neige prévue sur 2 jours. Grand beau mardi et \
+                 mercredi.</p>"
+            ),
+            "two days of code 0"
         );
         assert!(!without.contains("class=\"neige\""));
         assert!(!without.contains("<details"), "no day past the week");

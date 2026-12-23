@@ -7,11 +7,12 @@
 use super::frame::{Frame, localized};
 use super::milliers;
 use crate::forecast::{
-    Altitudes, Conditions, FORECAST_DAYS, STRONG_GUST_KMH, StationBulletin, StationDay,
+    Altitudes, Conditions, FORECAST_DAYS, SNOWY_DAY_CM, STRONG_GUST_KMH, StationBulletin,
+    StationDay,
 };
 use crate::format::{
-    SnowHeadline, date_time, known_sky, long_date, number, rounded, short_day, signed, sky_icon,
-    snow_headline, tenths, with_unit,
+    Days, SnowHeadline, date_time, known_sky, long_date, number, rounded, short_day, signed,
+    sky_icon, snow_headline, tenths, with_unit,
 };
 use crate::i18n::{Lang, Messages, fill, language_in, messages, plural};
 use crate::summary::Summary;
@@ -435,7 +436,7 @@ impl Table {
                 .zip(days)
                 .enumerate()
                 .map(|(position, (date, day))| DayRow {
-                    snow: day.jour.fraiche_cm >= Some(0.5),
+                    snow: day.jour.fraiche_cm >= Some(SNOWY_DAY_CM),
                     day: short_day(lang, date),
                     cells: measures
                         .iter()
@@ -481,7 +482,7 @@ struct Later {
 /// The figures of a station, when Open-Meteo answered.
 ///
 /// For a station forecast at both ends of its pistes, the tiles and the tables hold the top and
-/// the bottom. The new snow of the week and the mark of a strong wind are those of the top.
+/// the bottom. The headline of the week and the mark of a strong wind are those of the top.
 #[derive(Debug, PartialEq)]
 struct Figures {
     /// The key of the two ends of the pistes, for a station forecast at both.
@@ -493,7 +494,9 @@ struct Figures {
     /// the sky of the day and the 0 °C level of the hour. Empty when Open-Meteo gave none: the
     /// block is then left out.
     now: Vec<Tile>,
-    /// The new snow of the week. `None` when no day has a snowfall figure.
+    /// The headline of the week: its new snow, then its days of strong wind, its clear days and
+    /// the first day with snow of the days after it (issue #126). `None` when it has nothing to
+    /// say: no day has a snowfall figure, and nothing else is worth a clause.
     snow: Option<SnowHeadline>,
     /// The first [`FORECAST_DAYS`] days.
     week: Table,
@@ -559,12 +562,20 @@ impl Figures {
             .flatten()
             .collect()
         };
-        let snow = bulletin.week_snow().map(|snow| {
-            let peak = snow
-                .peak
-                .and_then(|(position, fall)| Some((fall, bulletin.dates.get(position)?.as_str())));
-            snow_headline(lang, snow.total_cm, snow.days, peak)
-        });
+        // What the headline says of the week and of the days after it is read at the top of the
+        // pistes, as the new snow of the week and the mark of a strong wind are.
+        let snow = snow_headline(
+            lang,
+            bulletin.week_snow(),
+            Days {
+                dates: week_dates,
+                days: week_days,
+            },
+            Days {
+                dates: later_dates,
+                days: later_days,
+            },
+        );
         let later = (!later_days.is_empty()).then(|| Later {
             label: if later_days.len() == 1 {
                 fill(t.later_one, &[("day", &(split + 1).to_string())])
@@ -1308,8 +1319,12 @@ mod tests {
             figures.snow,
             Some(SnowHeadline {
                 figure: Some("132 cm".to_owned()),
-                sentence: "en 7 jours, dont 47 cm lundi.".to_owned(),
-            })
+                sentence: "en 7 jours, dont 47 cm lundi. Vent fort en altitude sur 6 jours \
+                           (rafales jusqu’à 93 km/h). Neige à partir du mercredi 23, en tendance."
+                    .to_owned(),
+            }),
+            "six days of gusts above 60 km/h in the week, 4.2 cm on the eighth day; the codes 1 \
+             and 0 of the later days are no clear day of the week (issue #126)"
         );
         let week = &figures.week;
         assert_eq!(
@@ -1559,7 +1574,8 @@ mod tests {
         assert_eq!(later.table.caption, "Prévisions du mar. 22");
         assert_eq!(
             figures.snow.map(|snow| snow.sentence).as_deref(),
-            Some("Aucune chute de neige prévue sur 7 jours.")
+            Some("Aucune chute de neige prévue sur 7 jours. Grand beau sur 7 jours."),
+            "seven days of code 0 in the week, the clear day of the eighth left to its table"
         );
     }
 
@@ -2005,7 +2021,10 @@ mod tests {
     }
 
     // New snow of 146.84 cm at the top and 38.66 cm at the bottom; gusts of 71.6 km/h at the
-    // top and 55.8 km/h at the bottom on the second day.
+    // top and 55.8 km/h at the bottom on the second day. The headline reads the top: gusts above
+    // 60 km/h on six days of the week, 89.3 km/h at most, when the bottom gives 80.6 km/h on
+    // Saturday 19; 0.84 cm of new snow on Wednesday 30, the first later day with snow, under
+    // gusts of 121.3 km/h that the headline does not read (issue #126).
     #[test]
     fn week_snow_and_strong_wind_mark_are_those_of_the_top() {
         let figures =
@@ -2015,7 +2034,9 @@ mod tests {
             figures.snow,
             Some(SnowHeadline {
                 figure: Some("147 cm".to_owned()),
-                sentence: "en 7 jours, dont 46 cm lundi.".to_owned(),
+                sentence: "en 7 jours, dont 46 cm lundi. Vent fort en altitude sur 6 jours \
+                           (rafales jusqu’à 89 km/h). Neige à partir du mercredi 30, en tendance."
+                    .to_owned(),
             })
         );
         let snow: Vec<bool> = figures.week.rows.iter().map(|day| day.snow).collect();
@@ -2228,10 +2249,12 @@ mod tests {
                      <span class=\"cache\"> à 2\u{202f}455 m</span></span> \
                      <strong class=\"alerte\">Vent fort</strong> <span class=\"lower\">56 km/h\
                      <span class=\"cache\"> à 1\u{202f}353 m</span></span></td>",
-                    "<p class=\"cumul\"><b>147 cm</b> en 7 jours, dont 46 cm lundi.</p>",
+                    "<p class=\"cumul\"><b>147 cm</b> en 7 jours, dont 46 cm lundi. Vent fort en \
+                     altitude sur 6 jours (rafales jusqu’à 89 km/h). Neige à partir du mercredi 30, \
+                     en tendance.</p>",
                     "<p class=\"note spaced\">Prévision d’un modèle Open-Meteo à 2\u{202f}455 m et \
-                     à 1\u{202f}353 m, pas un relevé. Le cumul de neige et la mention « Vent fort » \
-                     sont ceux du haut des pistes. L’isotherme 0 °C est celle de midi.</p>",
+                     à 1\u{202f}353 m, pas un relevé. Le résumé de la semaine et la mention « Vent \
+                     fort » sont ceux du haut des pistes. L’isotherme 0 °C est celle de midi.</p>",
                 ],
             ),
             (
@@ -2260,10 +2283,12 @@ mod tests {
                      <span class=\"cache\"> at 2,455 m</span></span> \
                      <strong class=\"alerte\">Strong wind</strong> <span class=\"lower\">56 km/h\
                      <span class=\"cache\"> at 1,353 m</span></span></td>",
-                    "<p class=\"cumul\"><b>147 cm</b> in 7 days, including 46 cm on Monday.</p>",
+                    "<p class=\"cumul\"><b>147 cm</b> in 7 days, including 46 cm on Monday. Strong \
+                     wind at altitude over 6 days (gusts up to 89 km/h). Snow from Wednesday 30, as \
+                     a trend.</p>",
                     "<p class=\"note spaced\">Forecast from an Open-Meteo model at 2,455 m and at \
-                     1,353 m, not a measurement. The snow total and the “Strong wind” mark are \
-                     those of the top of the pistes. The freezing level is the one at noon.</p>",
+                     1,353 m, not a measurement. The summary of the week and the “Strong wind” mark \
+                     are those of the top of the pistes. The freezing level is the one at noon.</p>",
                 ],
             ),
             (
@@ -2292,10 +2317,12 @@ mod tests {
                      <span class=\"cache\"> a 2455 m</span></span> \
                      <strong class=\"alerte\">Viento fuerte</strong> <span class=\"lower\">56 km/h\
                      <span class=\"cache\"> a 1353 m</span></span></td>",
-                    "<p class=\"cumul\"><b>147 cm</b> en 7 días, de ellos 46 cm el lunes.</p>",
+                    "<p class=\"cumul\"><b>147 cm</b> en 7 días, de ellos 46 cm el lunes. Viento \
+                     fuerte en altura durante 6 días (rachas de hasta 89 km/h). Nieve a partir del \
+                     miércoles 30, como tendencia.</p>",
                     "<p class=\"note spaced\">Previsión de un modelo de Open-Meteo a 2455 m y a \
-                     1353 m, no una medición. El total de nieve y la mención «Viento fuerte» son \
-                     los de la cota máxima. La isoterma de 0 °C es la del mediodía.</p>",
+                     1353 m, no una medición. El resumen de la semana y la mención «Viento fuerte» \
+                     son los de la cota máxima. La isoterma de 0 °C es la del mediodía.</p>",
                 ],
             ),
         ] {
@@ -2495,7 +2522,10 @@ mod tests {
             Figures::new(Lang::Fr, &bulletin).and_then(|figures| figures.snow),
             Some(SnowHeadline {
                 figure: None,
-                sentence: "Aucune chute de neige prévue sur 7 jours.".to_owned(),
+                sentence: "Aucune chute de neige prévue sur 7 jours. Vent fort en altitude \
+                           mercredi, jeudi et vendredi (rafales jusqu’à 107 km/h). Neige à partir \
+                           du mercredi 30, en tendance."
+                    .to_owned(),
             }),
             "0.28 cm at the top over the week: the sentence still reads the snowfall"
         );
@@ -2663,6 +2693,96 @@ mod tests {
             !page.contains("1\u{202f}760 m"),
             "the 0 °C level of the bottom"
         );
+    }
+
+    // Issue #126. The answer recorded on 2026-12-23 for Val Thorens, at the top of its pistes
+    // (3 181 m): gusts of 74.9, 106.9 and 97.9 km/h on the first three days of the week, then
+    // 46.4 km/h at most, when the bottom (1 727 m) stays under 26 km/h; weather codes 3, 48 and
+    // 77, no clear day; 0.28 cm of new snow over the week, then 2.59 cm on Wednesday 30, the
+    // first of the later days, and up to 23.94 cm on Tuesday 5 January. The headline says what
+    // the tables under it show, read as they read it.
+    #[test]
+    fn recorded_headline_says_what_the_tables_under_it_show() {
+        let bulletin = val_thorens_bulletin();
+        let station = station_par_slug("val-thorens").expect("should be a known station");
+
+        let sentences = Lang::ALL.map(|lang| {
+            Figures::new(lang, &bulletin)
+                .and_then(|figures| figures.snow)
+                .map(|snow| snow.sentence)
+        });
+
+        assert_eq!(
+            sentences.each_ref().map(Option::as_deref),
+            [
+                Some(
+                    "Aucune chute de neige prévue sur 7 jours. Vent fort en altitude mercredi, \
+                     jeudi et vendredi (rafales jusqu’à 107 km/h). Neige à partir du mercredi 30, \
+                     en tendance."
+                ),
+                Some(
+                    "No snowfall forecast over 7 days. Strong wind at altitude on Wednesday, \
+                     Thursday and Friday (gusts up to 107 km/h). Snow from Wednesday 30, as a \
+                     trend."
+                ),
+                Some(
+                    "No se prevén nevadas en 7 días. Viento fuerte en altura el miércoles, el \
+                     jueves y el viernes (rachas de hasta 107 km/h). Nieve a partir del miércoles \
+                     30, como tendencia."
+                ),
+            ]
+        );
+        for (lang, sentence) in Lang::ALL.into_iter().zip(&sentences) {
+            let t = messages(lang);
+            let figures = Figures::new(lang, &bulletin).expect("should hold a day");
+            let week = &figures.week;
+            let later = &figures
+                .later
+                .as_ref()
+                .expect("should hold the days after")
+                .table;
+
+            let marked: Vec<usize> = (0..week.rows.len())
+                .filter(|position| cell(week, *position, t.gusts).mark.is_some())
+                .collect();
+            assert_eq!(
+                marked,
+                [0, 1, 2],
+                "{lang}: the three days the sentence names"
+            );
+            assert_eq!(
+                cell(week, 1, t.gusts).value.as_deref(),
+                Some("107 km/h"),
+                "{lang}: the strongest gust the sentence gives"
+            );
+            assert!(
+                (0..week.rows.len())
+                    .all(|position| cell(week, position, t.sky).value.as_deref() != Some(t.sky_sun)),
+                "{lang}: no sunny row, no clear day in the sentence"
+            );
+            assert!(
+                week.rows.iter().all(|day| !day.snow),
+                "{lang}: no row with snow"
+            );
+            assert_eq!(
+                later.rows.iter().position(|day| day.snow),
+                Some(0),
+                "{lang}: the first later row set apart is the day the sentence names"
+            );
+            assert_eq!(cell(later, 0, t.fresh_snow).value.as_deref(), Some("+3 cm"));
+
+            let html = StationPage::new(lang, station, "", Some(&bulletin), None)
+                .render()
+                .expect("should write the page");
+            let paragraph = format!(
+                "<p class=\"cumul\">{}</p>",
+                sentence.as_deref().unwrap_or_default()
+            );
+            assert!(
+                without_icons(&html).contains(&paragraph),
+                "{lang}: the page lacks: {paragraph}"
+            );
+        }
     }
 
     // Issue #125. The new snow of the day draws the eye only when the figure its tile reads

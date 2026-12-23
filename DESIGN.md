@@ -722,9 +722,9 @@ has none of what follows and looks as it did.
   (2 220 m and 1 760 m at noon on 23 December at Val Thorens). Two figures read as a contradiction, so the tile of the
   moment and the column of the tables give the one of the query of the top, once and without an end icon, and the
   note never names it (issue #125). Without a figure at the top there is none: the bottom does not stand in for it.
-- **What is said of the week is said of the top**: the week snow headline, the dark row of a day with snow, the
-  "Vent fort" mark and the 0 °C level read the forecast of the top; the note under the week names the headline and
-  the mark.
+- **What is said of the week is said of the top**: the week snow headline and every clause of its sentence, the dark
+  row of a day with snow, the "Vent fort" mark and the 0 °C level read the forecast of the top; the note under the
+  week names the headline, as "Le résumé de la semaine", and the mark.
 
 In the answer recorded on 2026-12-17 every measure differs between the two ends, the wind and the 0 °C level
 included: Open-Meteo picks the grid cell of a location with its elevation, so the two ends of one point are two
@@ -737,7 +737,28 @@ Opens "La semaine.": the total of new snow over the first seven days as a very l
 `clamp(56px,9vw,104px)`, `#111315`, on its own line), then the sentence that finishes it in 18px `#555B63`: "132 cm
 en 7 jours, dont 47 cm lundi." The peak day is named by its weekday. When no snow is expected there is no figure,
 only the sentence "Aucune chute de neige prévue sur 7 jours.": never "0 cm". The count of days is the number of days
-that have a snowfall figure. Without any figure the headline is absent.
+that have a snowfall figure.
+
+The sentence of the week then says what else the tables under it hold, one short sentence per kind, in this order
+(issue #126). Each one reads the days as the table does, so the sentence never says what a row contradicts:
+
+- **Strong wind**, from the days of the week alone: the days the gusts column marks "Vent fort" (above 60 km/h,
+  `STRONG_GUST_KMH`), with the strongest of their gusts rounded as that column writes it. "Vent fort en altitude
+  mercredi, jeudi et vendredi (rafales jusqu’à 107 km/h)." Up to three days are named; more are counted, "Vent fort
+  en altitude sur 6 jours (rafales jusqu’à 93 km/h).", since naming three of them would call the others calm.
+- **Clear sky**, from the days of the week alone: the days of weather code 0 (`CLEAR_SKY_CODE` in
+  `crates/ubac-web/src/format.rs`), the rows the table writes "Soleil". "Grand beau samedi et dimanche." Up to two
+  days are named; more are counted, "Grand beau sur 3 jours." Code 1, "Mainly clear", is left out: the table writes
+  it "Nuages".
+- **Coming snow**, from the days after the week alone: the first of them the later table sets apart as a day with
+  snow (from 0.5 cm, `SNOWY_DAY_CM` in `crates/ubac-web/src/forecast.rs`), named by its weekday and its day of the
+  month, since the later days take again the weekdays of the week, and always as a trend: "Neige à partir du
+  mercredi 30, en tendance."
+
+A kind with nothing to say is left out: a week with snow and nothing else reads as above. Without any snowfall figure
+the other sentences stand alone, without a figure; with nothing to say at all the headline is absent. In Spanish
+each weekday of a list takes its article ("el jueves y el viernes"); the lists of the three languages join their last
+item as `Intl.ListFormat` does (Node.js 26: "a, b et c", "a, b and c", "a, b y c").
 
 ### Forecast table (`.tableau`, `.previsions`)
 
