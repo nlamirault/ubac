@@ -1350,6 +1350,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ubac-measures"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "libm",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "ubac-core",
+]
+
+[[package]]
 name = "ubac-openskidata"
 version = "0.6.0"
 dependencies = [
@@ -1383,6 +1399,7 @@ dependencies = [
  "tower-service",
  "ubac-core",
  "ubac-forecast",
+ "ubac-measures",
  "worker",
 ]
 

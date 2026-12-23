@@ -292,4 +292,18 @@ pub(super) const MESSAGES: Messages = Messages {
     search_found_other: "{count} stations pour « {query} »",
     search_first: "{total} stations pour « {query} » : voici les {count} premières. Précisez le nom pour en voir moins.",
     search_results: "Résultats",
+    // Snow measured near a station (issue #123), and its sources on the About page.
+    measured_overline: "Relevé près du domaine",
+    measured_snow: "Neige au sol mesurée",
+    measured_where: "{name}, {altitude}, à {distance} de la station.",
+    measured_when: "Mesure du {date} (UTC).",
+    measured_source: "Source :",
+    measured_post_note: "Neige naturelle relevée à un poste d’observation près du domaine, pas sur les pistes.",
+    measured_flat_field_note: "Neige naturelle mesurée sur un terrain plat près du domaine, pas sur les pistes.",
+    measured_field_sensor_note: "Neige naturelle mesurée par un capteur de terrain près du domaine, pas sur les pistes.",
+    about_meteo_france: "Le réseau nivo-météorologique : les postes d’observation des domaines skiables français, relevés une ou deux fois par jour et publiés en données ouvertes le lendemain. La fiche d’une station montre la hauteur de neige du poste le plus proche, à moins de 15 km et à l’altitude de ses pistes, tant que sa mesure a moins de trois jours.",
+    about_meteo_france_credit: " et la date de la donnée, que la fiche d’une station écrit à côté de chaque mesure.",
+    about_slf: "Le réseau IMIS de l’Institut pour l’étude de la neige et des avalanches SLF : des stations automatiques des Alpes suisses, qui mesurent toutes les 30 minutes. La fiche d’une station montre la hauteur de neige de la station en terrain plat la plus proche, à moins de 15 km et à l’altitude de ses pistes, tant que sa mesure a moins d’un jour.",
+    about_slf_credit: ", avec un lien vers www.slf.ch, sur chaque fiche qui montre une de ses mesures.",
+    about_arpa_lombardia: "Les capteurs de l’agence régionale pour l’environnement de Lombardie, qui mesurent toutes les 10 minutes et sont publiés toutes les 6 heures. La fiche d’une station suisse proche de la frontière montre la hauteur de neige du capteur le plus proche, à moins de 15 km et à l’altitude de ses pistes, tant que sa mesure a moins d’un jour.",
 };

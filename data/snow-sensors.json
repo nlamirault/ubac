@@ -1,0 +1,6640 @@
+{
+  "sensors": [
+    {
+      "network": "arpa-lombardia",
+      "code": "101",
+      "name": "Grosio Diga Fusino",
+      "lat": 46.32706204,
+      "lon": 10.24598125,
+      "alt": 1220
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "114",
+      "name": "Branzi Caserma Carabinieri",
+      "lat": 46.00185828,
+      "lon": 9.75913061,
+      "alt": 830
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "117",
+      "name": "Carona Lago Fregabolgia",
+      "lat": 46.02444861,
+      "lon": 9.86305936,
+      "alt": 1955
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "12745",
+      "name": "Santa Margherita di Staffora Passo del Giovà",
+      "lat": 44.6837785,
+      "lon": 9.21663743,
+      "alt": 1363
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "12753",
+      "name": "Chiesa in Valmalenco Alpe Entova",
+      "lat": 46.32141817,
+      "lon": 9.83412892,
+      "alt": 1905
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "12761",
+      "name": "Gordona",
+      "lat": 46.29151911,
+      "lon": 9.33920315,
+      "alt": 1362
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "1326",
+      "name": "Lanzada Campo Franscia RTU 120",
+      "lat": 46.28755197,
+      "lon": 9.90255599,
+      "alt": 1670
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "1368",
+      "name": "Tirano Monte Masuccio",
+      "lat": 46.244091,
+      "lon": 10.1733198,
+      "alt": 1750
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "139",
+      "name": "Valdisotto Arginone",
+      "lat": 46.38438486,
+      "lon": 10.35398908,
+      "alt": 1050
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "1399",
+      "name": "Valfurva Scè di Sotto",
+      "lat": 46.4444313,
+      "lon": 10.4517298,
+      "alt": 1760
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "14178",
+      "name": "Ponte in Valtellina Lago Reguzzo",
+      "lat": 46.09651358,
+      "lon": 9.96999939,
+      "alt": 2440
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "14205",
+      "name": "Lanzada Passo Marinelli",
+      "lat": 46.34981046,
+      "lon": 9.91515411,
+      "alt": 3032
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "14252",
+      "name": "Campodolcino Alpe Motta",
+      "lat": 46.42312151,
+      "lon": 9.36883561,
+      "alt": 1880
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "14279",
+      "name": "Barzio Piani di Bobbio",
+      "lat": 45.95949713,
+      "lon": 9.50113918,
+      "alt": 1713
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "1434",
+      "name": "San Giacomo Filippo Val Genasca",
+      "lat": 46.326521,
+      "lon": 9.365136,
+      "alt": 840
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "14364",
+      "name": "Breno Lago Della Vacca",
+      "lat": 45.95749967,
+      "lon": 10.4427287,
+      "alt": 2410
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "1438",
+      "name": "Valfurva Confinale",
+      "lat": 46.44292,
+      "lon": 10.470188,
+      "alt": 2300
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "17592",
+      "name": "Val Masino Merdarola",
+      "lat": 46.22931619,
+      "lon": 9.58163635,
+      "alt": 2280
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "17612",
+      "name": "San Siro Alpe Rescascìa",
+      "lat": 46.0719452,
+      "lon": 9.2383327,
+      "alt": 1285
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "203",
+      "name": "Valfurva S. Caterina",
+      "lat": 46.41214997,
+      "lon": 10.49466533,
+      "alt": 1730
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "205",
+      "name": "Valdidentro Cancano",
+      "lat": 46.51444775,
+      "lon": 10.31683275,
+      "alt": 1948
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "207",
+      "name": "Valfurva Ghiacciaio dei Forni",
+      "lat": 46.42078875,
+      "lon": 10.55541386,
+      "alt": 2180
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "22002",
+      "name": "Tavernole sul Mella Monte Guglielmo",
+      "lat": 45.75389593,
+      "lon": 10.17540709,
+      "alt": 1790
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "22571",
+      "name": "Magasa Malga Corva",
+      "lat": 45.77409061,
+      "lon": 10.62758311,
+      "alt": 1244
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "22665",
+      "name": "Valdisotto Bormio 2000",
+      "lat": 46.43833,
+      "lon": 10.4003,
+      "alt": 2328
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "22682",
+      "name": "Livigno Mottolino",
+      "lat": 46.53567919,
+      "lon": 10.14345828,
+      "alt": 1869
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "31292",
+      "name": "Pian Camuno Roncaglia SCM2",
+      "lat": 45.835988,
+      "lon": 10.16058803,
+      "alt": 600
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "32384",
+      "name": "Veddasca Monte Cadrigna",
+      "lat": 46.07182708,
+      "lon": 8.76881513,
+      "alt": 1302
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "32399",
+      "name": "Vilminore di Scalve Presolana",
+      "lat": 45.98117244,
+      "lon": 10.041578,
+      "alt": 1856
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "66",
+      "name": "Chiesa in Valmalenco Alpe dell' Oro",
+      "lat": 46.32146572,
+      "lon": 9.76307569,
+      "alt": 2040
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "67",
+      "name": "Chiesa in Valmalenco Funivia Bernina",
+      "lat": 46.290759,
+      "lon": 9.863706,
+      "alt": 2014
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "68",
+      "name": "Lanzada Campo Moro",
+      "lat": 46.30575733,
+      "lon": 9.92752017,
+      "alt": 1970
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "70",
+      "name": "Caspoggio Piazzo Cavalli",
+      "lat": 46.249872,
+      "lon": 9.870887,
+      "alt": 1719
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "73",
+      "name": "Valdisotto Val Pola RTU 004/5",
+      "lat": 46.38354896,
+      "lon": 10.33030201,
+      "alt": 2114
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "74",
+      "name": "Torre di Santa Maria Val Torreggio RTU 60",
+      "lat": 46.23767804,
+      "lon": 9.83420599,
+      "alt": 1275
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "8009",
+      "name": "Valdisotto Oga S. Colombano",
+      "lat": 46.45356516,
+      "lon": 10.30596404,
+      "alt": 2300
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "8014",
+      "name": "Gerola Alta Pescegallo",
+      "lat": 46.0261969,
+      "lon": 9.57112074,
+      "alt": 1875
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "8017",
+      "name": "Aprica",
+      "lat": 46.12968795,
+      "lon": 10.14826598,
+      "alt": 1950
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "8020",
+      "name": "Edolo Pantano d`Avio",
+      "lat": 46.17700799,
+      "lon": 10.47282844,
+      "alt": 2108
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "8024",
+      "name": "Carona Carisole",
+      "lat": 46.03852339,
+      "lon": 9.79379959,
+      "alt": 1954
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "8028",
+      "name": "Livigno La Vallaccia",
+      "lat": 46.47730866,
+      "lon": 10.18873661,
+      "alt": 2660
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "8093",
+      "name": "Lanzada Palù",
+      "lat": 46.2929069,
+      "lon": 9.88452786,
+      "alt": 2151
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "84",
+      "name": "Valdidentro Monte Trela",
+      "lat": 46.50284199,
+      "lon": 10.26736607,
+      "alt": 2330
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "9037",
+      "name": "Oltre il Colle Zambla",
+      "lat": 45.89119304,
+      "lon": 9.78893967,
+      "alt": 1138
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "9040",
+      "name": "Valbondione",
+      "lat": 46.06383656,
+      "lon": 10.0390718,
+      "alt": 1784
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "9041",
+      "name": "San Giacomo Filippo Lago Truzzo",
+      "lat": 46.36053879,
+      "lon": 9.31999148,
+      "alt": 2010
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "9042",
+      "name": "Ponte di Legno Case Pirli",
+      "lat": 46.28969035,
+      "lon": 10.5310511,
+      "alt": 1640
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "9043",
+      "name": "Monno",
+      "lat": 46.24753122,
+      "lon": 10.31903308,
+      "alt": 1720
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "9044",
+      "name": "Cavargna",
+      "lat": 46.09155206,
+      "lon": 9.11084686,
+      "alt": 1100
+    },
+    {
+      "network": "arpa-lombardia",
+      "code": "91065",
+      "name": "Sonico Pal alta",
+      "lat": 46.1631966,
+      "lon": 10.3772068,
+      "alt": 1310
+    },
+    {
+      "network": "meteo-france",
+      "code": "07393",
+      "name": "LE TOUR BALME",
+      "lat": 46.020833,
+      "lon": 6.970833,
+      "alt": 2196
+    },
+    {
+      "network": "meteo-france",
+      "code": "07454",
+      "name": "Bernex",
+      "lat": 46.341167,
+      "lon": 6.708167,
+      "alt": 1535
+    },
+    {
+      "network": "meteo-france",
+      "code": "07457",
+      "name": "VACHERESSE AUXI",
+      "lat": 46.315333,
+      "lon": 6.673333,
+      "alt": 790
+    },
+    {
+      "network": "meteo-france",
+      "code": "07466",
+      "name": "ST SORLIN D'ARVES",
+      "lat": 45.217167,
+      "lon": 6.2025,
+      "alt": 2090
+    },
+    {
+      "network": "meteo-france",
+      "code": "07470",
+      "name": "LA FLEGERE",
+      "lat": 45.9625,
+      "lon": 6.889167,
+      "alt": 1850
+    },
+    {
+      "network": "meteo-france",
+      "code": "07498",
+      "name": "Val d Isere Joseray",
+      "lat": 45.445,
+      "lon": 6.978167,
+      "alt": 1854
+    },
+    {
+      "network": "meteo-france",
+      "code": "07499",
+      "name": "CHAMONIX-OBS",
+      "lat": 45.923333,
+      "lon": 6.867333,
+      "alt": 1043
+    },
+    {
+      "network": "meteo-france",
+      "code": "07566",
+      "name": "Bonneval sur Arc",
+      "lat": 45.373667,
+      "lon": 7.057167,
+      "alt": 1830
+    },
+    {
+      "network": "meteo-france",
+      "code": "07567",
+      "name": "Val Cenis (La Berche)",
+      "lat": 45.274167,
+      "lon": 6.922333,
+      "alt": 2101
+    },
+    {
+      "network": "meteo-france",
+      "code": "07575",
+      "name": "MONTGENEVRE_NIVO",
+      "lat": 44.938167,
+      "lon": 6.7195,
+      "alt": 2134
+    },
+    {
+      "network": "meteo-france",
+      "code": "07582",
+      "name": "Olmet",
+      "lat": 45.128167,
+      "lon": 6.071667,
+      "alt": 1350
+    },
+    {
+      "network": "meteo-france",
+      "code": "07583",
+      "name": "Les 2 ALpes Jandri",
+      "lat": 44.997,
+      "lon": 6.204667,
+      "alt": 3200
+    },
+    {
+      "network": "meteo-france",
+      "code": "07584",
+      "name": "La Berarde",
+      "lat": 44.932667,
+      "lon": 6.292,
+      "alt": 1738
+    },
+    {
+      "network": "meteo-france",
+      "code": "07585",
+      "name": "FONT D'URLE",
+      "lat": 44.907167,
+      "lon": 5.334333,
+      "alt": 1425
+    },
+    {
+      "network": "meteo-france",
+      "code": "07589",
+      "name": "St Christophe",
+      "lat": 44.946667,
+      "lon": 6.188333,
+      "alt": 1570
+    },
+    {
+      "network": "meteo-france",
+      "code": "07590",
+      "name": "LES PORTES EN VALGAUDEMAR_NIVO",
+      "lat": 44.81,
+      "lon": 6.195333,
+      "alt": 1270
+    },
+    {
+      "network": "meteo-france",
+      "code": "07595",
+      "name": "SUPER DEVOLUY_NIVO",
+      "lat": 44.6655,
+      "lon": 5.889833,
+      "alt": 1969
+    },
+    {
+      "network": "meteo-france",
+      "code": "07596",
+      "name": "REALLON _NIVO",
+      "lat": 44.579333,
+      "lon": 6.352333,
+      "alt": 1716
+    },
+    {
+      "network": "meteo-france",
+      "code": "07598",
+      "name": "LE SAUZE_NIVO",
+      "lat": 44.343833,
+      "lon": 6.695,
+      "alt": 1980
+    },
+    {
+      "network": "meteo-france",
+      "code": "07608",
+      "name": "Iraty",
+      "lat": 43.038167,
+      "lon": -1.026667,
+      "alt": 1327
+    },
+    {
+      "network": "meteo-france",
+      "code": "07696",
+      "name": "ESTENC_NIVO",
+      "lat": 44.239167,
+      "lon": 6.753,
+      "alt": 1850
+    },
+    {
+      "network": "meteo-france",
+      "code": "07708",
+      "name": "LA GRAVE 3200 M",
+      "lat": 45.006,
+      "lon": 6.253,
+      "alt": 3196
+    },
+    {
+      "network": "meteo-france",
+      "code": "07709",
+      "name": "NEVACHE_NIVO",
+      "lat": 45.0165,
+      "lon": 6.631667,
+      "alt": 1579
+    },
+    {
+      "network": "meteo-france",
+      "code": "07711",
+      "name": "STE FOY STATION",
+      "lat": 45.577833,
+      "lon": 6.895167,
+      "alt": 1524
+    },
+    {
+      "network": "meteo-france",
+      "code": "07715",
+      "name": "RISOUL_NIVO",
+      "lat": 44.616667,
+      "lon": 6.644167,
+      "alt": 2050
+    },
+    {
+      "network": "meteo-france",
+      "code": "07721",
+      "name": "LES CARROZ KEDEUSAZ",
+      "lat": 46.027667,
+      "lon": 6.665667,
+      "alt": 1760
+    },
+    {
+      "network": "meteo-france",
+      "code": "07725",
+      "name": "Boutx le Mourtis",
+      "lat": 42.911833,
+      "lon": 0.768167,
+      "alt": 1456
+    },
+    {
+      "network": "meteo-france",
+      "code": "07730",
+      "name": "Goulier",
+      "lat": 42.7395,
+      "lon": 1.513333,
+      "alt": 1468
+    },
+    {
+      "network": "meteo-france",
+      "code": "07746",
+      "name": "LE CHIOULA",
+      "lat": 42.755,
+      "lon": 1.863333,
+      "alt": 1600
+    },
+    {
+      "network": "meteo-france",
+      "code": "07811",
+      "name": "L Alpe d Huez 2350",
+      "lat": 45.105,
+      "lon": 6.0975,
+      "alt": 2340
+    },
+    {
+      "network": "meteo-france",
+      "code": "07813",
+      "name": "LA GIETTAZ",
+      "lat": 45.878333,
+      "lon": 6.525833,
+      "alt": 1217
+    },
+    {
+      "network": "meteo-france",
+      "code": "07815",
+      "name": "Orelle",
+      "lat": 45.247833,
+      "lon": 6.571,
+      "alt": 2356
+    },
+    {
+      "network": "meteo-france",
+      "code": "07818",
+      "name": "Gresse en Vercors",
+      "lat": 44.893167,
+      "lon": 5.547167,
+      "alt": 1254
+    },
+    {
+      "network": "meteo-france",
+      "code": "07856",
+      "name": "Flaine",
+      "lat": 46.0035,
+      "lon": 6.697333,
+      "alt": 1620
+    },
+    {
+      "network": "meteo-france",
+      "code": "07858",
+      "name": "Avoriaz",
+      "lat": 46.186167,
+      "lon": 6.779833,
+      "alt": 1768
+    },
+    {
+      "network": "meteo-france",
+      "code": "07859",
+      "name": "LE SEMNOZ",
+      "lat": 45.800167,
+      "lon": 6.102,
+      "alt": 1532
+    },
+    {
+      "network": "meteo-france",
+      "code": "07861",
+      "name": "CHATEL NIVO",
+      "lat": 46.225167,
+      "lon": 6.797167,
+      "alt": 1700
+    },
+    {
+      "network": "meteo-france",
+      "code": "07863",
+      "name": "La Norma",
+      "lat": 45.1885,
+      "lon": 6.698833,
+      "alt": 1958
+    },
+    {
+      "network": "meteo-france",
+      "code": "07865",
+      "name": "PLATEAU CACADOGNE",
+      "lat": 45.532167,
+      "lon": 2.820833,
+      "alt": 1664
+    },
+    {
+      "network": "meteo-france",
+      "code": "07872",
+      "name": "PRAPOUTEL",
+      "lat": 45.253833,
+      "lon": 6.016333,
+      "alt": 1595
+    },
+    {
+      "network": "meteo-france",
+      "code": "07873",
+      "name": "LE TOUR NIVO",
+      "lat": 46.002333,
+      "lon": 6.947333,
+      "alt": 1478
+    },
+    {
+      "network": "meteo-france",
+      "code": "07875",
+      "name": "L Alpe d Huez (SATA)",
+      "lat": 45.097667,
+      "lon": 6.072833,
+      "alt": 1860
+    },
+    {
+      "network": "meteo-france",
+      "code": "07876",
+      "name": "GRAND-BORNAND",
+      "lat": 45.958167,
+      "lon": 6.456167,
+      "alt": 1447
+    },
+    {
+      "network": "meteo-france",
+      "code": "07877",
+      "name": "Le Collet d Allevard",
+      "lat": 45.3895,
+      "lon": 6.123833,
+      "alt": 1642
+    },
+    {
+      "network": "meteo-france",
+      "code": "07878",
+      "name": "AURIS-EN-OISANS",
+      "lat": 45.057167,
+      "lon": 6.076333,
+      "alt": 1600
+    },
+    {
+      "network": "meteo-france",
+      "code": "07881",
+      "name": "Les 2 Alpes (Toura NE)",
+      "lat": 44.996667,
+      "lon": 6.171833,
+      "alt": 2550
+    },
+    {
+      "network": "meteo-france",
+      "code": "07882",
+      "name": "L Alpe du Grand Serre",
+      "lat": 45.020833,
+      "lon": 5.8625,
+      "alt": 1382
+    },
+    {
+      "network": "meteo-france",
+      "code": "07884",
+      "name": "Les Aillons (Margeriaz)",
+      "lat": 45.642167,
+      "lon": 6.061167,
+      "alt": 1400
+    },
+    {
+      "network": "meteo-france",
+      "code": "07885",
+      "name": "Les Karellis",
+      "lat": 45.227667,
+      "lon": 6.404,
+      "alt": 1603
+    },
+    {
+      "network": "meteo-france",
+      "code": "07886",
+      "name": "Villard cote 2000",
+      "lat": 45.024333,
+      "lon": 5.567667,
+      "alt": 1710
+    },
+    {
+      "network": "meteo-france",
+      "code": "07887",
+      "name": "LA CLUSAZ",
+      "lat": 45.900833,
+      "lon": 6.4855,
+      "alt": 1965
+    },
+    {
+      "network": "meteo-france",
+      "code": "07888",
+      "name": "Valmeinier",
+      "lat": 45.176,
+      "lon": 6.493833,
+      "alt": 1788
+    },
+    {
+      "network": "meteo-france",
+      "code": "07889",
+      "name": "Les Menuires",
+      "lat": 45.323333,
+      "lon": 6.541667,
+      "alt": 1800
+    },
+    {
+      "network": "meteo-france",
+      "code": "07890",
+      "name": "Val Frejus",
+      "lat": 45.155833,
+      "lon": 6.664833,
+      "alt": 2208
+    },
+    {
+      "network": "meteo-france",
+      "code": "07891",
+      "name": "Areches",
+      "lat": 45.671333,
+      "lon": 6.5405,
+      "alt": 1209
+    },
+    {
+      "network": "meteo-france",
+      "code": "07892",
+      "name": "Meribel Mottaret",
+      "lat": 45.371667,
+      "lon": 6.583333,
+      "alt": 1700
+    },
+    {
+      "network": "meteo-france",
+      "code": "07893",
+      "name": "Courchevel",
+      "lat": 45.413333,
+      "lon": 6.632167,
+      "alt": 1780
+    },
+    {
+      "network": "meteo-france",
+      "code": "07894",
+      "name": "Valmorel",
+      "lat": 45.461833,
+      "lon": 6.445167,
+      "alt": 1333
+    },
+    {
+      "network": "meteo-france",
+      "code": "07895",
+      "name": "La Plagne",
+      "lat": 45.506833,
+      "lon": 6.678667,
+      "alt": 1980
+    },
+    {
+      "network": "meteo-france",
+      "code": "07896",
+      "name": "Pralognan",
+      "lat": 45.381667,
+      "lon": 6.72,
+      "alt": 1416
+    },
+    {
+      "network": "meteo-france",
+      "code": "07897",
+      "name": "LES CONTAMINES MONTJOIE",
+      "lat": 45.791833,
+      "lon": 6.699833,
+      "alt": 1780
+    },
+    {
+      "network": "meteo-france",
+      "code": "07900",
+      "name": "Les Arcs",
+      "lat": 45.573333,
+      "lon": 6.826667,
+      "alt": 2040
+    },
+    {
+      "network": "meteo-france",
+      "code": "07901",
+      "name": "La Rosiere",
+      "lat": 45.629833,
+      "lon": 6.848333,
+      "alt": 1867
+    },
+    {
+      "network": "meteo-france",
+      "code": "07902",
+      "name": "Chamrousse Niverolles",
+      "lat": 45.120667,
+      "lon": 5.895667,
+      "alt": 2022
+    },
+    {
+      "network": "meteo-france",
+      "code": "07903",
+      "name": "Lans en Vercors",
+      "lat": 45.1115,
+      "lon": 5.609167,
+      "alt": 1400
+    },
+    {
+      "network": "meteo-france",
+      "code": "07904",
+      "name": "Tignes",
+      "lat": 45.468333,
+      "lon": 6.908333,
+      "alt": 2080
+    },
+    {
+      "network": "meteo-france",
+      "code": "07907",
+      "name": "Le Corbier",
+      "lat": 45.243333,
+      "lon": 6.266667,
+      "alt": 1585
+    },
+    {
+      "network": "meteo-france",
+      "code": "07908",
+      "name": "Lognan",
+      "lat": 45.968333,
+      "lon": 6.942833,
+      "alt": 1970
+    },
+    {
+      "network": "meteo-france",
+      "code": "07911",
+      "name": "Les Saisies",
+      "lat": 45.758333,
+      "lon": 6.528833,
+      "alt": 1636
+    },
+    {
+      "network": "meteo-france",
+      "code": "07912",
+      "name": "Bessans",
+      "lat": 45.320667,
+      "lon": 6.995333,
+      "alt": 1713
+    },
+    {
+      "network": "meteo-france",
+      "code": "07915",
+      "name": "La Grave - La Meije",
+      "lat": 45.0255,
+      "lon": 6.288667,
+      "alt": 2420
+    },
+    {
+      "network": "meteo-france",
+      "code": "07916",
+      "name": "ST FRANCOIS LONG",
+      "lat": 45.417833,
+      "lon": 6.3635,
+      "alt": 1595
+    },
+    {
+      "network": "meteo-france",
+      "code": "07918",
+      "name": "VAL THORENS",
+      "lat": 45.2945,
+      "lon": 6.5825,
+      "alt": 2283
+    },
+    {
+      "network": "meteo-france",
+      "code": "07919",
+      "name": "ORCIERES_NIVO",
+      "lat": 44.719,
+      "lon": 6.332167,
+      "alt": 2285
+    },
+    {
+      "network": "meteo-france",
+      "code": "07920",
+      "name": "VAUJANY-NIVO",
+      "lat": 45.158833,
+      "lon": 6.097667,
+      "alt": 1720
+    },
+    {
+      "network": "meteo-france",
+      "code": "07921",
+      "name": "PUY ST VINCENT_NIVO",
+      "lat": 44.818,
+      "lon": 6.485833,
+      "alt": 1680
+    },
+    {
+      "network": "meteo-france",
+      "code": "07922",
+      "name": "Valloire",
+      "lat": 45.160833,
+      "lon": 6.4635,
+      "alt": 2295
+    },
+    {
+      "network": "meteo-france",
+      "code": "07923",
+      "name": "LES ORRES_NIVO",
+      "lat": 44.481667,
+      "lon": 6.562833,
+      "alt": 1895
+    },
+    {
+      "network": "meteo-france",
+      "code": "07925",
+      "name": "SERRE CHE-CHANTEMERLE_NIVO",
+      "lat": 44.9245,
+      "lon": 6.571333,
+      "alt": 1905
+    },
+    {
+      "network": "meteo-france",
+      "code": "07926",
+      "name": "SERRE CHE-LE MONETIER_NIVO",
+      "lat": 44.949833,
+      "lon": 6.501,
+      "alt": 2185
+    },
+    {
+      "network": "meteo-france",
+      "code": "07927",
+      "name": "PRA LOUP_NIVO",
+      "lat": 44.36,
+      "lon": 6.584667,
+      "alt": 2100
+    },
+    {
+      "network": "meteo-france",
+      "code": "07928",
+      "name": "Les Gets",
+      "lat": 46.165833,
+      "lon": 6.659167,
+      "alt": 1530
+    },
+    {
+      "network": "meteo-france",
+      "code": "07929",
+      "name": "VARS_NIVO",
+      "lat": 44.561,
+      "lon": 6.670333,
+      "alt": 2222
+    },
+    {
+      "network": "meteo-france",
+      "code": "07930",
+      "name": "MOLINES EN QUEYRAS_NIVO",
+      "lat": 44.715333,
+      "lon": 6.8605,
+      "alt": 2049
+    },
+    {
+      "network": "meteo-france",
+      "code": "07931",
+      "name": "CEILLAC_NIVO",
+      "lat": 44.671167,
+      "lon": 6.776167,
+      "alt": 1665
+    },
+    {
+      "network": "meteo-france",
+      "code": "07933",
+      "name": "MALJASSET_NIVO",
+      "lat": 44.593,
+      "lon": 6.843333,
+      "alt": 1908
+    },
+    {
+      "network": "meteo-france",
+      "code": "07936",
+      "name": "ABRIES_NIVO",
+      "lat": 44.792833,
+      "lon": 6.947,
+      "alt": 2018
+    },
+    {
+      "network": "meteo-france",
+      "code": "07939",
+      "name": "ISOLA_NIVO",
+      "lat": 44.1895,
+      "lon": 7.149,
+      "alt": 1912
+    },
+    {
+      "network": "meteo-france",
+      "code": "07940",
+      "name": "LA FOUX D ALLOS_NIVO",
+      "lat": 44.289833,
+      "lon": 6.561667,
+      "alt": 1900
+    },
+    {
+      "network": "meteo-france",
+      "code": "07941",
+      "name": "VALBERG_NIVO",
+      "lat": 44.087,
+      "lon": 6.941333,
+      "alt": 1630
+    },
+    {
+      "network": "meteo-france",
+      "code": "07942",
+      "name": "AURON_NIVO",
+      "lat": 44.215333,
+      "lon": 6.9135,
+      "alt": 1910
+    },
+    {
+      "network": "meteo-france",
+      "code": "07943",
+      "name": "ARETTE LA-PIERRE-SAINT-MARTIN",
+      "lat": 42.9785,
+      "lon": -0.748167,
+      "alt": 1650
+    },
+    {
+      "network": "meteo-france",
+      "code": "07949",
+      "name": "Artouste",
+      "lat": 42.9015,
+      "lon": -0.388167,
+      "alt": 1860
+    },
+    {
+      "network": "meteo-france",
+      "code": "07950",
+      "name": "Gourette",
+      "lat": 42.950333,
+      "lon": -0.331667,
+      "alt": 1590
+    },
+    {
+      "network": "meteo-france",
+      "code": "07952",
+      "name": "CAUTERETS_LYS",
+      "lat": 42.879667,
+      "lon": -0.158167,
+      "alt": 1920
+    },
+    {
+      "network": "meteo-france",
+      "code": "07953",
+      "name": "Luz Ardiden",
+      "lat": 42.881,
+      "lon": -0.063833,
+      "alt": 1800
+    },
+    {
+      "network": "meteo-france",
+      "code": "07954",
+      "name": "St Paul d Oueil",
+      "lat": 42.828333,
+      "lon": 0.55,
+      "alt": 1107
+    },
+    {
+      "network": "meteo-france",
+      "code": "07955",
+      "name": "GAVARNIE_ESPECIERES",
+      "lat": 42.729167,
+      "lon": -0.031167,
+      "alt": 1840
+    },
+    {
+      "network": "meteo-france",
+      "code": "07957",
+      "name": "Bareges",
+      "lat": 42.9055,
+      "lon": 0.130833,
+      "alt": 1740
+    },
+    {
+      "network": "meteo-france",
+      "code": "07958",
+      "name": "HAUTACAM",
+      "lat": 42.971667,
+      "lon": -0.006833,
+      "alt": 1529
+    },
+    {
+      "network": "meteo-france",
+      "code": "07959",
+      "name": "Piau",
+      "lat": 42.782167,
+      "lon": 0.16,
+      "alt": 1860
+    },
+    {
+      "network": "meteo-france",
+      "code": "07960",
+      "name": "Nistos",
+      "lat": 42.9435,
+      "lon": 0.456167,
+      "alt": 1590
+    },
+    {
+      "network": "meteo-france",
+      "code": "07964",
+      "name": "ST LARY LITA",
+      "lat": 42.8165,
+      "lon": 0.254667,
+      "alt": 2085
+    },
+    {
+      "network": "meteo-france",
+      "code": "07965",
+      "name": "Val Louron",
+      "lat": 42.791167,
+      "lon": 0.388,
+      "alt": 1460
+    },
+    {
+      "network": "meteo-france",
+      "code": "07966",
+      "name": "SENTEIN EYLIE HAUT",
+      "lat": 42.835333,
+      "lon": 0.934667,
+      "alt": 1000
+    },
+    {
+      "network": "meteo-france",
+      "code": "07968",
+      "name": "Les Agudes",
+      "lat": 42.786833,
+      "lon": 0.477667,
+      "alt": 1569
+    },
+    {
+      "network": "meteo-france",
+      "code": "07969",
+      "name": "Superbagneres",
+      "lat": 42.7705,
+      "lon": 0.576333,
+      "alt": 1763
+    },
+    {
+      "network": "meteo-france",
+      "code": "07970",
+      "name": "Beille",
+      "lat": 42.724,
+      "lon": 1.690667,
+      "alt": 1789
+    },
+    {
+      "network": "meteo-france",
+      "code": "07971",
+      "name": "Guzet",
+      "lat": 42.778833,
+      "lon": 1.300833,
+      "alt": 1384
+    },
+    {
+      "network": "meteo-france",
+      "code": "07972",
+      "name": "AX SAQUET",
+      "lat": 42.674167,
+      "lon": 1.791333,
+      "alt": 1997
+    },
+    {
+      "network": "meteo-france",
+      "code": "07973",
+      "name": "Mont d Olmes",
+      "lat": 42.843833,
+      "lon": 1.744167,
+      "alt": 1472
+    },
+    {
+      "network": "meteo-france",
+      "code": "07974",
+      "name": "Ascou Pailheres",
+      "lat": 42.730333,
+      "lon": 1.954,
+      "alt": 1500
+    },
+    {
+      "network": "meteo-france",
+      "code": "07976",
+      "name": "Mijanes",
+      "lat": 42.7265,
+      "lon": 2.017,
+      "alt": 1530
+    },
+    {
+      "network": "meteo-france",
+      "code": "07977",
+      "name": "PORTE-PUYMORENS",
+      "lat": 42.551667,
+      "lon": 1.789,
+      "alt": 2087
+    },
+    {
+      "network": "meteo-france",
+      "code": "07979",
+      "name": "Puigmal",
+      "lat": 42.390333,
+      "lon": 2.074167,
+      "alt": 2250
+    },
+    {
+      "network": "meteo-france",
+      "code": "07980",
+      "name": "FONT-ROMEU-GALINERA",
+      "lat": 42.535167,
+      "lon": 2.021,
+      "alt": 2144
+    },
+    {
+      "network": "meteo-france",
+      "code": "07981",
+      "name": "Les Angles",
+      "lat": 42.571667,
+      "lon": 2.051667,
+      "alt": 2108
+    },
+    {
+      "network": "meteo-france",
+      "code": "07982",
+      "name": "FORMIGUERE",
+      "lat": 42.623667,
+      "lon": 2.068333,
+      "alt": 1753
+    },
+    {
+      "network": "meteo-france",
+      "code": "07984",
+      "name": "ST PIERRE DELS FORCATS",
+      "lat": 42.4625,
+      "lon": 2.117,
+      "alt": 2350
+    },
+    {
+      "network": "meteo-france",
+      "code": "07985",
+      "name": "Vergio",
+      "lat": 42.286833,
+      "lon": 8.891667,
+      "alt": 1420
+    },
+    {
+      "network": "meteo-france",
+      "code": "07986",
+      "name": "Bastelica",
+      "lat": 41.999333,
+      "lon": 9.123167,
+      "alt": 1623
+    },
+    {
+      "network": "meteo-france",
+      "code": "07987",
+      "name": "ASCO-STAGNU",
+      "lat": 42.402667,
+      "lon": 8.922667,
+      "alt": 1434
+    },
+    {
+      "network": "meteo-france",
+      "code": "07989",
+      "name": "GHISONI-CAPAGHJOLU",
+      "lat": 42.077,
+      "lon": 9.147167,
+      "alt": 1670
+    },
+    {
+      "network": "meteo-france",
+      "code": "07990",
+      "name": "CAPCIR NORDIQUE",
+      "lat": 42.534667,
+      "lon": 2.143,
+      "alt": 1868
+    },
+    {
+      "network": "slf",
+      "code": "ADE2",
+      "name": "Engstligenalp",
+      "lat": 46.4343654484,
+      "lon": 7.5826331479,
+      "alt": 2304
+    },
+    {
+      "network": "slf",
+      "code": "ALB2",
+      "name": "Teststation Albula",
+      "lat": 46.5809452447,
+      "lon": 9.8362238704,
+      "alt": 2322
+    },
+    {
+      "network": "slf",
+      "code": "ALI2",
+      "name": "Chenau",
+      "lat": 46.4886315485,
+      "lon": 6.9932975733,
+      "alt": 1708
+    },
+    {
+      "network": "slf",
+      "code": "AMD2",
+      "name": "Bärenfall",
+      "lat": 47.1708370848,
+      "lon": 9.1468825807,
+      "alt": 1610
+    },
+    {
+      "network": "slf",
+      "code": "ANV2",
+      "name": "Orzival",
+      "lat": 46.1882770501,
+      "lon": 7.5353719326,
+      "alt": 2640
+    },
+    {
+      "network": "slf",
+      "code": "ANV3",
+      "name": "Tracuit",
+      "lat": 46.121164226,
+      "lon": 7.6564012963,
+      "alt": 2589
+    },
+    {
+      "network": "slf",
+      "code": "ARO2",
+      "name": "Les Fontanesses",
+      "lat": 46.0287818566,
+      "lon": 7.4458545197,
+      "alt": 2847
+    },
+    {
+      "network": "slf",
+      "code": "ARO3",
+      "name": "Bréona",
+      "lat": 46.0874200118,
+      "lon": 7.5620595173,
+      "alt": 2602
+    },
+    {
+      "network": "slf",
+      "code": "ATT2",
+      "name": "Lac des Vaux",
+      "lat": 46.1052869814,
+      "lon": 7.2699181277,
+      "alt": 2550
+    },
+    {
+      "network": "slf",
+      "code": "BED3",
+      "name": "Cassinello",
+      "lat": 46.4911587325,
+      "lon": 8.5219136101,
+      "alt": 2101
+    },
+    {
+      "network": "slf",
+      "code": "BED4",
+      "name": "Sabbioni",
+      "lat": 46.5256303769,
+      "lon": 8.496417664,
+      "alt": 2305
+    },
+    {
+      "network": "slf",
+      "code": "BEL2",
+      "name": "Belalp",
+      "lat": 46.3948462315,
+      "lon": 7.9741748172,
+      "alt": 2554
+    },
+    {
+      "network": "slf",
+      "code": "BER2",
+      "name": "Motta Bianca",
+      "lat": 46.4205714525,
+      "lon": 10.0292011292,
+      "alt": 2447
+    },
+    {
+      "network": "slf",
+      "code": "BER3",
+      "name": "Puoz Bass",
+      "lat": 46.4409149517,
+      "lon": 9.9158896865,
+      "alt": 2625
+    },
+    {
+      "network": "slf",
+      "code": "BEV2",
+      "name": "Valetta",
+      "lat": 46.5395638312,
+      "lon": 9.8370901184,
+      "alt": 2512
+    },
+    {
+      "network": "slf",
+      "code": "BIN4",
+      "name": "Schapleralpa",
+      "lat": 46.3482268322,
+      "lon": 8.2089905908,
+      "alt": 2354
+    },
+    {
+      "network": "slf",
+      "code": "BOG2",
+      "name": "Hendar Furggu",
+      "lat": 46.3338031644,
+      "lon": 8.4716178803,
+      "alt": 2299
+    },
+    {
+      "network": "slf",
+      "code": "BOR2",
+      "name": "Bortelsee",
+      "lat": 46.2905306886,
+      "lon": 8.1093018432,
+      "alt": 2517
+    },
+    {
+      "network": "slf",
+      "code": "BOV2",
+      "name": "Pointe de Toules",
+      "lat": 45.9847921513,
+      "lon": 7.2372065768,
+      "alt": 2687
+    },
+    {
+      "network": "slf",
+      "code": "BRU2",
+      "name": "Ganda Plana",
+      "lat": 46.26169,
+      "lon": 10.16702,
+      "alt": 2355
+    },
+    {
+      "network": "slf",
+      "code": "CAM2",
+      "name": "Fontane",
+      "lat": 46.4657248139,
+      "lon": 8.7174724568,
+      "alt": 2216
+    },
+    {
+      "network": "slf",
+      "code": "CHA2",
+      "name": "Pierres Fendues",
+      "lat": 46.3769622463,
+      "lon": 7.1639864128,
+      "alt": 2218
+    },
+    {
+      "network": "slf",
+      "code": "CHA3",
+      "name": "Col de Bretaye",
+      "lat": 46.325197,
+      "lon": 7.073748,
+      "alt": 1780
+    },
+    {
+      "network": "slf",
+      "code": "CMA2",
+      "name": "La Fuorcla",
+      "lat": 46.8468715389,
+      "lon": 9.1834549366,
+      "alt": 2325
+    },
+    {
+      "network": "slf",
+      "code": "CON2",
+      "name": "Etang de Trente Pas",
+      "lat": 46.2897391354,
+      "lon": 7.2742084386,
+      "alt": 2229
+    },
+    {
+      "network": "slf",
+      "code": "CSL2",
+      "name": "Col du Chasseral",
+      "lat": 47.1163154815,
+      "lon": 7.0313366437,
+      "alt": 1455
+    },
+    {
+      "network": "slf",
+      "code": "DAV2",
+      "name": "Bärentälli",
+      "lat": 46.6988884749,
+      "lon": 9.8194108372,
+      "alt": 2558
+    },
+    {
+      "network": "slf",
+      "code": "DAV3",
+      "name": "Hanengretji",
+      "lat": 46.7888326157,
+      "lon": 9.7739900127,
+      "alt": 2455
+    },
+    {
+      "network": "slf",
+      "code": "DAV6",
+      "name": "Luksch Alp",
+      "lat": 46.7825936431,
+      "lon": 9.8912630265,
+      "alt": 2290
+    },
+    {
+      "network": "slf",
+      "code": "DIA2",
+      "name": "Tsanfleuron",
+      "lat": 46.3154043248,
+      "lon": 7.241038066,
+      "alt": 2569
+    },
+    {
+      "network": "slf",
+      "code": "DTR2",
+      "name": "Preda",
+      "lat": 46.5428657406,
+      "lon": 8.8690602761,
+      "alt": 2057
+    },
+    {
+      "network": "slf",
+      "code": "EGH2",
+      "name": "Flesch",
+      "lat": 46.4168105095,
+      "lon": 8.0917150997,
+      "alt": 2500
+    },
+    {
+      "network": "slf",
+      "code": "ELA2",
+      "name": "Tschitta",
+      "lat": 46.5914246875,
+      "lon": 9.714693958,
+      "alt": 2726
+    },
+    {
+      "network": "slf",
+      "code": "ELM2",
+      "name": "Chüebodensee",
+      "lat": 46.9356087844,
+      "lon": 9.1365005833,
+      "alt": 2058
+    },
+    {
+      "network": "slf",
+      "code": "ELS2",
+      "name": "Elsige",
+      "lat": 46.5296024413,
+      "lon": 7.6416414505,
+      "alt": 2143
+    },
+    {
+      "network": "slf",
+      "code": "ENG2",
+      "name": "Fitteren",
+      "lat": 46.992781719,
+      "lon": 9.1894476808,
+      "alt": 2162
+    },
+    {
+      "network": "slf",
+      "code": "FAE2",
+      "name": "Färmel",
+      "lat": 46.520413095,
+      "lon": 7.4952491757,
+      "alt": 1971
+    },
+    {
+      "network": "slf",
+      "code": "FIR2",
+      "name": "Schmidigen-Bidmeren",
+      "lat": 46.668776692,
+      "lon": 8.0644030712,
+      "alt": 2111
+    },
+    {
+      "network": "slf",
+      "code": "FIS2",
+      "name": "Fisi",
+      "lat": 46.4714646325,
+      "lon": 7.6738830911,
+      "alt": 2155
+    },
+    {
+      "network": "slf",
+      "code": "FLU2",
+      "name": "Flüelapass",
+      "lat": 46.7527116321,
+      "lon": 9.9464445628,
+      "alt": 2394
+    },
+    {
+      "network": "slf",
+      "code": "FNH2",
+      "name": "L'Ecreuleuse",
+      "lat": 46.1007594713,
+      "lon": 6.9641039266,
+      "alt": 2252
+    },
+    {
+      "network": "slf",
+      "code": "FOU2",
+      "name": "Glacier de l'Evole",
+      "lat": 45.9717551031,
+      "lon": 7.067234126,
+      "alt": 2800
+    },
+    {
+      "network": "slf",
+      "code": "FRA2",
+      "name": "Efra",
+      "lat": 46.3382366776,
+      "lon": 8.8531771044,
+      "alt": 2100
+    },
+    {
+      "network": "slf",
+      "code": "FUL2",
+      "name": "Grand Cor",
+      "lat": 46.1946840247,
+      "lon": 7.089660915,
+      "alt": 2602
+    },
+    {
+      "network": "slf",
+      "code": "FUS2",
+      "name": "Alpe di Röd",
+      "lat": 46.4364214753,
+      "lon": 8.6204462634,
+      "alt": 2390
+    },
+    {
+      "network": "slf",
+      "code": "GAD2",
+      "name": "Gschletteregg",
+      "lat": 46.7441889175,
+      "lon": 8.3974880425,
+      "alt": 2063
+    },
+    {
+      "network": "slf",
+      "code": "GAN2",
+      "name": "Gandegg",
+      "lat": 46.4292605185,
+      "lon": 7.7606058532,
+      "alt": 2710
+    },
+    {
+      "network": "slf",
+      "code": "GLA2",
+      "name": "Guppen",
+      "lat": 46.9966288477,
+      "lon": 9.0375823269,
+      "alt": 1632
+    },
+    {
+      "network": "slf",
+      "code": "GOM2",
+      "name": "Bodmerchumma",
+      "lat": 46.4204561981,
+      "lon": 8.2324938175,
+      "alt": 2439
+    },
+    {
+      "network": "slf",
+      "code": "GOM3",
+      "name": "Treichbode",
+      "lat": 46.4891417719,
+      "lon": 8.2285501986,
+      "alt": 2427
+    },
+    {
+      "network": "slf",
+      "code": "GOR2",
+      "name": "Gornergratsee",
+      "lat": 45.987191604,
+      "lon": 7.7835986582,
+      "alt": 2953
+    },
+    {
+      "network": "slf",
+      "code": "GOS2",
+      "name": "Rientallücke",
+      "lat": 46.6732650302,
+      "lon": 8.6317718837,
+      "alt": 2325
+    },
+    {
+      "network": "slf",
+      "code": "GOS3",
+      "name": "Gütsch",
+      "lat": 46.656419602,
+      "lon": 8.6069666032,
+      "alt": 2209
+    },
+    {
+      "network": "slf",
+      "code": "GRA2",
+      "name": "Loz",
+      "lat": 46.3460619908,
+      "lon": 6.7835498034,
+      "alt": 1984
+    },
+    {
+      "network": "slf",
+      "code": "GUT2",
+      "name": "Homad",
+      "lat": 46.679309577,
+      "lon": 8.2896913397,
+      "alt": 2115
+    },
+    {
+      "network": "slf",
+      "code": "HTR2",
+      "name": "Alp Piänetsch",
+      "lat": 46.5443790013,
+      "lon": 9.2043350473,
+      "alt": 2147
+    },
+    {
+      "network": "slf",
+      "code": "HTR3",
+      "name": "Unter Surettasee",
+      "lat": 46.5365498146,
+      "lon": 9.3485265731,
+      "alt": 2200
+    },
+    {
+      "network": "slf",
+      "code": "ILI2",
+      "name": "Les Collines",
+      "lat": 46.1913556421,
+      "lon": 6.8277969399,
+      "alt": 2022
+    },
+    {
+      "network": "slf",
+      "code": "JAU2",
+      "name": "Fochsen",
+      "lat": 46.6330485439,
+      "lon": 7.274541453,
+      "alt": 1707
+    },
+    {
+      "network": "slf",
+      "code": "JUL2",
+      "name": "Vairana",
+      "lat": 46.4784967542,
+      "lon": 9.6923110222,
+      "alt": 2426
+    },
+    {
+      "network": "slf",
+      "code": "KES2",
+      "name": "Porta d'Es-cha",
+      "lat": 46.6212841261,
+      "lon": 9.8981393038,
+      "alt": 2727
+    },
+    {
+      "network": "slf",
+      "code": "KLO2",
+      "name": "Madrisa",
+      "lat": 46.909114564,
+      "lon": 9.8738587175,
+      "alt": 2147
+    },
+    {
+      "network": "slf",
+      "code": "KLO3",
+      "name": "Gatschiefer",
+      "lat": 46.8412707968,
+      "lon": 9.9316718171,
+      "alt": 2299
+    },
+    {
+      "network": "slf",
+      "code": "KLT3",
+      "name": "Ruoggis, Unter Stafel",
+      "lat": 47.03062,
+      "lon": 8.96921,
+      "alt": 1258
+    },
+    {
+      "network": "slf",
+      "code": "KLT4",
+      "name": "Schiiterböden",
+      "lat": 47.047001,
+      "lon": 8.985869,
+      "alt": 1745
+    },
+    {
+      "network": "slf",
+      "code": "LAG2",
+      "name": "Tscheppa",
+      "lat": 46.4513573465,
+      "lon": 9.7445797657,
+      "alt": 2730
+    },
+    {
+      "network": "slf",
+      "code": "LAG3",
+      "name": "Materdell",
+      "lat": 46.4245268915,
+      "lon": 9.6977723914,
+      "alt": 2300
+    },
+    {
+      "network": "slf",
+      "code": "LAU2",
+      "name": "Trüttlisbergpass",
+      "lat": 46.4260290609,
+      "lon": 7.3798673829,
+      "alt": 1970
+    },
+    {
+      "network": "slf",
+      "code": "LHO2",
+      "name": "Russisprung",
+      "lat": 46.5827908771,
+      "lon": 7.9437424189,
+      "alt": 2150
+    },
+    {
+      "network": "slf",
+      "code": "LUK2",
+      "name": "Lai Verd",
+      "lat": 46.6041530083,
+      "lon": 8.783521203,
+      "alt": 2555
+    },
+    {
+      "network": "slf",
+      "code": "MAE2",
+      "name": "Itramen",
+      "lat": 46.6186487992,
+      "lon": 7.9435417948,
+      "alt": 2162
+    },
+    {
+      "network": "slf",
+      "code": "MEI2",
+      "name": "Laucheren",
+      "lat": 46.7437676834,
+      "lon": 8.5510141702,
+      "alt": 2220
+    },
+    {
+      "network": "slf",
+      "code": "MES2",
+      "name": "Pian Grand",
+      "lat": 46.4140106135,
+      "lon": 9.1602965296,
+      "alt": 2384
+    },
+    {
+      "network": "slf",
+      "code": "MLB2",
+      "name": "Bärgtälli",
+      "lat": 47.088468281,
+      "lon": 9.6117701433,
+      "alt": 1974
+    },
+    {
+      "network": "slf",
+      "code": "MTR2",
+      "name": "Predanass",
+      "lat": 46.4087259824,
+      "lon": 8.917591252,
+      "alt": 1884
+    },
+    {
+      "network": "slf",
+      "code": "MUN2",
+      "name": "Chiematte",
+      "lat": 46.3330676419,
+      "lon": 7.9252033983,
+      "alt": 2205
+    },
+    {
+      "network": "slf",
+      "code": "MUO2",
+      "name": "Rupperslaui",
+      "lat": 46.9382173093,
+      "lon": 8.7456210131,
+      "alt": 2083
+    },
+    {
+      "network": "slf",
+      "code": "MUT2",
+      "name": "Mutten",
+      "lat": 46.8587579889,
+      "lon": 9.0174835389,
+      "alt": 2481
+    },
+    {
+      "network": "slf",
+      "code": "NAR2",
+      "name": "Bassa di Nara",
+      "lat": 46.4729905441,
+      "lon": 8.8686355598,
+      "alt": 2077
+    },
+    {
+      "network": "slf",
+      "code": "NAS2",
+      "name": "Schlivèra",
+      "lat": 46.8150378313,
+      "lon": 10.2553208865,
+      "alt": 2350
+    },
+    {
+      "network": "slf",
+      "code": "NEN3",
+      "name": "Combatzeline",
+      "lat": 46.1431837197,
+      "lon": 7.3352965551,
+      "alt": 2203
+    },
+    {
+      "network": "slf",
+      "code": "OBM2",
+      "name": "Obere Meiel",
+      "lat": 46.4217730982,
+      "lon": 7.2143855539,
+      "alt": 2097
+    },
+    {
+      "network": "slf",
+      "code": "OBW2",
+      "name": "Jostsee",
+      "lat": 46.5452213932,
+      "lon": 8.3159555287,
+      "alt": 2432
+    },
+    {
+      "network": "slf",
+      "code": "OBW3",
+      "name": "Mällige",
+      "lat": 46.5078623461,
+      "lon": 8.3544780372,
+      "alt": 2194
+    },
+    {
+      "network": "slf",
+      "code": "OFE2",
+      "name": "Murtaröl",
+      "lat": 46.6317061515,
+      "lon": 10.2890514554,
+      "alt": 2359
+    },
+    {
+      "network": "slf",
+      "code": "ORT2",
+      "name": "Ortstock Matt",
+      "lat": 46.9180816426,
+      "lon": 8.9585495408,
+      "alt": 1824
+    },
+    {
+      "network": "slf",
+      "code": "OTT2",
+      "name": "Ottere",
+      "lat": 46.5397016993,
+      "lon": 7.5616365285,
+      "alt": 2017
+    },
+    {
+      "network": "slf",
+      "code": "PAR2",
+      "name": "Kreuzweg",
+      "lat": 46.8517245212,
+      "lon": 9.804844476,
+      "alt": 2290
+    },
+    {
+      "network": "slf",
+      "code": "PMA2",
+      "name": "Colms da Parsonz",
+      "lat": 46.5800758554,
+      "lon": 9.5373872088,
+      "alt": 2429
+    },
+    {
+      "network": "slf",
+      "code": "PUZ2",
+      "name": "Ils Plauns",
+      "lat": 46.6263513736,
+      "lon": 8.8624548373,
+      "alt": 2196
+    },
+    {
+      "network": "slf",
+      "code": "RNZ3",
+      "name": "Rienzenstock",
+      "lat": 46.684788,
+      "lon": 8.625968,
+      "alt": 2390
+    },
+    {
+      "network": "slf",
+      "code": "ROA2",
+      "name": "Rotschalp",
+      "lat": 46.7743190257,
+      "lon": 7.9939410504,
+      "alt": 1875
+    },
+    {
+      "network": "slf",
+      "code": "ROT3",
+      "name": "Plang Bi",
+      "lat": 46.73311604,
+      "lon": 9.6043854696,
+      "alt": 2495
+    },
+    {
+      "network": "slf",
+      "code": "SAA2",
+      "name": "Seetal",
+      "lat": 46.1718354106,
+      "lon": 7.8793527279,
+      "alt": 2480
+    },
+    {
+      "network": "slf",
+      "code": "SAA4",
+      "name": "Gibidum",
+      "lat": 46.1244668489,
+      "lon": 7.9055305441,
+      "alt": 2680
+    },
+    {
+      "network": "slf",
+      "code": "SAA5",
+      "name": "Mälliga",
+      "lat": 46.1274832422,
+      "lon": 7.9813854913,
+      "alt": 2952
+    },
+    {
+      "network": "slf",
+      "code": "SCA2",
+      "name": "Seewli",
+      "lat": 46.8129546327,
+      "lon": 8.7173428174,
+      "alt": 2032
+    },
+    {
+      "network": "slf",
+      "code": "SCA3",
+      "name": "Alpler Tor",
+      "lat": 46.8915380517,
+      "lon": 8.7795393745,
+      "alt": 2338
+    },
+    {
+      "network": "slf",
+      "code": "SCB2",
+      "name": "Schönbüel",
+      "lat": 46.7793748858,
+      "lon": 8.1034380926,
+      "alt": 1777
+    },
+    {
+      "network": "slf",
+      "code": "SCH2",
+      "name": "Türliboden",
+      "lat": 46.5769159849,
+      "lon": 7.8347322559,
+      "alt": 2332
+    },
+    {
+      "network": "slf",
+      "code": "SHE2",
+      "name": "Schibe",
+      "lat": 46.7488254166,
+      "lon": 7.8124493033,
+      "alt": 1852
+    },
+    {
+      "network": "slf",
+      "code": "SIM2",
+      "name": "Piano del Simano",
+      "lat": 46.4674553164,
+      "lon": 8.9808234641,
+      "alt": 2450
+    },
+    {
+      "network": "slf",
+      "code": "SLF2",
+      "name": "Davos Stilli (SLF)",
+      "lat": 46.8127671605,
+      "lon": 9.8482647161,
+      "alt": 1563
+    },
+    {
+      "network": "slf",
+      "code": "SMN2",
+      "name": "Ravaischer Salaas",
+      "lat": 46.9563799569,
+      "lon": 10.3383398808,
+      "alt": 2512
+    },
+    {
+      "network": "slf",
+      "code": "SPN2",
+      "name": "Ze Seewe",
+      "lat": 46.2294435858,
+      "lon": 8.1176235529,
+      "alt": 2620
+    },
+    {
+      "network": "slf",
+      "code": "SPN3",
+      "name": "Wenghorn",
+      "lat": 46.1780120907,
+      "lon": 8.0451749053,
+      "alt": 2424
+    },
+    {
+      "network": "slf",
+      "code": "STH2",
+      "name": "Vorderstocken",
+      "lat": 46.6820486806,
+      "lon": 7.5196488888,
+      "alt": 1791
+    },
+    {
+      "network": "slf",
+      "code": "STN2",
+      "name": "Oberer Stelligletscher",
+      "lat": 46.1678110194,
+      "lon": 7.7505585279,
+      "alt": 2914
+    },
+    {
+      "network": "slf",
+      "code": "TAM2",
+      "name": "Wildsee",
+      "lat": 46.9683642525,
+      "lon": 9.3909247472,
+      "alt": 2468
+    },
+    {
+      "network": "slf",
+      "code": "TAM3",
+      "name": "Schaftäli",
+      "lat": 46.8909840671,
+      "lon": 9.4581666399,
+      "alt": 2166
+    },
+    {
+      "network": "slf",
+      "code": "TIT2",
+      "name": "Titlisboden",
+      "lat": 46.7860094143,
+      "lon": 8.4094821255,
+      "alt": 2149
+    },
+    {
+      "network": "slf",
+      "code": "TRU2",
+      "name": "Trubelboden",
+      "lat": 46.3709514336,
+      "lon": 7.5855719555,
+      "alt": 2459
+    },
+    {
+      "network": "slf",
+      "code": "TUJ2",
+      "name": "Culmatsch",
+      "lat": 46.6838798567,
+      "lon": 8.7237506951,
+      "alt": 2262
+    },
+    {
+      "network": "slf",
+      "code": "TUJ3",
+      "name": "Nual",
+      "lat": 46.6470311966,
+      "lon": 8.7402231419,
+      "alt": 2211
+    },
+    {
+      "network": "slf",
+      "code": "TUM2",
+      "name": "Val Miez",
+      "lat": 46.7810661513,
+      "lon": 9.0214677369,
+      "alt": 2191
+    },
+    {
+      "network": "slf",
+      "code": "URS2",
+      "name": "Giltnasen",
+      "lat": 46.5867864305,
+      "lon": 8.5138591825,
+      "alt": 2169
+    },
+    {
+      "network": "slf",
+      "code": "VAL2",
+      "name": "Vallascia",
+      "lat": 46.5490383567,
+      "lon": 8.6137900109,
+      "alt": 2268
+    },
+    {
+      "network": "slf",
+      "code": "VDS2",
+      "name": "Donin du Jour",
+      "lat": 46.3215106638,
+      "lon": 7.3675047729,
+      "alt": 2385
+    },
+    {
+      "network": "slf",
+      "code": "VIN2",
+      "name": "Alpetta",
+      "lat": 46.9317665432,
+      "lon": 10.4428462856,
+      "alt": 2729
+    },
+    {
+      "network": "slf",
+      "code": "VLS2",
+      "name": "Alp Calasa",
+      "lat": 46.674410774,
+      "lon": 9.2052412263,
+      "alt": 2064
+    },
+    {
+      "network": "slf",
+      "code": "VRG3",
+      "name": "Porcaresc",
+      "lat": 46.2403989608,
+      "lon": 8.4749541898,
+      "alt": 2038
+    },
+    {
+      "network": "slf",
+      "code": "VSC2",
+      "name": "Trigl",
+      "lat": 46.7488219219,
+      "lon": 10.3529058304,
+      "alt": 2914
+    },
+    {
+      "network": "slf",
+      "code": "WFJ2",
+      "name": "Weissfluhjoch",
+      "lat": 46.8296377828,
+      "lon": 9.8092889157,
+      "alt": 2536
+    },
+    {
+      "network": "slf",
+      "code": "YBR2",
+      "name": "Wanne",
+      "lat": 47.0354580174,
+      "lon": 8.8254164392,
+      "alt": 1701
+    },
+    {
+      "network": "slf",
+      "code": "ZER2",
+      "name": "Triftchumme",
+      "lat": 46.0421771157,
+      "lon": 7.7274051006,
+      "alt": 2752
+    },
+    {
+      "network": "slf",
+      "code": "ZER4",
+      "name": "Stafelalp",
+      "lat": 45.9979893991,
+      "lon": 7.7023907351,
+      "alt": 2408
+    },
+    {
+      "network": "slf",
+      "code": "ZNZ2",
+      "name": "Pülschezza",
+      "lat": 46.6977161659,
+      "lon": 10.018844256,
+      "alt": 2677
+    }
+  ],
+  "stations": {
+    "4-vallees": [
+      {
+        "sensor": "slf:ATT2",
+        "distance_m": 2334
+      },
+      {
+        "sensor": "slf:NEN3",
+        "distance_m": 4274
+      }
+    ],
+    "abondance": [
+      {
+        "sensor": "meteo-france:07457",
+        "distance_m": 5413
+      },
+      {
+        "sensor": "meteo-france:07454",
+        "distance_m": 6611
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 8444
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 11536
+      },
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 14006
+      }
+    ],
+    "adelboden-lenk": [
+      {
+        "sensor": "slf:ADE2",
+        "distance_m": 6024
+      },
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 6669
+      },
+      {
+        "sensor": "slf:OTT2",
+        "distance_m": 9348
+      },
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 11100
+      },
+      {
+        "sensor": "slf:FIS2",
+        "distance_m": 12214
+      },
+      {
+        "sensor": "slf:ELS2",
+        "distance_m": 12267
+      }
+    ],
+    "adelboden-tschentenalp": [
+      {
+        "sensor": "slf:OTT2",
+        "distance_m": 4489
+      },
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 4833
+      },
+      {
+        "sensor": "slf:ELS2",
+        "distance_m": 7677
+      },
+      {
+        "sensor": "slf:FIS2",
+        "distance_m": 9929
+      }
+    ],
+    "aillon-margeriaz": [
+      {
+        "sensor": "meteo-france:07884",
+        "distance_m": 916
+      }
+    ],
+    "airolo-pescium": [
+      {
+        "sensor": "slf:VAL2",
+        "distance_m": 4343
+      },
+      {
+        "sensor": "slf:BED3",
+        "distance_m": 7207
+      },
+      {
+        "sensor": "slf:FUS2",
+        "distance_m": 8207
+      },
+      {
+        "sensor": "slf:BED4",
+        "distance_m": 9013
+      },
+      {
+        "sensor": "slf:CAM2",
+        "distance_m": 9457
+      },
+      {
+        "sensor": "slf:URS2",
+        "distance_m": 11368
+      }
+    ],
+    "albiez-montrond": [
+      {
+        "sensor": "meteo-france:07885",
+        "distance_m": 4690
+      },
+      {
+        "sensor": "meteo-france:07907",
+        "distance_m": 7382
+      },
+      {
+        "sensor": "meteo-france:07466",
+        "distance_m": 11496
+      },
+      {
+        "sensor": "meteo-france:07888",
+        "distance_m": 11998
+      }
+    ],
+    "aletsch-arena": [
+      {
+        "sensor": "slf:EGH2",
+        "distance_m": 2135
+      },
+      {
+        "sensor": "slf:BEL2",
+        "distance_m": 7696
+      },
+      {
+        "sensor": "slf:BIN4",
+        "distance_m": 11958
+      },
+      {
+        "sensor": "slf:GOM2",
+        "distance_m": 12323
+      },
+      {
+        "sensor": "slf:BOR2",
+        "distance_m": 12688
+      },
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 13751
+      }
+    ],
+    "alpe-d-huez-grand-domaine": [
+      {
+        "sensor": "meteo-france:07811",
+        "distance_m": 1006
+      },
+      {
+        "sensor": "meteo-france:07875",
+        "distance_m": 1630
+      },
+      {
+        "sensor": "meteo-france:07582",
+        "distance_m": 2410
+      },
+      {
+        "sensor": "meteo-france:07920",
+        "distance_m": 5616
+      },
+      {
+        "sensor": "meteo-france:07878",
+        "distance_m": 5813
+      },
+      {
+        "sensor": "meteo-france:07881",
+        "distance_m": 14195
+      },
+      {
+        "sensor": "meteo-france:07902",
+        "distance_m": 14991
+      }
+    ],
+    "alpe-di-neggia": [
+      {
+        "sensor": "arpa-lombardia:32384",
+        "distance_m": 7258
+      }
+    ],
+    "amden-mattstock": [
+      {
+        "sensor": "slf:AMD2",
+        "distance_m": 983
+      }
+    ],
+    "ancelle": [
+      {
+        "sensor": "meteo-france:07596",
+        "distance_m": 11514
+      }
+    ],
+    "anzere": [
+      {
+        "sensor": "slf:VDS2",
+        "distance_m": 3369
+      },
+      {
+        "sensor": "slf:CON2",
+        "distance_m": 10775
+      },
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 12670
+      },
+      {
+        "sensor": "slf:DIA2",
+        "distance_m": 12978
+      },
+      {
+        "sensor": "slf:TRU2",
+        "distance_m": 14891
+      }
+    ],
+    "areches-beaufort": [
+      {
+        "sensor": "meteo-france:07891",
+        "distance_m": 1095
+      },
+      {
+        "sensor": "meteo-france:07911",
+        "distance_m": 10705
+      }
+    ],
+    "arolla": [
+      {
+        "sensor": "slf:ARO2",
+        "distance_m": 1359
+      },
+      {
+        "sensor": "slf:ARO3",
+        "distance_m": 10250
+      }
+    ],
+    "arosa-lenzerheide": [
+      {
+        "sensor": "slf:ROT3",
+        "distance_m": 3289
+      }
+    ],
+    "artouste": [
+      {
+        "sensor": "meteo-france:07949",
+        "distance_m": 401
+      },
+      {
+        "sensor": "meteo-france:07950",
+        "distance_m": 7359
+      }
+    ],
+    "ascou": [
+      {
+        "sensor": "meteo-france:07974",
+        "distance_m": 972
+      },
+      {
+        "sensor": "meteo-france:07976",
+        "distance_m": 4248
+      },
+      {
+        "sensor": "meteo-france:07746",
+        "distance_m": 8867
+      },
+      {
+        "sensor": "meteo-france:07982",
+        "distance_m": 14261
+      }
+    ],
+    "astun": [
+      {
+        "sensor": "meteo-france:07949",
+        "distance_m": 14061
+      }
+    ],
+    "auron": [
+      {
+        "sensor": "meteo-france:07942",
+        "distance_m": 1643
+      },
+      {
+        "sensor": "meteo-france:07696",
+        "distance_m": 12629
+      }
+    ],
+    "aussois": [
+      {
+        "sensor": "meteo-france:07863",
+        "distance_m": 7565
+      },
+      {
+        "sensor": "meteo-france:07890",
+        "distance_m": 11998
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 13000
+      },
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 13022
+      },
+      {
+        "sensor": "meteo-france:07896",
+        "distance_m": 14590
+      },
+      {
+        "sensor": "meteo-france:07567",
+        "distance_m": 14732
+      }
+    ],
+    "autrans-grand-domaine-la-sure": [
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 13070
+      }
+    ],
+    "avers": [
+      {
+        "sensor": "slf:JUL2",
+        "distance_m": 11629
+      },
+      {
+        "sensor": "slf:LAG3",
+        "distance_m": 11723
+      },
+      {
+        "sensor": "arpa-lombardia:14252",
+        "distance_m": 13964
+      },
+      {
+        "sensor": "slf:PMA2",
+        "distance_m": 14931
+      }
+    ],
+    "avoriaz": [
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 1659
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 4891
+      },
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 5298
+      },
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 8143
+      }
+    ],
+    "ax-3-domaines": [
+      {
+        "sensor": "meteo-france:07972",
+        "distance_m": 2934
+      },
+      {
+        "sensor": "meteo-france:07746",
+        "distance_m": 7848
+      },
+      {
+        "sensor": "meteo-france:07970",
+        "distance_m": 10693
+      },
+      {
+        "sensor": "meteo-france:07974",
+        "distance_m": 12054
+      }
+    ],
+    "axalp": [
+      {
+        "sensor": "slf:FIR2",
+        "distance_m": 5546
+      },
+      {
+        "sensor": "slf:ROA2",
+        "distance_m": 7410
+      },
+      {
+        "sensor": "slf:SCB2",
+        "distance_m": 8502
+      }
+    ],
+    "balme-vallorcine": [
+      {
+        "sensor": "meteo-france:07393",
+        "distance_m": 1421
+      },
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 2449
+      },
+      {
+        "sensor": "meteo-france:07908",
+        "distance_m": 6240
+      },
+      {
+        "sensor": "meteo-france:07470",
+        "distance_m": 8431
+      },
+      {
+        "sensor": "slf:FNH2",
+        "distance_m": 8578
+      }
+    ],
+    "belalp": [
+      {
+        "sensor": "slf:BEL2",
+        "distance_m": 1878
+      },
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 6337
+      },
+      {
+        "sensor": "slf:EGH2",
+        "distance_m": 9867
+      },
+      {
+        "sensor": "slf:BOR2",
+        "distance_m": 14119
+      }
+    ],
+    "bellwald": [
+      {
+        "sensor": "slf:GOM2",
+        "distance_m": 5611
+      },
+      {
+        "sensor": "slf:EGH2",
+        "distance_m": 6180
+      },
+      {
+        "sensor": "slf:GOM3",
+        "distance_m": 7318
+      },
+      {
+        "sensor": "slf:BIN4",
+        "distance_m": 10748
+      }
+    ],
+    "bergun-bravuogn": [
+      {
+        "sensor": "slf:ELA2",
+        "distance_m": 5281
+      },
+      {
+        "sensor": "slf:ALB2",
+        "distance_m": 7248
+      },
+      {
+        "sensor": "slf:DAV2",
+        "distance_m": 9305
+      },
+      {
+        "sensor": "slf:KES2",
+        "distance_m": 10172
+      },
+      {
+        "sensor": "slf:BEV2",
+        "distance_m": 10886
+      }
+    ],
+    "bernex": [
+      {
+        "sensor": "meteo-france:07454",
+        "distance_m": 1163
+      },
+      {
+        "sensor": "slf:GRA2",
+        "distance_m": 6207
+      }
+    ],
+    "bessans": [
+      {
+        "sensor": "meteo-france:07912",
+        "distance_m": 515
+      },
+      {
+        "sensor": "meteo-france:07566",
+        "distance_m": 7378
+      },
+      {
+        "sensor": "meteo-france:07498",
+        "distance_m": 13394
+      }
+    ],
+    "betelberg": [
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 3752
+      },
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 10326
+      }
+    ],
+    "biel-kinzig": [
+      {
+        "sensor": "slf:MUO2",
+        "distance_m": 4852
+      },
+      {
+        "sensor": "slf:SCA2",
+        "distance_m": 9917
+      }
+    ],
+    "bivio": [
+      {
+        "sensor": "slf:JUL2",
+        "distance_m": 3966
+      },
+      {
+        "sensor": "slf:LAG3",
+        "distance_m": 5968
+      },
+      {
+        "sensor": "slf:LAG2",
+        "distance_m": 7756
+      }
+    ],
+    "bonneval-sur-arc": [
+      {
+        "sensor": "meteo-france:07566",
+        "distance_m": 1409
+      },
+      {
+        "sensor": "meteo-france:07912",
+        "distance_m": 6584
+      },
+      {
+        "sensor": "meteo-france:07498",
+        "distance_m": 11186
+      },
+      {
+        "sensor": "meteo-france:07567",
+        "distance_m": 14286
+      }
+    ],
+    "bosco-gurin-grossalp": [
+      {
+        "sensor": "slf:BOG2",
+        "distance_m": 1889
+      },
+      {
+        "sensor": "slf:VRG3",
+        "distance_m": 8534
+      }
+    ],
+    "bourg-d-oueil": [
+      {
+        "sensor": "meteo-france:07968",
+        "distance_m": 8025
+      },
+      {
+        "sensor": "meteo-france:07960",
+        "distance_m": 9994
+      },
+      {
+        "sensor": "meteo-france:07965",
+        "distance_m": 11400
+      }
+    ],
+    "brambruesch": [
+      {
+        "sensor": "slf:TAM3",
+        "distance_m": 8822
+      }
+    ],
+    "braunwald": [
+      {
+        "sensor": "slf:ORT2",
+        "distance_m": 4455
+      },
+      {
+        "sensor": "slf:GLA2",
+        "distance_m": 6140
+      },
+      {
+        "sensor": "slf:KLT3",
+        "distance_m": 9021
+      },
+      {
+        "sensor": "slf:KLT4",
+        "distance_m": 10685
+      },
+      {
+        "sensor": "slf:ELM2",
+        "distance_m": 11103
+      }
+    ],
+    "brevent-flegere-chamonix": [
+      {
+        "sensor": "meteo-france:07470",
+        "distance_m": 2267
+      },
+      {
+        "sensor": "meteo-france:07499",
+        "distance_m": 2967
+      },
+      {
+        "sensor": "meteo-france:07908",
+        "distance_m": 6279
+      },
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 8565
+      },
+      {
+        "sensor": "meteo-france:07393",
+        "distance_m": 11298
+      },
+      {
+        "sensor": "meteo-france:07856",
+        "distance_m": 14327
+      }
+    ],
+    "brigels-waltensburg-andiast": [
+      {
+        "sensor": "slf:TUM2",
+        "distance_m": 4343
+      },
+      {
+        "sensor": "slf:MUT2",
+        "distance_m": 8886
+      },
+      {
+        "sensor": "slf:CMA2",
+        "distance_m": 10277
+      }
+    ],
+    "brunni-holzegg-rotenflue": [
+      {
+        "sensor": "slf:YBR2",
+        "distance_m": 9978
+      }
+    ],
+    "bugnenets-savagnieres": [
+      {
+        "sensor": "slf:CSL2",
+        "distance_m": 1315
+      }
+    ],
+    "bundalift-davos": [
+      {
+        "sensor": "slf:SLF2",
+        "distance_m": 642
+      }
+    ],
+    "burchen-torbel": [
+      {
+        "sensor": "slf:SAA2",
+        "distance_m": 10080
+      },
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 11737
+      }
+    ],
+    "camurac": [
+      {
+        "sensor": "meteo-france:07746",
+        "distance_m": 5309
+      },
+      {
+        "sensor": "meteo-france:07974",
+        "distance_m": 5476
+      },
+      {
+        "sensor": "meteo-france:07976",
+        "distance_m": 9317
+      }
+    ],
+    "canaro": [
+      {
+        "sensor": "meteo-france:07977",
+        "distance_m": 10914
+      }
+    ],
+    "cari": [
+      {
+        "sensor": "slf:NAR2",
+        "distance_m": 4738
+      },
+      {
+        "sensor": "slf:DTR2",
+        "distance_m": 5885
+      },
+      {
+        "sensor": "slf:CAM2",
+        "distance_m": 8913
+      },
+      {
+        "sensor": "slf:MTR2",
+        "distance_m": 12606
+      },
+      {
+        "sensor": "slf:SIM2",
+        "distance_m": 12719
+      },
+      {
+        "sensor": "slf:PUZ2",
+        "distance_m": 14277
+      }
+    ],
+    "cauterets": [
+      {
+        "sensor": "meteo-france:07952",
+        "distance_m": 1595
+      },
+      {
+        "sensor": "meteo-france:07953",
+        "distance_m": 6222
+      },
+      {
+        "sensor": "meteo-france:07958",
+        "distance_m": 14506
+      }
+    ],
+    "cauterets-pont-d-espagne": [
+      {
+        "sensor": "meteo-france:07952",
+        "distance_m": 3633
+      },
+      {
+        "sensor": "meteo-france:07953",
+        "distance_m": 8629
+      }
+    ],
+    "chaillol": [
+      {
+        "sensor": "meteo-france:07590",
+        "distance_m": 13523
+      }
+    ],
+    "champery": [
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 2565
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 4727
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 6924
+      },
+      {
+        "sensor": "slf:FNH2",
+        "distance_m": 12450
+      },
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 13622
+      }
+    ],
+    "champery-les-crosets-champoussin-morgins": [
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 1769
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 3356
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 4636
+      },
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 14070
+      }
+    ],
+    "champex-lac": [
+      {
+        "sensor": "meteo-france:07393",
+        "distance_m": 10298
+      },
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 12381
+      },
+      {
+        "sensor": "slf:FNH2",
+        "distance_m": 13624
+      },
+      {
+        "sensor": "meteo-france:07908",
+        "distance_m": 14004
+      }
+    ],
+    "chamrousse": [
+      {
+        "sensor": "meteo-france:07902",
+        "distance_m": 962
+      },
+      {
+        "sensor": "meteo-france:07882",
+        "distance_m": 10474
+      },
+      {
+        "sensor": "meteo-france:07582",
+        "distance_m": 14353
+      },
+      {
+        "sensor": "meteo-france:07875",
+        "distance_m": 14450
+      }
+    ],
+    "charmey": [
+      {
+        "sensor": "slf:JAU2",
+        "distance_m": 5264
+      }
+    ],
+    "chaserrugg-alt-st-johann": [
+      {
+        "sensor": "slf:AMD2",
+        "distance_m": 12112
+      }
+    ],
+    "chastreix-sancy": [
+      {
+        "sensor": "meteo-france:07865",
+        "distance_m": 2794
+      }
+    ],
+    "claviere": [
+      {
+        "sensor": "meteo-france:07575",
+        "distance_m": 4459
+      }
+    ],
+    "colline-des-bains": [
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 6763
+      }
+    ],
+    "confin-san-bernardino": [
+      {
+        "sensor": "slf:MES2",
+        "distance_m": 4674
+      },
+      {
+        "sensor": "slf:HTR2",
+        "distance_m": 10324
+      },
+      {
+        "sensor": "slf:SIM2",
+        "distance_m": 14012
+      }
+    ],
+    "corvatsch-furtschellas": [
+      {
+        "sensor": "slf:LAG2",
+        "distance_m": 5769
+      },
+      {
+        "sensor": "slf:BER3",
+        "distance_m": 7781
+      },
+      {
+        "sensor": "slf:LAG3",
+        "distance_m": 9034
+      },
+      {
+        "sensor": "slf:JUL2",
+        "distance_m": 10674
+      },
+      {
+        "sensor": "slf:BEV2",
+        "distance_m": 11969
+      },
+      {
+        "sensor": "arpa-lombardia:14205",
+        "distance_m": 12024
+      },
+      {
+        "sensor": "arpa-lombardia:12753",
+        "distance_m": 12494
+      },
+      {
+        "sensor": "arpa-lombardia:66",
+        "distance_m": 13026
+      }
+    ],
+    "corviglia": [
+      {
+        "sensor": "slf:BEV2",
+        "distance_m": 3773
+      },
+      {
+        "sensor": "slf:ALB2",
+        "distance_m": 8217
+      },
+      {
+        "sensor": "slf:LAG2",
+        "distance_m": 8494
+      },
+      {
+        "sensor": "slf:JUL2",
+        "distance_m": 10238
+      },
+      {
+        "sensor": "slf:BER3",
+        "distance_m": 10521
+      },
+      {
+        "sensor": "slf:ELA2",
+        "distance_m": 12234
+      },
+      {
+        "sensor": "slf:LAG3",
+        "distance_m": 13129
+      },
+      {
+        "sensor": "slf:KES2",
+        "distance_m": 13974
+      }
+    ],
+    "courchevel": [
+      {
+        "sensor": "meteo-france:07893",
+        "distance_m": 1149
+      },
+      {
+        "sensor": "meteo-france:07892",
+        "distance_m": 5156
+      },
+      {
+        "sensor": "meteo-france:07896",
+        "distance_m": 7270
+      },
+      {
+        "sensor": "meteo-france:07889",
+        "distance_m": 11326
+      },
+      {
+        "sensor": "meteo-france:07895",
+        "distance_m": 12106
+      },
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 12670
+      }
+    ],
+    "crans-montana": [
+      {
+        "sensor": "slf:TRU2",
+        "distance_m": 8256
+      },
+      {
+        "sensor": "slf:VDS2",
+        "distance_m": 9783
+      },
+      {
+        "sensor": "slf:ADE2",
+        "distance_m": 13258
+      },
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 13637
+      }
+    ],
+    "cret-du-puy": [
+      {
+        "sensor": "slf:CSL2",
+        "distance_m": 3989
+      }
+    ],
+    "crevoux": [
+      {
+        "sensor": "meteo-france:07929",
+        "distance_m": 4478
+      },
+      {
+        "sensor": "meteo-france:07923",
+        "distance_m": 7963
+      },
+      {
+        "sensor": "meteo-france:07715",
+        "distance_m": 8797
+      }
+    ],
+    "devoluy": [
+      {
+        "sensor": "meteo-france:07595",
+        "distance_m": 1521
+      }
+    ],
+    "diavolezza-lagalb": [
+      {
+        "sensor": "slf:BER2",
+        "distance_m": 4161
+      },
+      {
+        "sensor": "slf:BER3",
+        "distance_m": 4825
+      },
+      {
+        "sensor": "arpa-lombardia:14205",
+        "distance_m": 9868
+      },
+      {
+        "sensor": "arpa-lombardia:68",
+        "distance_m": 14093
+      }
+    ],
+    "disentis": [
+      {
+        "sensor": "slf:TUJ2",
+        "distance_m": 6660
+      },
+      {
+        "sensor": "slf:TUJ3",
+        "distance_m": 8082
+      },
+      {
+        "sensor": "slf:PUZ2",
+        "distance_m": 9649
+      },
+      {
+        "sensor": "slf:LUK2",
+        "distance_m": 11234
+      },
+      {
+        "sensor": "slf:GOS2",
+        "distance_m": 13722
+      },
+      {
+        "sensor": "slf:SCA2",
+        "distance_m": 13870
+      },
+      {
+        "sensor": "slf:RNZ3",
+        "distance_m": 13896
+      }
+    ],
+    "domaine-alpin-du-col-d-ornon": [
+      {
+        "sensor": "meteo-france:07878",
+        "distance_m": 8730
+      },
+      {
+        "sensor": "meteo-france:07882",
+        "distance_m": 9000
+      },
+      {
+        "sensor": "meteo-france:07875",
+        "distance_m": 11289
+      },
+      {
+        "sensor": "meteo-france:07902",
+        "distance_m": 12695
+      },
+      {
+        "sensor": "meteo-france:07582",
+        "distance_m": 13951
+      }
+    ],
+    "domaine-autrans-meaudre": [
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 9034
+      }
+    ],
+    "domaine-skiable-chamrousse": [
+      {
+        "sensor": "meteo-france:07902",
+        "distance_m": 962
+      },
+      {
+        "sensor": "meteo-france:07882",
+        "distance_m": 10474
+      },
+      {
+        "sensor": "meteo-france:07582",
+        "distance_m": 14353
+      },
+      {
+        "sensor": "meteo-france:07875",
+        "distance_m": 14450
+      }
+    ],
+    "domaine-skiable-saint-leger-les-melezes": [
+      {
+        "sensor": "meteo-france:07596",
+        "distance_m": 13092
+      }
+    ],
+    "domaine-skiable-valberg": [
+      {
+        "sensor": "meteo-france:07941",
+        "distance_m": 1288
+      }
+    ],
+    "elm": [
+      {
+        "sensor": "slf:ELM2",
+        "distance_m": 1880
+      },
+      {
+        "sensor": "slf:ENG2",
+        "distance_m": 8739
+      },
+      {
+        "sensor": "slf:GLA2",
+        "distance_m": 11845
+      },
+      {
+        "sensor": "slf:ORT2",
+        "distance_m": 14238
+      }
+    ],
+    "elsigenalp": [
+      {
+        "sensor": "slf:ELS2",
+        "distance_m": 1735
+      },
+      {
+        "sensor": "slf:OTT2",
+        "distance_m": 5366
+      },
+      {
+        "sensor": "slf:FIS2",
+        "distance_m": 6476
+      },
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 9929
+      },
+      {
+        "sensor": "slf:ADE2",
+        "distance_m": 9954
+      }
+    ],
+    "engelberg-ristis-brunni": [
+      {
+        "sensor": "slf:TIT2",
+        "distance_m": 5559
+      },
+      {
+        "sensor": "slf:GAD2",
+        "distance_m": 10253
+      },
+      {
+        "sensor": "slf:MEI2",
+        "distance_m": 14847
+      }
+    ],
+    "engelberg-titlis": [
+      {
+        "sensor": "slf:TIT2",
+        "distance_m": 1167
+      },
+      {
+        "sensor": "slf:GAD2",
+        "distance_m": 5206
+      },
+      {
+        "sensor": "slf:MEI2",
+        "distance_m": 12922
+      },
+      {
+        "sensor": "slf:GUT2",
+        "distance_m": 14828
+      }
+    ],
+    "engstligenalp": [
+      {
+        "sensor": "slf:ADE2",
+        "distance_m": 818
+      },
+      {
+        "sensor": "slf:TRU2",
+        "distance_m": 7198
+      },
+      {
+        "sensor": "slf:FIS2",
+        "distance_m": 8795
+      },
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 11169
+      },
+      {
+        "sensor": "slf:OTT2",
+        "distance_m": 11669
+      },
+      {
+        "sensor": "slf:ELS2",
+        "distance_m": 11794
+      },
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 14759
+      }
+    ],
+    "espace-cambre-d-aze": [
+      {
+        "sensor": "meteo-france:07984",
+        "distance_m": 1193
+      },
+      {
+        "sensor": "meteo-france:07990",
+        "distance_m": 7257
+      },
+      {
+        "sensor": "meteo-france:07979",
+        "distance_m": 9756
+      },
+      {
+        "sensor": "meteo-france:07980",
+        "distance_m": 10291
+      },
+      {
+        "sensor": "meteo-france:07981",
+        "distance_m": 12102
+      }
+    ],
+    "espace-diamant": [
+      {
+        "sensor": "meteo-france:07911",
+        "distance_m": 2147
+      },
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 11432
+      },
+      {
+        "sensor": "meteo-france:07891",
+        "distance_m": 11639
+      },
+      {
+        "sensor": "meteo-france:07897",
+        "distance_m": 12518
+      },
+      {
+        "sensor": "meteo-france:07887",
+        "distance_m": 14509
+      }
+    ],
+    "espace-haute-maurienne-vanoise": [
+      {
+        "sensor": "meteo-france:07567",
+        "distance_m": 5830
+      },
+      {
+        "sensor": "meteo-france:07912",
+        "distance_m": 13315
+      },
+      {
+        "sensor": "meteo-france:07863",
+        "distance_m": 14159
+      }
+    ],
+    "espace-liberte": [
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 4398
+      },
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 7891
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 8929
+      },
+      {
+        "sensor": "slf:GRA2",
+        "distance_m": 9715
+      },
+      {
+        "sensor": "meteo-france:07454",
+        "distance_m": 12194
+      }
+    ],
+    "espace-lumiere": [
+      {
+        "sensor": "meteo-france:07927",
+        "distance_m": 2955
+      },
+      {
+        "sensor": "meteo-france:07940",
+        "distance_m": 5060
+      },
+      {
+        "sensor": "meteo-france:07598",
+        "distance_m": 9448
+      }
+    ],
+    "evasion-mont-blanc": [
+      {
+        "sensor": "meteo-france:07897",
+        "distance_m": 7482
+      },
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 9140
+      },
+      {
+        "sensor": "meteo-france:07911",
+        "distance_m": 11511
+      },
+      {
+        "sensor": "meteo-france:07887",
+        "distance_m": 13115
+      }
+    ],
+    "evolene": [
+      {
+        "sensor": "slf:ARO3",
+        "distance_m": 8406
+      },
+      {
+        "sensor": "slf:ANV2",
+        "distance_m": 10096
+      },
+      {
+        "sensor": "slf:NEN3",
+        "distance_m": 10143
+      },
+      {
+        "sensor": "slf:ATT2",
+        "distance_m": 14685
+      }
+    ],
+    "feldis": [
+      {
+        "sensor": "slf:TAM3",
+        "distance_m": 10696
+      }
+    ],
+    "fideriser-heuberge": [
+      {
+        "sensor": "slf:PAR2",
+        "distance_m": 6128
+      },
+      {
+        "sensor": "slf:WFJ2",
+        "distance_m": 7451
+      },
+      {
+        "sensor": "slf:DAV3",
+        "distance_m": 9296
+      },
+      {
+        "sensor": "slf:KLO2",
+        "distance_m": 12147
+      }
+    ],
+    "flumserberg": [
+      {
+        "sensor": "slf:ENG2",
+        "distance_m": 11325
+      },
+      {
+        "sensor": "slf:AMD2",
+        "distance_m": 13771
+      }
+    ],
+    "font-d-urle-chaud-clapier": [
+      {
+        "sensor": "meteo-france:07585",
+        "distance_m": 946
+      }
+    ],
+    "font-romeu-pyrenees-2000": [
+      {
+        "sensor": "meteo-france:07980",
+        "distance_m": 1314
+      },
+      {
+        "sensor": "meteo-france:07981",
+        "distance_m": 4701
+      },
+      {
+        "sensor": "meteo-france:07990",
+        "distance_m": 8777
+      },
+      {
+        "sensor": "meteo-france:07984",
+        "distance_m": 10105
+      },
+      {
+        "sensor": "meteo-france:07982",
+        "distance_m": 10639
+      }
+    ],
+    "foret-blanche-vars-risoul": [
+      {
+        "sensor": "meteo-france:07715",
+        "distance_m": 3047
+      },
+      {
+        "sensor": "meteo-france:07929",
+        "distance_m": 3505
+      },
+      {
+        "sensor": "meteo-france:07931",
+        "distance_m": 13283
+      },
+      {
+        "sensor": "meteo-france:07923",
+        "distance_m": 14007
+      }
+    ],
+    "formigal": [
+      {
+        "sensor": "meteo-france:07949",
+        "distance_m": 14260
+      }
+    ],
+    "formigueres": [
+      {
+        "sensor": "meteo-france:07982",
+        "distance_m": 1263
+      },
+      {
+        "sensor": "meteo-france:07981",
+        "distance_m": 5931
+      },
+      {
+        "sensor": "meteo-france:07980",
+        "distance_m": 10327
+      },
+      {
+        "sensor": "meteo-france:07990",
+        "distance_m": 12458
+      }
+    ],
+    "galibier-thabor": [
+      {
+        "sensor": "meteo-france:07922",
+        "distance_m": 503
+      },
+      {
+        "sensor": "meteo-france:07888",
+        "distance_m": 2501
+      },
+      {
+        "sensor": "meteo-france:07885",
+        "distance_m": 8495
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 12349
+      }
+    ],
+    "gantrisch-ottenleue": [
+      {
+        "sensor": "slf:JAU2",
+        "distance_m": 13232
+      },
+      {
+        "sensor": "slf:STH2",
+        "distance_m": 13248
+      }
+    ],
+    "gantrisch-selital": [
+      {
+        "sensor": "slf:STH2",
+        "distance_m": 11923
+      }
+    ],
+    "gavarnie-gedre": [
+      {
+        "sensor": "meteo-france:07955",
+        "distance_m": 801
+      }
+    ],
+    "gemsstock-andermatt": [
+      {
+        "sensor": "slf:GOS3",
+        "distance_m": 4500
+      },
+      {
+        "sensor": "slf:GOS2",
+        "distance_m": 6711
+      },
+      {
+        "sensor": "slf:VAL2",
+        "distance_m": 7483
+      },
+      {
+        "sensor": "slf:URS2",
+        "distance_m": 7614
+      },
+      {
+        "sensor": "slf:RNZ3",
+        "distance_m": 7831
+      },
+      {
+        "sensor": "slf:TUJ3",
+        "distance_m": 10959
+      },
+      {
+        "sensor": "slf:TUJ2",
+        "distance_m": 11854
+      },
+      {
+        "sensor": "slf:BED4",
+        "distance_m": 12985
+      },
+      {
+        "sensor": "slf:LUK2",
+        "distance_m": 13776
+      },
+      {
+        "sensor": "slf:MEI2",
+        "distance_m": 14771
+      }
+    ],
+    "ghisoni": [
+      {
+        "sensor": "meteo-france:07989",
+        "distance_m": 211
+      },
+      {
+        "sensor": "meteo-france:07986",
+        "distance_m": 8931
+      }
+    ],
+    "glacier-3000": [
+      {
+        "sensor": "slf:DIA2",
+        "distance_m": 2765
+      },
+      {
+        "sensor": "slf:CHA2",
+        "distance_m": 6436
+      },
+      {
+        "sensor": "slf:CON2",
+        "distance_m": 6520
+      },
+      {
+        "sensor": "slf:OBM2",
+        "distance_m": 9358
+      },
+      {
+        "sensor": "slf:VDS2",
+        "distance_m": 11018
+      },
+      {
+        "sensor": "slf:CHA3",
+        "distance_m": 11776
+      }
+    ],
+    "goulier-neige": [
+      {
+        "sensor": "meteo-france:07730",
+        "distance_m": 545
+      },
+      {
+        "sensor": "meteo-france:07970",
+        "distance_m": 14166
+      }
+    ],
+    "gourette": [
+      {
+        "sensor": "meteo-france:07950",
+        "distance_m": 859
+      },
+      {
+        "sensor": "meteo-france:07949",
+        "distance_m": 7723
+      }
+    ],
+    "grachen": [
+      {
+        "sensor": "slf:SAA2",
+        "distance_m": 3068
+      },
+      {
+        "sensor": "slf:SAA4",
+        "distance_m": 8705
+      },
+      {
+        "sensor": "slf:STN2",
+        "distance_m": 9245
+      },
+      {
+        "sensor": "slf:SAA5",
+        "distance_m": 11953
+      },
+      {
+        "sensor": "slf:SPN3",
+        "distance_m": 14182
+      }
+    ],
+    "grand-tourmalet": [
+      {
+        "sensor": "meteo-france:07957",
+        "distance_m": 3874
+      },
+      {
+        "sensor": "meteo-france:07964",
+        "distance_m": 12130
+      },
+      {
+        "sensor": "meteo-france:07959",
+        "distance_m": 14290
+      }
+    ],
+    "grandvalira": [
+      {
+        "sensor": "meteo-france:07977",
+        "distance_m": 9832
+      }
+    ],
+    "gresse-en-vercors": [
+      {
+        "sensor": "meteo-france:07818",
+        "distance_m": 888
+      }
+    ],
+    "grimmialp": [
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 4267
+      },
+      {
+        "sensor": "slf:OTT2",
+        "distance_m": 6276
+      },
+      {
+        "sensor": "slf:STH2",
+        "distance_m": 14060
+      }
+    ],
+    "grindelwald-first": [
+      {
+        "sensor": "slf:FIR2",
+        "distance_m": 1425
+      },
+      {
+        "sensor": "slf:MAE2",
+        "distance_m": 10022
+      },
+      {
+        "sensor": "slf:LHO2",
+        "distance_m": 12216
+      },
+      {
+        "sensor": "slf:SCB2",
+        "distance_m": 14061
+      },
+      {
+        "sensor": "slf:ROA2",
+        "distance_m": 14171
+      }
+    ],
+    "grindelwald-wengen": [
+      {
+        "sensor": "slf:LHO2",
+        "distance_m": 2509
+      },
+      {
+        "sensor": "slf:MAE2",
+        "distance_m": 2960
+      },
+      {
+        "sensor": "slf:SCH2",
+        "distance_m": 10450
+      },
+      {
+        "sensor": "slf:FIR2",
+        "distance_m": 10776
+      }
+    ],
+    "grusch-danusa": [
+      {
+        "sensor": "slf:MLB2",
+        "distance_m": 14486
+      }
+    ],
+    "gspon": [
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 11979
+      }
+    ],
+    "gstaad-saanen-rougemont": [
+      {
+        "sensor": "slf:OBM2",
+        "distance_m": 5530
+      },
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 11618
+      },
+      {
+        "sensor": "slf:CHA2",
+        "distance_m": 11718
+      }
+    ],
+    "gstaad-wasserngrat": [
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 6217
+      },
+      {
+        "sensor": "slf:OBM2",
+        "distance_m": 9234
+      },
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 14927
+      }
+    ],
+    "guzet-neige": [
+      {
+        "sensor": "meteo-france:07971",
+        "distance_m": 1104
+      }
+    ],
+    "hautacam": [
+      {
+        "sensor": "meteo-france:07958",
+        "distance_m": 642
+      },
+      {
+        "sensor": "meteo-france:07953",
+        "distance_m": 11314
+      },
+      {
+        "sensor": "meteo-france:07957",
+        "distance_m": 12835
+      }
+    ],
+    "hirmentaz-les-haberes": [
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 14262
+      }
+    ],
+    "hoch-ybrig": [
+      {
+        "sensor": "slf:YBR2",
+        "distance_m": 4248
+      },
+      {
+        "sensor": "slf:KLT3",
+        "distance_m": 14170
+      }
+    ],
+    "hochwang": [
+      {
+        "sensor": "slf:DAV3",
+        "distance_m": 11513
+      },
+      {
+        "sensor": "slf:PAR2",
+        "distance_m": 11547
+      }
+    ],
+    "ibergeregg": [
+      {
+        "sensor": "slf:YBR2",
+        "distance_m": 5907
+      }
+    ],
+    "ibergeregg-handgruobi": [
+      {
+        "sensor": "slf:YBR2",
+        "distance_m": 8299
+      }
+    ],
+    "isola-2000": [
+      {
+        "sensor": "meteo-france:07939",
+        "distance_m": 723
+      }
+    ],
+    "jakobshorn": [
+      {
+        "sensor": "slf:SLF2",
+        "distance_m": 3674
+      },
+      {
+        "sensor": "slf:DAV6",
+        "distance_m": 4288
+      },
+      {
+        "sensor": "slf:DAV3",
+        "distance_m": 4726
+      },
+      {
+        "sensor": "slf:WFJ2",
+        "distance_m": 5751
+      },
+      {
+        "sensor": "slf:PAR2",
+        "distance_m": 8192
+      },
+      {
+        "sensor": "slf:FLU2",
+        "distance_m": 9052
+      },
+      {
+        "sensor": "slf:DAV2",
+        "distance_m": 9207
+      },
+      {
+        "sensor": "slf:KLO3",
+        "distance_m": 9952
+      },
+      {
+        "sensor": "slf:KLO2",
+        "distance_m": 14549
+      }
+    ],
+    "jaun-gastlosen": [
+      {
+        "sensor": "slf:JAU2",
+        "distance_m": 3581
+      }
+    ],
+    "jaunpass": [
+      {
+        "sensor": "slf:JAU2",
+        "distance_m": 6528
+      }
+    ],
+    "kinderskiparadies-la-nars": [
+      {
+        "sensor": "slf:PMA2",
+        "distance_m": 4715
+      },
+      {
+        "sensor": "slf:ELA2",
+        "distance_m": 8993
+      },
+      {
+        "sensor": "slf:JUL2",
+        "distance_m": 14479
+      }
+    ],
+    "l-alpe-du-grand-serre": [
+      {
+        "sensor": "meteo-france:07882",
+        "distance_m": 1982
+      },
+      {
+        "sensor": "meteo-france:07902",
+        "distance_m": 13145
+      }
+    ],
+    "la-berra": [
+      {
+        "sensor": "slf:JAU2",
+        "distance_m": 9610
+      }
+    ],
+    "la-chapelle-d-abondance": [
+      {
+        "sensor": "slf:GRA2",
+        "distance_m": 6127
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 7433
+      },
+      {
+        "sensor": "meteo-france:07454",
+        "distance_m": 8863
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 11860
+      }
+    ],
+    "la-clusaz": [
+      {
+        "sensor": "meteo-france:07887",
+        "distance_m": 4200
+      },
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 7097
+      },
+      {
+        "sensor": "meteo-france:07876",
+        "distance_m": 8081
+      }
+    ],
+    "la-corbatiere": [
+      {
+        "sensor": "slf:CSL2",
+        "distance_m": 14754
+      }
+    ],
+    "la-feclaz": [
+      {
+        "sensor": "meteo-france:07884",
+        "distance_m": 5612
+      }
+    ],
+    "la-fouly": [
+      {
+        "sensor": "meteo-france:07908",
+        "distance_m": 13207
+      },
+      {
+        "sensor": "meteo-france:07393",
+        "distance_m": 14397
+      },
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 14540
+      }
+    ],
+    "la-grave": [
+      {
+        "sensor": "meteo-france:07915",
+        "distance_m": 1049
+      },
+      {
+        "sensor": "meteo-france:07708",
+        "distance_m": 2503
+      },
+      {
+        "sensor": "meteo-france:07583",
+        "distance_m": 6335
+      },
+      {
+        "sensor": "meteo-france:07881",
+        "distance_m": 8783
+      },
+      {
+        "sensor": "meteo-france:07584",
+        "distance_m": 9654
+      },
+      {
+        "sensor": "meteo-france:07589",
+        "distance_m": 10749
+      }
+    ],
+    "la-martinaux": [
+      {
+        "sensor": "slf:CHA3",
+        "distance_m": 12219
+      }
+    ],
+    "la-molina": [
+      {
+        "sensor": "meteo-france:07979",
+        "distance_m": 13531
+      }
+    ],
+    "la-norma": [
+      {
+        "sensor": "meteo-france:07863",
+        "distance_m": 1123
+      },
+      {
+        "sensor": "meteo-france:07890",
+        "distance_m": 5356
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 12848
+      }
+    ],
+    "la-pierre-saint-martin": [
+      {
+        "sensor": "meteo-france:07943",
+        "distance_m": 159
+      }
+    ],
+    "la-plagne": [
+      {
+        "sensor": "meteo-france:07895",
+        "distance_m": 1372
+      },
+      {
+        "sensor": "meteo-france:07893",
+        "distance_m": 11745
+      },
+      {
+        "sensor": "meteo-france:07900",
+        "distance_m": 12439
+      },
+      {
+        "sensor": "meteo-france:07896",
+        "distance_m": 14282
+      }
+    ],
+    "la-poya-chamonix": [
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 2918
+      }
+    ],
+    "la-quillane": [
+      {
+        "sensor": "meteo-france:07990",
+        "distance_m": 2928
+      },
+      {
+        "sensor": "meteo-france:07982",
+        "distance_m": 9854
+      }
+    ],
+    "la-rosiere": [
+      {
+        "sensor": "meteo-france:07901",
+        "distance_m": 1739
+      },
+      {
+        "sensor": "meteo-france:07711",
+        "distance_m": 7430
+      },
+      {
+        "sensor": "meteo-france:07900",
+        "distance_m": 8065
+      }
+    ],
+    "la-thuile-ski": [
+      {
+        "sensor": "meteo-france:07901",
+        "distance_m": 9381
+      },
+      {
+        "sensor": "meteo-france:07711",
+        "distance_m": 13233
+      }
+    ],
+    "laax": [
+      {
+        "sensor": "slf:CMA2",
+        "distance_m": 2475
+      },
+      {
+        "sensor": "slf:ELM2",
+        "distance_m": 11557
+      }
+    ],
+    "lauchernalp": [
+      {
+        "sensor": "slf:GAN2",
+        "distance_m": 937
+      },
+      {
+        "sensor": "slf:FIS2",
+        "distance_m": 8838
+      },
+      {
+        "sensor": "slf:ADE2",
+        "distance_m": 13904
+      },
+      {
+        "sensor": "slf:TRU2",
+        "distance_m": 14701
+      }
+    ],
+    "laye": [
+      {
+        "sensor": "meteo-france:07595",
+        "distance_m": 13932
+      }
+    ],
+    "le-chazelet": [
+      {
+        "sensor": "meteo-france:07584",
+        "distance_m": 13848
+      },
+      {
+        "sensor": "meteo-france:07589",
+        "distance_m": 14309
+      }
+    ],
+    "le-collet-d-allevard": [
+      {
+        "sensor": "meteo-france:07877",
+        "distance_m": 828
+      }
+    ],
+    "le-grand-bornand": [
+      {
+        "sensor": "meteo-france:07876",
+        "distance_m": 1385
+      },
+      {
+        "sensor": "meteo-france:07887",
+        "distance_m": 7101
+      },
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 10396
+      }
+    ],
+    "le-grand-domaine": [
+      {
+        "sensor": "meteo-france:07894",
+        "distance_m": 3902
+      },
+      {
+        "sensor": "meteo-france:07916",
+        "distance_m": 4132
+      }
+    ],
+    "le-grand-massif": [
+      {
+        "sensor": "meteo-france:07721",
+        "distance_m": 2014
+      },
+      {
+        "sensor": "meteo-france:07856",
+        "distance_m": 3207
+      }
+    ],
+    "le-mourtis": [
+      {
+        "sensor": "meteo-france:07725",
+        "distance_m": 585
+      }
+    ],
+    "le-reposoir": [
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 14432
+      }
+    ],
+    "le-reposoir-chalet-neuf": [
+      {
+        "sensor": "meteo-france:07876",
+        "distance_m": 6477
+      },
+      {
+        "sensor": "meteo-france:07721",
+        "distance_m": 12714
+      },
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 14296
+      },
+      {
+        "sensor": "meteo-france:07856",
+        "distance_m": 14935
+      }
+    ],
+    "le-revard": [
+      {
+        "sensor": "meteo-france:07884",
+        "distance_m": 5192
+      }
+    ],
+    "le-sauze-1400-le-super-sauze-1700": [
+      {
+        "sensor": "meteo-france:07598",
+        "distance_m": 1032
+      },
+      {
+        "sensor": "meteo-france:07927",
+        "distance_m": 8965
+      },
+      {
+        "sensor": "meteo-france:07940",
+        "distance_m": 12855
+      },
+      {
+        "sensor": "meteo-france:07696",
+        "distance_m": 13419
+      }
+    ],
+    "le-semnoz": [
+      {
+        "sensor": "meteo-france:07859",
+        "distance_m": 463
+      }
+    ],
+    "le-tourchet-chamonix": [
+      {
+        "sensor": "meteo-france:07499",
+        "distance_m": 6203
+      }
+    ],
+    "les-7-laux": [
+      {
+        "sensor": "meteo-france:07872",
+        "distance_m": 911
+      },
+      {
+        "sensor": "meteo-france:07920",
+        "distance_m": 12643
+      },
+      {
+        "sensor": "meteo-france:07466",
+        "distance_m": 14766
+      }
+    ],
+    "les-angles": [
+      {
+        "sensor": "meteo-france:07981",
+        "distance_m": 707
+      },
+      {
+        "sensor": "meteo-france:07980",
+        "distance_m": 5021
+      },
+      {
+        "sensor": "meteo-france:07982",
+        "distance_m": 6006
+      },
+      {
+        "sensor": "meteo-france:07990",
+        "distance_m": 7852
+      },
+      {
+        "sensor": "meteo-france:07984",
+        "distance_m": 12834
+      }
+    ],
+    "les-arcs": [
+      {
+        "sensor": "meteo-france:07900",
+        "distance_m": 1553
+      },
+      {
+        "sensor": "meteo-france:07711",
+        "distance_m": 6904
+      },
+      {
+        "sensor": "meteo-france:07901",
+        "distance_m": 7290
+      },
+      {
+        "sensor": "meteo-france:07895",
+        "distance_m": 12280
+      },
+      {
+        "sensor": "meteo-france:07904",
+        "distance_m": 13880
+      }
+    ],
+    "les-chosalets-chamonix": [
+      {
+        "sensor": "meteo-france:07499",
+        "distance_m": 7137
+      }
+    ],
+    "les-contamines": [
+      {
+        "sensor": "meteo-france:07897",
+        "distance_m": 1154
+      },
+      {
+        "sensor": "meteo-france:07911",
+        "distance_m": 12645
+      }
+    ],
+    "les-coulmes": [
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 10177
+      }
+    ],
+    "les-crosets-champoussin": [
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 732
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 4466
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 4710
+      },
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 14021
+      },
+      {
+        "sensor": "slf:FNH2",
+        "distance_m": 14180
+      }
+    ],
+    "les-deux-alpes": [
+      {
+        "sensor": "meteo-france:07881",
+        "distance_m": 1373
+      },
+      {
+        "sensor": "meteo-france:07583",
+        "distance_m": 2964
+      },
+      {
+        "sensor": "meteo-france:07708",
+        "distance_m": 6455
+      },
+      {
+        "sensor": "meteo-france:07589",
+        "distance_m": 7064
+      },
+      {
+        "sensor": "meteo-france:07878",
+        "distance_m": 9167
+      },
+      {
+        "sensor": "meteo-france:07915",
+        "distance_m": 9429
+      },
+      {
+        "sensor": "meteo-france:07811",
+        "distance_m": 12136
+      },
+      {
+        "sensor": "meteo-france:07875",
+        "distance_m": 12517
+      },
+      {
+        "sensor": "meteo-france:07584",
+        "distance_m": 12753
+      }
+    ],
+    "les-gets-morzine": [
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 2186
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 8950
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 12524
+      },
+      {
+        "sensor": "meteo-france:07721",
+        "distance_m": 13626
+      }
+    ],
+    "les-giettes": [
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 12177
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 13910
+      }
+    ],
+    "les-grands-montets": [
+      {
+        "sensor": "meteo-france:07908",
+        "distance_m": 510
+      },
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 4266
+      },
+      {
+        "sensor": "meteo-france:07470",
+        "distance_m": 4319
+      },
+      {
+        "sensor": "meteo-france:07393",
+        "distance_m": 6627
+      },
+      {
+        "sensor": "meteo-france:07499",
+        "distance_m": 7517
+      },
+      {
+        "sensor": "slf:FOU2",
+        "distance_m": 9486
+      }
+    ],
+    "les-houches-saint-gervais": [
+      {
+        "sensor": "meteo-france:07499",
+        "distance_m": 10314
+      },
+      {
+        "sensor": "meteo-france:07897",
+        "distance_m": 10698
+      },
+      {
+        "sensor": "meteo-france:07856",
+        "distance_m": 14067
+      },
+      {
+        "sensor": "meteo-france:07470",
+        "distance_m": 14119
+      }
+    ],
+    "les-karellis": [
+      {
+        "sensor": "meteo-france:07885",
+        "distance_m": 1335
+      },
+      {
+        "sensor": "meteo-france:07922",
+        "distance_m": 7899
+      },
+      {
+        "sensor": "meteo-france:07888",
+        "distance_m": 8593
+      },
+      {
+        "sensor": "meteo-france:07907",
+        "distance_m": 10875
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 13851
+      }
+    ],
+    "les-marecottes": [
+      {
+        "sensor": "slf:FNH2",
+        "distance_m": 2998
+      },
+      {
+        "sensor": "meteo-france:07393",
+        "distance_m": 10951
+      },
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 13356
+      }
+    ],
+    "les-menuires": [
+      {
+        "sensor": "meteo-france:07889",
+        "distance_m": 986
+      },
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 5381
+      },
+      {
+        "sensor": "meteo-france:07892",
+        "distance_m": 5609
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 9688
+      },
+      {
+        "sensor": "meteo-france:07893",
+        "distance_m": 11608
+      }
+    ],
+    "les-monts-d-olmes": [
+      {
+        "sensor": "meteo-france:07973",
+        "distance_m": 871
+      },
+      {
+        "sensor": "meteo-france:07970",
+        "distance_m": 13193
+      },
+      {
+        "sensor": "meteo-france:07746",
+        "distance_m": 13264
+      }
+    ],
+    "les-mosses": [
+      {
+        "sensor": "slf:CHA3",
+        "distance_m": 9393
+      },
+      {
+        "sensor": "slf:ALI2",
+        "distance_m": 12031
+      }
+    ],
+    "les-orres": [
+      {
+        "sensor": "meteo-france:07923",
+        "distance_m": 511
+      },
+      {
+        "sensor": "meteo-france:07929",
+        "distance_m": 11822
+      },
+      {
+        "sensor": "meteo-france:07927",
+        "distance_m": 13733
+      }
+    ],
+    "les-planards-chamonix": [
+      {
+        "sensor": "meteo-france:07499",
+        "distance_m": 1302
+      }
+    ],
+    "les-portes-du-mont-blanc": [
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 4590
+      },
+      {
+        "sensor": "meteo-france:07887",
+        "distance_m": 8010
+      },
+      {
+        "sensor": "meteo-france:07876",
+        "distance_m": 13151
+      },
+      {
+        "sensor": "meteo-france:07897",
+        "distance_m": 13321
+      },
+      {
+        "sensor": "meteo-france:07911",
+        "distance_m": 14318
+      }
+    ],
+    "les-portes-du-soleil": [
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 6254
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 6325
+      },
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 7625
+      },
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 9253
+      },
+      {
+        "sensor": "meteo-france:07457",
+        "distance_m": 10884
+      },
+      {
+        "sensor": "meteo-france:07454",
+        "distance_m": 13264
+      },
+      {
+        "sensor": "slf:GRA2",
+        "distance_m": 14739
+      }
+    ],
+    "les-signaraux": [
+      {
+        "sensor": "meteo-france:07882",
+        "distance_m": 13775
+      }
+    ],
+    "les-sybelles": [
+      {
+        "sensor": "meteo-france:07907",
+        "distance_m": 2427
+      },
+      {
+        "sensor": "meteo-france:07466",
+        "distance_m": 3488
+      },
+      {
+        "sensor": "meteo-france:07885",
+        "distance_m": 13118
+      },
+      {
+        "sensor": "meteo-france:07920",
+        "distance_m": 13955
+      }
+    ],
+    "les-trois-vallees": [
+      {
+        "sensor": "meteo-france:07892",
+        "distance_m": 2866
+      },
+      {
+        "sensor": "meteo-france:07889",
+        "distance_m": 3915
+      },
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 5730
+      },
+      {
+        "sensor": "meteo-france:07893",
+        "distance_m": 8524
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 10938
+      },
+      {
+        "sensor": "meteo-france:07896",
+        "distance_m": 11634
+      }
+    ],
+    "leukerbad-torrent": [
+      {
+        "sensor": "slf:TRU2",
+        "distance_m": 4411
+      },
+      {
+        "sensor": "slf:ADE2",
+        "distance_m": 8617
+      },
+      {
+        "sensor": "slf:GAN2",
+        "distance_m": 11235
+      },
+      {
+        "sensor": "slf:FIS2",
+        "distance_m": 11637
+      }
+    ],
+    "leysin": [
+      {
+        "sensor": "slf:CHA3",
+        "distance_m": 5383
+      },
+      {
+        "sensor": "slf:CHA2",
+        "distance_m": 10829
+      },
+      {
+        "sensor": "slf:ALI2",
+        "distance_m": 14508
+      }
+    ],
+    "luz-ardiden": [
+      {
+        "sensor": "meteo-france:07953",
+        "distance_m": 671
+      },
+      {
+        "sensor": "meteo-france:07952",
+        "distance_m": 7797
+      },
+      {
+        "sensor": "meteo-france:07958",
+        "distance_m": 10466
+      }
+    ],
+    "madrisa": [
+      {
+        "sensor": "slf:KLO2",
+        "distance_m": 210
+      },
+      {
+        "sensor": "slf:PAR2",
+        "distance_m": 8430
+      },
+      {
+        "sensor": "slf:KLO3",
+        "distance_m": 8907
+      },
+      {
+        "sensor": "slf:WFJ2",
+        "distance_m": 10298
+      },
+      {
+        "sensor": "slf:SLF2",
+        "distance_m": 11097
+      },
+      {
+        "sensor": "slf:DAV6",
+        "distance_m": 14338
+      }
+    ],
+    "maloja": [
+      {
+        "sensor": "slf:LAG3",
+        "distance_m": 3016
+      },
+      {
+        "sensor": "arpa-lombardia:66",
+        "distance_m": 9571
+      },
+      {
+        "sensor": "arpa-lombardia:12753",
+        "distance_m": 13007
+      }
+    ],
+    "meaudre": [
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 8118
+      },
+      {
+        "sensor": "meteo-france:07886",
+        "distance_m": 11961
+      }
+    ],
+    "megeve": [
+      {
+        "sensor": "meteo-france:07897",
+        "distance_m": 6804
+      },
+      {
+        "sensor": "meteo-france:07813",
+        "distance_m": 10921
+      },
+      {
+        "sensor": "meteo-france:07911",
+        "distance_m": 14030
+      },
+      {
+        "sensor": "meteo-france:07887",
+        "distance_m": 14751
+      }
+    ],
+    "meiringen-hasliberg": [
+      {
+        "sensor": "slf:GUT2",
+        "distance_m": 9313
+      },
+      {
+        "sensor": "slf:SCB2",
+        "distance_m": 10036
+      },
+      {
+        "sensor": "slf:GAD2",
+        "distance_m": 12867
+      },
+      {
+        "sensor": "slf:TIT2",
+        "distance_m": 14257
+      }
+    ],
+    "melchsee-frutt": [
+      {
+        "sensor": "slf:GAD2",
+        "distance_m": 9891
+      },
+      {
+        "sensor": "slf:TIT2",
+        "distance_m": 10042
+      },
+      {
+        "sensor": "slf:GUT2",
+        "distance_m": 11121
+      },
+      {
+        "sensor": "slf:SCB2",
+        "distance_m": 13293
+      }
+    ],
+    "meribel": [
+      {
+        "sensor": "meteo-france:07892",
+        "distance_m": 748
+      },
+      {
+        "sensor": "meteo-france:07893",
+        "distance_m": 6039
+      },
+      {
+        "sensor": "meteo-france:07889",
+        "distance_m": 6442
+      },
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 9077
+      },
+      {
+        "sensor": "meteo-france:07896",
+        "distance_m": 11265
+      },
+      {
+        "sensor": "meteo-france:07894",
+        "distance_m": 13977
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 14257
+      }
+    ],
+    "mijanes-donezan": [
+      {
+        "sensor": "meteo-france:07976",
+        "distance_m": 494
+      },
+      {
+        "sensor": "meteo-france:07974",
+        "distance_m": 4790
+      },
+      {
+        "sensor": "meteo-france:07982",
+        "distance_m": 12070
+      },
+      {
+        "sensor": "meteo-france:07746",
+        "distance_m": 12621
+      }
+    ],
+    "minschuns": [
+      {
+        "sensor": "slf:OFE2",
+        "distance_m": 2823
+      },
+      {
+        "sensor": "arpa-lombardia:205",
+        "distance_m": 13972
+      }
+    ],
+    "moleson": [
+      {
+        "sensor": "slf:ALI2",
+        "distance_m": 8003
+      }
+    ],
+    "mont-saxonnex": [
+      {
+        "sensor": "meteo-france:07876",
+        "distance_m": 9316
+      }
+    ],
+    "montagnes-de-lans": [
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 637
+      },
+      {
+        "sensor": "meteo-france:07886",
+        "distance_m": 10284
+      }
+    ],
+    "montgenevre": [
+      {
+        "sensor": "meteo-france:07575",
+        "distance_m": 1355
+      },
+      {
+        "sensor": "meteo-france:07925",
+        "distance_m": 12419
+      },
+      {
+        "sensor": "meteo-france:07709",
+        "distance_m": 12469
+      }
+    ],
+    "montriond": [
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 1768
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 2828
+      },
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 3718
+      },
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 10276
+      }
+    ],
+    "morgins": [
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 4613
+      },
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 4653
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 7543
+      },
+      {
+        "sensor": "slf:GRA2",
+        "distance_m": 14290
+      }
+    ],
+    "morlialp": [
+      {
+        "sensor": "slf:SCB2",
+        "distance_m": 4630
+      },
+      {
+        "sensor": "slf:ROA2",
+        "distance_m": 9920
+      }
+    ],
+    "morzine": [
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 3438
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 6593
+      },
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 10222
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 10249
+      },
+      {
+        "sensor": "meteo-france:07721",
+        "distance_m": 14994
+      }
+    ],
+    "murren-schilthorn": [
+      {
+        "sensor": "slf:SCH2",
+        "distance_m": 3747
+      },
+      {
+        "sensor": "slf:LHO2",
+        "distance_m": 4998
+      },
+      {
+        "sensor": "slf:MAE2",
+        "distance_m": 7337
+      }
+    ],
+    "nara": [
+      {
+        "sensor": "slf:NAR2",
+        "distance_m": 1789
+      },
+      {
+        "sensor": "slf:MTR2",
+        "distance_m": 6551
+      },
+      {
+        "sensor": "slf:DTR2",
+        "distance_m": 8888
+      },
+      {
+        "sensor": "slf:CAM2",
+        "distance_m": 13062
+      },
+      {
+        "sensor": "slf:FRA2",
+        "distance_m": 14237
+      }
+    ],
+    "nax-mont-noble": [
+      {
+        "sensor": "slf:ANV2",
+        "distance_m": 6032
+      },
+      {
+        "sensor": "slf:NEN3",
+        "distance_m": 13036
+      },
+      {
+        "sensor": "slf:VDS2",
+        "distance_m": 14047
+      }
+    ],
+    "niederhorn": [
+      {
+        "sensor": "slf:SHE2",
+        "distance_m": 5706
+      }
+    ],
+    "oberiberg": [
+      {
+        "sensor": "slf:KLT3",
+        "distance_m": 13894
+      }
+    ],
+    "obersaxen": [
+      {
+        "sensor": "slf:VLS2",
+        "distance_m": 8765
+      },
+      {
+        "sensor": "slf:TUM2",
+        "distance_m": 9785
+      },
+      {
+        "sensor": "slf:CMA2",
+        "distance_m": 13194
+      }
+    ],
+    "orcieres-merlette": [
+      {
+        "sensor": "meteo-france:07919",
+        "distance_m": 553
+      }
+    ],
+    "orelle": [
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 831
+      },
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 4524
+      },
+      {
+        "sensor": "meteo-france:07890",
+        "distance_m": 12904
+      },
+      {
+        "sensor": "meteo-france:07922",
+        "distance_m": 13652
+      }
+    ],
+    "ovronnaz": [
+      {
+        "sensor": "slf:FUL2",
+        "distance_m": 3610
+      },
+      {
+        "sensor": "slf:CHA3",
+        "distance_m": 14380
+      },
+      {
+        "sensor": "slf:CON2",
+        "distance_m": 14409
+      },
+      {
+        "sensor": "slf:DIA2",
+        "distance_m": 14922
+      }
+    ],
+    "paradiski": [
+      {
+        "sensor": "meteo-france:07895",
+        "distance_m": 6740
+      },
+      {
+        "sensor": "meteo-france:07900",
+        "distance_m": 7029
+      },
+      {
+        "sensor": "meteo-france:07711",
+        "distance_m": 11881
+      },
+      {
+        "sensor": "meteo-france:07901",
+        "distance_m": 12853
+      },
+      {
+        "sensor": "meteo-france:07904",
+        "distance_m": 13938
+      }
+    ],
+    "parsenn": [
+      {
+        "sensor": "slf:PAR2",
+        "distance_m": 1459
+      },
+      {
+        "sensor": "slf:WFJ2",
+        "distance_m": 2626
+      },
+      {
+        "sensor": "slf:SLF2",
+        "distance_m": 4635
+      },
+      {
+        "sensor": "slf:KLO2",
+        "distance_m": 7491
+      },
+      {
+        "sensor": "slf:DAV3",
+        "distance_m": 7891
+      },
+      {
+        "sensor": "slf:KLO3",
+        "distance_m": 8260
+      },
+      {
+        "sensor": "slf:DAV6",
+        "distance_m": 9168
+      },
+      {
+        "sensor": "slf:FLU2",
+        "distance_m": 14363
+      }
+    ],
+    "passy-plaine-joux": [
+      {
+        "sensor": "meteo-france:07856",
+        "distance_m": 6892
+      },
+      {
+        "sensor": "meteo-france:07721",
+        "distance_m": 10515
+      },
+      {
+        "sensor": "meteo-france:07470",
+        "distance_m": 10722
+      }
+    ],
+    "pelvoux-vallouise": [
+      {
+        "sensor": "meteo-france:07921",
+        "distance_m": 4887
+      },
+      {
+        "sensor": "meteo-france:07926",
+        "distance_m": 10121
+      },
+      {
+        "sensor": "meteo-france:07925",
+        "distance_m": 10481
+      }
+    ],
+    "peyragudes": [
+      {
+        "sensor": "meteo-france:07968",
+        "distance_m": 2626
+      },
+      {
+        "sensor": "meteo-france:07965",
+        "distance_m": 4825
+      },
+      {
+        "sensor": "meteo-france:07969",
+        "distance_m": 10874
+      }
+    ],
+    "piau-engaly": [
+      {
+        "sensor": "meteo-france:07959",
+        "distance_m": 456
+      },
+      {
+        "sensor": "meteo-france:07964",
+        "distance_m": 8585
+      },
+      {
+        "sensor": "meteo-france:07957",
+        "distance_m": 13471
+      }
+    ],
+    "pizol": [
+      {
+        "sensor": "slf:TAM3",
+        "distance_m": 10986
+      }
+    ],
+    "porte-puymorens": [
+      {
+        "sensor": "meteo-france:07977",
+        "distance_m": 986
+      },
+      {
+        "sensor": "meteo-france:07972",
+        "distance_m": 13718
+      }
+    ],
+    "pra-loup-1600": [
+      {
+        "sensor": "meteo-france:07927",
+        "distance_m": 572
+      },
+      {
+        "sensor": "meteo-france:07940",
+        "distance_m": 7442
+      },
+      {
+        "sensor": "meteo-france:07598",
+        "distance_m": 8992
+      },
+      {
+        "sensor": "meteo-france:07923",
+        "distance_m": 14176
+      }
+    ],
+    "pralognan-la-vanoise": [
+      {
+        "sensor": "meteo-france:07896",
+        "distance_m": 1124
+      },
+      {
+        "sensor": "meteo-france:07893",
+        "distance_m": 8594
+      },
+      {
+        "sensor": "meteo-france:07892",
+        "distance_m": 11848
+      },
+      {
+        "sensor": "meteo-france:07895",
+        "distance_m": 14324
+      }
+    ],
+    "praz-de-lys-sommand": [
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 6963
+      }
+    ],
+    "puy-saint-vincent": [
+      {
+        "sensor": "meteo-france:07921",
+        "distance_m": 774
+      },
+      {
+        "sensor": "meteo-france:07925",
+        "distance_m": 14376
+      }
+    ],
+    "queyras-aiguilles": [
+      {
+        "sensor": "meteo-france:07936",
+        "distance_m": 6056
+      },
+      {
+        "sensor": "meteo-france:07930",
+        "distance_m": 6623
+      },
+      {
+        "sensor": "meteo-france:07931",
+        "distance_m": 13846
+      }
+    ],
+    "queyras-arvieux": [
+      {
+        "sensor": "meteo-france:07930",
+        "distance_m": 12455
+      },
+      {
+        "sensor": "meteo-france:07931",
+        "distance_m": 13030
+      }
+    ],
+    "queyras-ceillac": [
+      {
+        "sensor": "meteo-france:07931",
+        "distance_m": 2471
+      },
+      {
+        "sensor": "meteo-france:07933",
+        "distance_m": 7749
+      },
+      {
+        "sensor": "meteo-france:07930",
+        "distance_m": 8516
+      },
+      {
+        "sensor": "meteo-france:07715",
+        "distance_m": 12711
+      },
+      {
+        "sensor": "meteo-france:07929",
+        "distance_m": 14349
+      }
+    ],
+    "queyras-haut-guil-abries": [
+      {
+        "sensor": "meteo-france:07936",
+        "distance_m": 663
+      },
+      {
+        "sensor": "meteo-france:07930",
+        "distance_m": 11246
+      }
+    ],
+    "queyras-molines-saint-veran": [
+      {
+        "sensor": "meteo-france:07930",
+        "distance_m": 896
+      },
+      {
+        "sensor": "meteo-france:07931",
+        "distance_m": 8515
+      },
+      {
+        "sensor": "meteo-france:07936",
+        "distance_m": 11080
+      },
+      {
+        "sensor": "meteo-france:07933",
+        "distance_m": 13167
+      }
+    ],
+    "ratzi": [
+      {
+        "sensor": "slf:SCA2",
+        "distance_m": 8099
+      }
+    ],
+    "reallon": [
+      {
+        "sensor": "meteo-france:07596",
+        "distance_m": 981
+      },
+      {
+        "sensor": "meteo-france:07919",
+        "distance_m": 14635
+      }
+    ],
+    "rinerhorn": [
+      {
+        "sensor": "slf:DAV2",
+        "distance_m": 4936
+      },
+      {
+        "sensor": "slf:DAV3",
+        "distance_m": 5687
+      },
+      {
+        "sensor": "slf:DAV6",
+        "distance_m": 8035
+      },
+      {
+        "sensor": "slf:SLF2",
+        "distance_m": 8561
+      },
+      {
+        "sensor": "slf:WFJ2",
+        "distance_m": 9753
+      },
+      {
+        "sensor": "slf:FLU2",
+        "distance_m": 10918
+      },
+      {
+        "sensor": "slf:PAR2",
+        "distance_m": 12201
+      },
+      {
+        "sensor": "slf:KLO3",
+        "distance_m": 14708
+      }
+    ],
+    "roc-d-enfer": [
+      {
+        "sensor": "meteo-france:07928",
+        "distance_m": 7095
+      },
+      {
+        "sensor": "meteo-france:07457",
+        "distance_m": 13546
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 14811
+      }
+    ],
+    "rochers-de-naye": [
+      {
+        "sensor": "slf:ALI2",
+        "distance_m": 5979
+      },
+      {
+        "sensor": "slf:CHA3",
+        "distance_m": 14979
+      }
+    ],
+    "romme": [
+      {
+        "sensor": "meteo-france:07721",
+        "distance_m": 6768
+      },
+      {
+        "sensor": "meteo-france:07856",
+        "distance_m": 9609
+      },
+      {
+        "sensor": "meteo-france:07876",
+        "distance_m": 12202
+      }
+    ],
+    "rosswald": [
+      {
+        "sensor": "slf:BOR2",
+        "distance_m": 4497
+      },
+      {
+        "sensor": "slf:SPN2",
+        "distance_m": 10062
+      },
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 10515
+      },
+      {
+        "sensor": "slf:BEL2",
+        "distance_m": 11419
+      },
+      {
+        "sensor": "slf:EGH2",
+        "distance_m": 12155
+      },
+      {
+        "sensor": "slf:BIN4",
+        "distance_m": 12348
+      },
+      {
+        "sensor": "slf:SPN3",
+        "distance_m": 14710
+      }
+    ],
+    "rothwald": [
+      {
+        "sensor": "slf:SPN3",
+        "distance_m": 11127
+      },
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 11440
+      },
+      {
+        "sensor": "slf:BIN4",
+        "distance_m": 14430
+      }
+    ],
+    "roubion-les-buisses": [
+      {
+        "sensor": "meteo-france:07941",
+        "distance_m": 7443
+      }
+    ],
+    "saanenmoser-zweisimmen": [
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 10758
+      },
+      {
+        "sensor": "slf:FAE2",
+        "distance_m": 11803
+      },
+      {
+        "sensor": "slf:JAU2",
+        "distance_m": 13661
+      },
+      {
+        "sensor": "slf:OBM2",
+        "distance_m": 14523
+      }
+    ],
+    "saas-almagell-furggstalden-heidbodme": [
+      {
+        "sensor": "slf:SAA2",
+        "distance_m": 11557
+      },
+      {
+        "sensor": "slf:SPN3",
+        "distance_m": 11817
+      }
+    ],
+    "saas-fee": [
+      {
+        "sensor": "slf:SAA4",
+        "distance_m": 4227
+      },
+      {
+        "sensor": "slf:SAA5",
+        "distance_m": 6399
+      },
+      {
+        "sensor": "slf:SAA2",
+        "distance_m": 9859
+      },
+      {
+        "sensor": "slf:SPN3",
+        "distance_m": 13847
+      }
+    ],
+    "saas-grund": [
+      {
+        "sensor": "slf:SAA5",
+        "distance_m": 1665
+      },
+      {
+        "sensor": "slf:SAA4",
+        "distance_m": 4897
+      },
+      {
+        "sensor": "slf:SPN3",
+        "distance_m": 7549
+      },
+      {
+        "sensor": "slf:SAA2",
+        "distance_m": 7662
+      }
+    ],
+    "saint-francois-longchamp": [
+      {
+        "sensor": "meteo-france:07916",
+        "distance_m": 1922
+      }
+    ],
+    "saint-lary": [
+      {
+        "sensor": "meteo-france:07964",
+        "distance_m": 2908
+      },
+      {
+        "sensor": "meteo-france:07965",
+        "distance_m": 8356
+      },
+      {
+        "sensor": "meteo-france:07959",
+        "distance_m": 11147
+      }
+    ],
+    "saint-luc-chandolin": [
+      {
+        "sensor": "slf:ANV2",
+        "distance_m": 8353
+      },
+      {
+        "sensor": "slf:STN2",
+        "distance_m": 12777
+      },
+      {
+        "sensor": "slf:ANV3",
+        "distance_m": 13215
+      }
+    ],
+    "saint-nizier-du-moucherotte": [
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 6640
+      }
+    ],
+    "sainte-anne-la-condamine": [
+      {
+        "sensor": "meteo-france:07929",
+        "distance_m": 11642
+      },
+      {
+        "sensor": "meteo-france:07923",
+        "distance_m": 11846
+      },
+      {
+        "sensor": "meteo-france:07598",
+        "distance_m": 12965
+      },
+      {
+        "sensor": "meteo-france:07927",
+        "distance_m": 14872
+      }
+    ],
+    "sainte-foy-tarentaise": [
+      {
+        "sensor": "meteo-france:07711",
+        "distance_m": 1332
+      },
+      {
+        "sensor": "meteo-france:07900",
+        "distance_m": 6683
+      },
+      {
+        "sensor": "meteo-france:07901",
+        "distance_m": 7432
+      },
+      {
+        "sensor": "meteo-france:07904",
+        "distance_m": 12420
+      }
+    ],
+    "san-bernardino-pian-cales": [
+      {
+        "sensor": "arpa-lombardia:14252",
+        "distance_m": 13893
+      }
+    ],
+    "sarn-heinzenberg": [
+      {
+        "sensor": "slf:VLS2",
+        "distance_m": 14818
+      }
+    ],
+    "sattelegg": [
+      {
+        "sensor": "slf:KLT3",
+        "distance_m": 14026
+      }
+    ],
+    "savognin": [
+      {
+        "sensor": "slf:PMA2",
+        "distance_m": 2572
+      },
+      {
+        "sensor": "slf:ELA2",
+        "distance_m": 11068
+      },
+      {
+        "sensor": "slf:JUL2",
+        "distance_m": 14526
+      }
+    ],
+    "schatzalp-strela": [
+      {
+        "sensor": "slf:SLF2",
+        "distance_m": 2478
+      },
+      {
+        "sensor": "slf:WFJ2",
+        "distance_m": 3053
+      },
+      {
+        "sensor": "slf:DAV3",
+        "distance_m": 3771
+      },
+      {
+        "sensor": "slf:PAR2",
+        "distance_m": 5524
+      },
+      {
+        "sensor": "slf:DAV6",
+        "distance_m": 5951
+      },
+      {
+        "sensor": "slf:KLO3",
+        "distance_m": 9571
+      },
+      {
+        "sensor": "slf:FLU2",
+        "distance_m": 11201
+      },
+      {
+        "sensor": "slf:KLO2",
+        "distance_m": 12515
+      }
+    ],
+    "schilt": [
+      {
+        "sensor": "slf:KLT4",
+        "distance_m": 8686
+      },
+      {
+        "sensor": "slf:GLA2",
+        "distance_m": 9508
+      },
+      {
+        "sensor": "slf:KLT3",
+        "distance_m": 10564
+      },
+      {
+        "sensor": "slf:AMD2",
+        "distance_m": 11591
+      }
+    ],
+    "schwarzsee": [
+      {
+        "sensor": "slf:JAU2",
+        "distance_m": 3626
+      }
+    ],
+    "scuol-motta-naluns": [
+      {
+        "sensor": "slf:NAS2",
+        "distance_m": 948
+      },
+      {
+        "sensor": "slf:VSC2",
+        "distance_m": 10097
+      }
+    ],
+    "serre-chevalier": [
+      {
+        "sensor": "meteo-france:07925",
+        "distance_m": 1051
+      },
+      {
+        "sensor": "meteo-france:07926",
+        "distance_m": 5327
+      },
+      {
+        "sensor": "meteo-france:07709",
+        "distance_m": 11806
+      },
+      {
+        "sensor": "meteo-france:07575",
+        "distance_m": 12811
+      },
+      {
+        "sensor": "meteo-france:07921",
+        "distance_m": 13087
+      }
+    ],
+    "serre-eyraud": [
+      {
+        "sensor": "meteo-france:07596",
+        "distance_m": 11674
+      }
+    ],
+    "skiarena-andermatt-sedrun": [
+      {
+        "sensor": "slf:GOS2",
+        "distance_m": 3556
+      },
+      {
+        "sensor": "slf:RNZ3",
+        "distance_m": 4696
+      },
+      {
+        "sensor": "slf:GOS3",
+        "distance_m": 4887
+      },
+      {
+        "sensor": "slf:TUJ2",
+        "distance_m": 5080
+      },
+      {
+        "sensor": "slf:TUJ3",
+        "distance_m": 5377
+      },
+      {
+        "sensor": "slf:LUK2",
+        "distance_m": 10347
+      },
+      {
+        "sensor": "slf:VAL2",
+        "distance_m": 12671
+      },
+      {
+        "sensor": "slf:MEI2",
+        "distance_m": 13378
+      },
+      {
+        "sensor": "slf:URS2",
+        "distance_m": 14257
+      },
+      {
+        "sensor": "slf:PUZ2",
+        "distance_m": 14983
+      }
+    ],
+    "sorenberg": [
+      {
+        "sensor": "slf:ROA2",
+        "distance_m": 4429
+      },
+      {
+        "sensor": "slf:SCB2",
+        "distance_m": 6767
+      }
+    ],
+    "splugen-tambo": [
+      {
+        "sensor": "slf:HTR3",
+        "distance_m": 2315
+      },
+      {
+        "sensor": "slf:HTR2",
+        "distance_m": 8878
+      },
+      {
+        "sensor": "arpa-lombardia:14252",
+        "distance_m": 12694
+      }
+    ],
+    "stade-des-neiges-du-barioz": [
+      {
+        "sensor": "meteo-france:07877",
+        "distance_m": 8526
+      },
+      {
+        "sensor": "meteo-france:07872",
+        "distance_m": 8993
+      }
+    ],
+    "station-d-asco-stagnu": [
+      {
+        "sensor": "meteo-france:07987",
+        "distance_m": 156
+      },
+      {
+        "sensor": "meteo-france:07985",
+        "distance_m": 13031
+      }
+    ],
+    "station-du-col-de-rousset": [
+      {
+        "sensor": "meteo-france:07585",
+        "distance_m": 10640
+      },
+      {
+        "sensor": "meteo-france:07818",
+        "distance_m": 11730
+      }
+    ],
+    "stoos": [
+      {
+        "sensor": "slf:MUO2",
+        "distance_m": 7180
+      },
+      {
+        "sensor": "slf:YBR2",
+        "distance_m": 14063
+      }
+    ],
+    "super-besse": [
+      {
+        "sensor": "meteo-france:07865",
+        "distance_m": 2574
+      }
+    ],
+    "superbagneres": [
+      {
+        "sensor": "meteo-france:07969",
+        "distance_m": 1198
+      },
+      {
+        "sensor": "meteo-france:07968",
+        "distance_m": 7340
+      },
+      {
+        "sensor": "meteo-france:07965",
+        "distance_m": 14554
+      }
+    ],
+    "thollon-les-memises": [
+      {
+        "sensor": "meteo-france:07454",
+        "distance_m": 4447
+      },
+      {
+        "sensor": "slf:GRA2",
+        "distance_m": 6045
+      }
+    ],
+    "tignes-val-d-isere": [
+      {
+        "sensor": "meteo-france:07498",
+        "distance_m": 1637
+      },
+      {
+        "sensor": "meteo-france:07904",
+        "distance_m": 4671
+      },
+      {
+        "sensor": "meteo-france:07566",
+        "distance_m": 11683
+      },
+      {
+        "sensor": "meteo-france:07711",
+        "distance_m": 14525
+      }
+    ],
+    "torgon": [
+      {
+        "sensor": "slf:GRA2",
+        "distance_m": 6257
+      },
+      {
+        "sensor": "meteo-france:07861",
+        "distance_m": 9155
+      },
+      {
+        "sensor": "meteo-france:07454",
+        "distance_m": 10695
+      },
+      {
+        "sensor": "slf:ILI2",
+        "distance_m": 12430
+      },
+      {
+        "sensor": "meteo-france:07858",
+        "distance_m": 13690
+      }
+    ],
+    "tschappina-heinzenberg": [
+      {
+        "sensor": "slf:VLS2",
+        "distance_m": 12667
+      }
+    ],
+    "tschiertschen": [
+      {
+        "sensor": "slf:ROT3",
+        "distance_m": 8351
+      },
+      {
+        "sensor": "slf:DAV3",
+        "distance_m": 13715
+      },
+      {
+        "sensor": "slf:TAM3",
+        "distance_m": 13965
+      }
+    ],
+    "unterbach-eischoll": [
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 13182
+      },
+      {
+        "sensor": "slf:SAA2",
+        "distance_m": 13461
+      }
+    ],
+    "val-cenis": [
+      {
+        "sensor": "meteo-france:07567",
+        "distance_m": 3253
+      },
+      {
+        "sensor": "meteo-france:07912",
+        "distance_m": 10511
+      }
+    ],
+    "val-d-allos-la-foux": [
+      {
+        "sensor": "meteo-france:07940",
+        "distance_m": 1256
+      },
+      {
+        "sensor": "meteo-france:07927",
+        "distance_m": 6763
+      },
+      {
+        "sensor": "meteo-france:07598",
+        "distance_m": 11458
+      }
+    ],
+    "val-d-allos-le-seignus": [
+      {
+        "sensor": "meteo-france:07940",
+        "distance_m": 7472
+      },
+      {
+        "sensor": "meteo-france:07696",
+        "distance_m": 11667
+      },
+      {
+        "sensor": "meteo-france:07598",
+        "distance_m": 14369
+      },
+      {
+        "sensor": "meteo-france:07927",
+        "distance_m": 14454
+      }
+    ],
+    "val-d-ese": [
+      {
+        "sensor": "meteo-france:07986",
+        "distance_m": 378
+      },
+      {
+        "sensor": "meteo-france:07989",
+        "distance_m": 8521
+      }
+    ],
+    "val-louron": [
+      {
+        "sensor": "meteo-france:07965",
+        "distance_m": 759
+      },
+      {
+        "sensor": "meteo-france:07968",
+        "distance_m": 7646
+      },
+      {
+        "sensor": "meteo-france:07964",
+        "distance_m": 11118
+      }
+    ],
+    "val-thorens": [
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 713
+      },
+      {
+        "sensor": "meteo-france:07889",
+        "distance_m": 4577
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 4705
+      },
+      {
+        "sensor": "meteo-france:07892",
+        "distance_m": 9099
+      },
+      {
+        "sensor": "meteo-france:07888",
+        "distance_m": 14216
+      },
+      {
+        "sensor": "meteo-france:07893",
+        "distance_m": 14399
+      },
+      {
+        "sensor": "meteo-france:07863",
+        "distance_m": 14828
+      }
+    ],
+    "val-thorens-orelle": [
+      {
+        "sensor": "meteo-france:07918",
+        "distance_m": 1244
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 4049
+      },
+      {
+        "sensor": "meteo-france:07889",
+        "distance_m": 5173
+      },
+      {
+        "sensor": "meteo-france:07892",
+        "distance_m": 9761
+      },
+      {
+        "sensor": "meteo-france:07888",
+        "distance_m": 13661
+      },
+      {
+        "sensor": "meteo-france:07863",
+        "distance_m": 14275
+      },
+      {
+        "sensor": "meteo-france:07885",
+        "distance_m": 14920
+      }
+    ],
+    "valfrejus": [
+      {
+        "sensor": "meteo-france:07890",
+        "distance_m": 385
+      },
+      {
+        "sensor": "meteo-france:07863",
+        "distance_m": 4505
+      },
+      {
+        "sensor": "meteo-france:07815",
+        "distance_m": 12227
+      },
+      {
+        "sensor": "meteo-france:07888",
+        "distance_m": 13257
+      }
+    ],
+    "vall-de-nuria": [
+      {
+        "sensor": "meteo-france:07979",
+        "distance_m": 6913
+      },
+      {
+        "sensor": "meteo-france:07984",
+        "distance_m": 8124
+      }
+    ],
+    "vallter-2000": [
+      {
+        "sensor": "meteo-france:07984",
+        "distance_m": 12067
+      }
+    ],
+    "valmorel": [
+      {
+        "sensor": "meteo-france:07894",
+        "distance_m": 1860
+      },
+      {
+        "sensor": "meteo-france:07916",
+        "distance_m": 6177
+      }
+    ],
+    "vals": [
+      {
+        "sensor": "slf:HTR2",
+        "distance_m": 8498
+      },
+      {
+        "sensor": "slf:VLS2",
+        "distance_m": 9668
+      }
+    ],
+    "vergio": [
+      {
+        "sensor": "meteo-france:07985",
+        "distance_m": 238
+      },
+      {
+        "sensor": "meteo-france:07987",
+        "distance_m": 13265
+      }
+    ],
+    "vicheres-bavon": [
+      {
+        "sensor": "meteo-france:07393",
+        "distance_m": 14686
+      }
+    ],
+    "villard-de-lans-correncon": [
+      {
+        "sensor": "meteo-france:07886",
+        "distance_m": 1401
+      },
+      {
+        "sensor": "meteo-france:07903",
+        "distance_m": 10582
+      },
+      {
+        "sensor": "meteo-france:07818",
+        "distance_m": 14772
+      }
+    ],
+    "villars-gryon-les-diablerets": [
+      {
+        "sensor": "slf:CHA3",
+        "distance_m": 4048
+      },
+      {
+        "sensor": "slf:CHA2",
+        "distance_m": 5981
+      },
+      {
+        "sensor": "slf:CON2",
+        "distance_m": 12232
+      },
+      {
+        "sensor": "slf:OBM2",
+        "distance_m": 12252
+      }
+    ],
+    "visperterminen": [
+      {
+        "sensor": "slf:MUN2",
+        "distance_m": 9019
+      },
+      {
+        "sensor": "slf:SAA2",
+        "distance_m": 9698
+      },
+      {
+        "sensor": "slf:SPN3",
+        "distance_m": 12148
+      }
+    ],
+    "vormaine": [
+      {
+        "sensor": "meteo-france:07873",
+        "distance_m": 405
+      }
+    ],
+    "wagital": [
+      {
+        "sensor": "slf:KLT3",
+        "distance_m": 11996
+      }
+    ],
+    "wiriehorn": [
+      {
+        "sensor": "slf:STH2",
+        "distance_m": 9340
+      }
+    ],
+    "wispile-gstaad": [
+      {
+        "sensor": "slf:OBM2",
+        "distance_m": 6845
+      },
+      {
+        "sensor": "slf:LAU2",
+        "distance_m": 7212
+      }
+    ],
+    "wolzenalp": [
+      {
+        "sensor": "slf:AMD2",
+        "distance_m": 6062
+      }
+    ],
+    "zermatt-breuil-cervinia": [
+      {
+        "sensor": "slf:ZER4",
+        "distance_m": 4439
+      },
+      {
+        "sensor": "slf:GOR2",
+        "distance_m": 5449
+      },
+      {
+        "sensor": "slf:ZER2",
+        "distance_m": 9030
+      }
+    ],
+    "zinal-grimentz": [
+      {
+        "sensor": "slf:ANV2",
+        "distance_m": 4248
+      },
+      {
+        "sensor": "slf:ANV3",
+        "distance_m": 7741
+      },
+      {
+        "sensor": "slf:ARO3",
+        "distance_m": 8233
+      },
+      {
+        "sensor": "slf:STN2",
+        "distance_m": 13618
+      }
+    ],
+    "zuoz": [
+      {
+        "sensor": "slf:ALB2",
+        "distance_m": 8946
+      },
+      {
+        "sensor": "slf:BEV2",
+        "distance_m": 11261
+      },
+      {
+        "sensor": "slf:DAV2",
+        "distance_m": 14115
+      }
+    ]
+  }
+}

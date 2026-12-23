@@ -2964,3 +2964,75 @@ async fn every_map_page_gives_common_js_the_messages_it_reads() {
         }
     }
 }
+
+/// The stored forecasts of Gourette, with the measures a measure pass stored: post 07950 of
+/// Météo-France, the one of Gourette, measured `hours_ago` hours ago.
+fn files_with_measure(hours_ago: u64) -> ForecastFiles {
+    let ForecastFiles::Memory(stored) = stored_files() else {
+        unreachable!("the stored files of the tests are in memory");
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("should be after 1970")
+        .as_millis();
+    let measured_at = now - u128::from(hours_ago) * 3_600_000;
+    let measures = json!({
+        "version": 1,
+        "networks": {
+            "meteo-france": {
+                "fetched_at": now,
+                "readings": {"07950": {"depth_cm": 64, "measured_at": measured_at}},
+            },
+        },
+    });
+    let mut files = (*stored).clone();
+    files.insert(ubac_measures::stored::KEY.to_owned(), measures.to_string());
+    ForecastFiles::Memory(Arc::new(files))
+}
+
+// The snow measured near a station is on its page, beside the modelled one, with its sensor,
+// its time and its source; a measure too old, or none stored, leaves the page as before
+// (issue #123).
+#[tokio::test]
+async fn station_page_shows_the_snow_measured_near_it_while_the_measure_is_young() {
+    let fresh = text(
+        answer(
+            forecasts_from(&files_with_measure(30)),
+            "/fr/resort/gourette",
+        )
+        .await,
+    )
+    .await;
+    let stale = text(
+        answer(
+            forecasts_from(&files_with_measure(73)),
+            "/fr/resort/gourette",
+        )
+        .await,
+    )
+    .await;
+    let none = text(answer(forecasts_from(&stored_files()), "/fr/resort/gourette").await).await;
+
+    let fresh = without_icons(&fresh);
+    for expected in [
+        "<p class=\"surtitre\">Relevé près du domaine</p>",
+        "<div><span>Neige au sol mesurée</span><b>64 cm</b></div>",
+        "Gourette, 1\u{202f}590 m, à 0,9 km de la station.",
+        "(UTC). Source : <a href=\"https://www.data.gouv.fr/datasets/archive-reseau-nivo-meteorologique\">Météo-France</a>.",
+        "Neige naturelle relevée à un poste d’observation près du domaine, pas sur les pistes.",
+        "Prévision d’un modèle Open-Meteo, pas un relevé.",
+    ] {
+        assert!(fresh.contains(expected), "the page lacks: {expected}");
+    }
+    for page in [&stale, &none] {
+        assert!(
+            !page.contains("Relevé près du domaine"),
+            "a measure is shown"
+        );
+    }
+    assert_eq!(
+        without_icons(&stale),
+        without_icons(&none),
+        "a measure too old changes the page"
+    );
+}

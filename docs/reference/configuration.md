@@ -83,6 +83,12 @@ rustup 1.28 or later.
 | `MAX_QUERY_CHARS`           | 64    | `crates/ubac-web/src/pages/search.rs`    | characters of a search query                                     |
 | `DOWNLOAD_INTERVAL`         | 24 h  | `crates/ubac-openskidata/src/lib.rs`     | shortest time between two requests of the dump                   |
 | `NETWORK_PATIENCE`          | 60 s  | `crates/ubac-openskidata/src/lib.rs`     | wait for a connection to OpenSkiData and for each part of a file |
+| `RADIUS_M`                  | 15 km | `crates/ubac-measures/src/links.rs`      | distance within which a sensor belongs to a resort               |
+| `ALTITUDE_MARGIN_M`         | 200   | `crates/ubac-measures/src/links.rs`      | metres a sensor may stand below the pistes or above them         |
+| `ALTITUDE_SPREAD_M`         | 500   | `crates/ubac-measures/src/links.rs`      | metres around the altitude of a resort without its piste ends    |
+| `Network::max_age_ms`       | 72 h  | `crates/ubac-measures/src/sensor.rs`     | age after which a measure of Météo-France is not shown           |
+| `Network::max_age_ms`       | 24 h  | `crates/ubac-measures/src/sensor.rs`     | age after which a measure of SLF or ARPA Lombardia is not shown  |
+| `stored::VERSION`           | 1     | `crates/ubac-measures/src/stored.rs`     | version of `snow-depths.json`                                    |
 
 The lifetimes of the answers and the waits are in [Cache](cache.md).
 

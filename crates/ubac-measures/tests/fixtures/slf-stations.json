@@ -1,0 +1,52 @@
+[
+  {
+    "code": "DAV2",
+    "label": "Bärentälli",
+    "lon": 9.8194108372,
+    "lat": 46.6988884749,
+    "elevation": 2558.0,
+    "country_code": "CH",
+    "canton_code": "GR",
+    "type": "SNOW_FLAT"
+  },
+  {
+    "code": "VSC1",
+    "label": "Piz San Jon Dadaint",
+    "lon": 10.3391321077,
+    "lat": 46.7532597113,
+    "elevation": 3092.0,
+    "country_code": "CH",
+    "canton_code": "GR",
+    "type": "WIND"
+  },
+  {
+    "code": "PLD3",
+    "label": "Primelod Hang",
+    "lon": 7.251164,
+    "lat": 46.426301,
+    "elevation": 2042.0,
+    "country_code": "CH",
+    "canton_code": "BE",
+    "type": "SNOW_SLOPE"
+  },
+  {
+    "code": "ZER2",
+    "label": "Triftchumme",
+    "lon": 7.7274051006,
+    "lat": 46.0421771157,
+    "elevation": 2752.0,
+    "country_code": "CH",
+    "canton_code": "VS",
+    "type": "SNOW_FLAT"
+  },
+  {
+    "code": "SLF2",
+    "label": "Davos Stilli (SLF)",
+    "lon": 9.8482647161,
+    "lat": 46.8127671605,
+    "elevation": 1563.0,
+    "country_code": "CH",
+    "canton_code": "GR",
+    "type": "SNOW_FLAT"
+  }
+]

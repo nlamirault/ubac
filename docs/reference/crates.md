@@ -1,14 +1,15 @@
 # Crates
 
-The repository is a Cargo workspace of four crates, under `crates/`. They share one version, set in the root
+The repository is a Cargo workspace of five crates, under `crates/`. They share one version, set in the root
 `Cargo.toml`.
 
-| Crate              | Kind                                         | Targets                                    | Depends on                   |
-| ------------------ | -------------------------------------------- | ------------------------------------------ | ---------------------------- |
-| `ubac-core`        | library                                      | native and wasm32                          | none of the others           |
-| `ubac-forecast`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                  |
-| `ubac-openskidata` | library and binary                           | native only                                | `ubac-core`                  |
-| `ubac-web`         | library (`cdylib`, `rlib`) and binary `ubac` | native and wasm32                          | `ubac-core`, `ubac-forecast` |
+| Crate              | Kind                                         | Targets                                    | Depends on                                    |
+| ------------------ | -------------------------------------------- | ------------------------------------------ | --------------------------------------------- |
+| `ubac-core`        | library                                      | native and wasm32                          | none of the others                            |
+| `ubac-forecast`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                                   |
+| `ubac-measures`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                                   |
+| `ubac-openskidata` | library and binary                           | native only                                | `ubac-core`                                   |
+| `ubac-web`         | library (`cdylib`, `rlib`) and binary `ubac` | native and wasm32                          | `ubac-core`, `ubac-forecast`, `ubac-measures` |
 
 ## `ubac-core`
 
@@ -42,6 +43,28 @@ of every station. Its library opens no socket and no file: the caller gives it t
 
 The binary `ubac-forecast` runs a pass over every station and writes `.cache/forecasts/`: `make forecasts`. The
 Worker runs the same pass from its `scheduled` entry point, over the stations the Cron Trigger that fired asks.
+
+## `ubac-measures`
+
+The snow measured near each station (issue #123): the readers of the answers of the three networks, the sensors of each
+station, the stored format of the measures, and the pass that fetches them. Its library opens no socket and no file:
+the caller gives it the services it needs.
+
+| Item             | Role                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `meteo_france`   | the posts and the yearly file of the nivo-meteorological network of Météo-France, gzip-compressed CSV |
+| `slf`            | the IMIS stations of type `SNOW_FLAT` and their measures of the last 24 hours, from the API of SLF    |
+| `arpa_lombardia` | the snow sensors of ARPA Lombardia and the query of their measures of the last day, from its SODA API |
+| `links`          | `SensorLinks`, the sensors of each station, and `SENSOR_LINKS`, the embedded `data/snow-sensors.json` |
+| `sensor`         | `Network` with the age after which its measures are not shown, `Sensor`, `SensorId`, `Reading`        |
+| `stored`         | `StoredDepths`, the stored measures, `snow-depths.json`                                               |
+| `pass::Services` | what a pass needs from its caller: `fetch` of bytes, `store`, `load`, `now`                           |
+| `pass::run`      | one pass over the networks; returns a `PassReport` with what failed                                   |
+
+The binary `ubac-measures` runs a pass and writes `.cache/forecasts/snow-depths.json`: `make snow-depths`. With
+`sensors` it downloads the lists of the sensors and writes `data/snow-sensors.json`: `make snow-sensors`; with `links`
+it writes the file again from the sensors it lists. The Worker runs the same pass from its `scheduled` entry point,
+after the forecast pass.
 
 ## `ubac-openskidata`
 
@@ -86,6 +109,9 @@ The site. Its public items are `routeur`, `router_with_files`, `Keys`, `DomainFi
 | `format`   | numbers, dates, plurals and rounding of each language                                                   |
 | `legacy`   | the addresses of before the languages, which redirect                                                   |
 | `upstream` | the state of the router: addresses of the other services, keys, stored files, HTTP client               |
+
+`pages::measured` writes the snow measured near a station on its page, and `measure_pass`, compiled for wasm32
+only, runs the measure pass of the `scheduled` entry point after the forecast pass.
 
 ### `DomainFiles`
 

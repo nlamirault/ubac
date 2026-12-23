@@ -5,6 +5,7 @@
 //! its summary and the share of each piste colour. The map and the list of the pistes are left
 //! to the script of the page, which reads where the station is in the page.
 use super::frame::{Frame, localized};
+use super::measured::MeasuredSnow;
 use super::milliers;
 use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, SNOWY_DAY_CM, STRONG_GUST_KMH, StationBulletin,
@@ -882,6 +883,10 @@ pub(super) struct StationPage<'a> {
     summary: Option<SummaryView<'a>>,
     /// `None` when the domain of the station has no piste: the page draws no bar.
     piste_bar: Option<PisteBar>,
+    /// The snow measured near the station (issue #123), under the forecast of the day. `None`
+    /// for a station without a sensor or without a measure young enough: the page is then as
+    /// before.
+    measured: Option<MeasuredSnow>,
     /// The texts the script of the page writes, as a JSON object.
     script_messages: String,
 }
@@ -956,6 +961,7 @@ impl<'a> StationPage<'a> {
             figures: bulletin.and_then(|bulletin| Figures::new(lang, bulletin)),
             summary: summary.map(|summary| SummaryView::new(lang, summary)),
             piste_bar: domain.and_then(|domain| PisteBar::new(lang, &domain.km)),
+            measured: None,
             // The keys of `runs` are the fields of `km` in the answer of /api/domain/{slug}.
             script_messages: serde_json::json!({
                 "runs": {
@@ -985,6 +991,11 @@ impl<'a> StationPage<'a> {
             })
             .to_string(),
         }
+    }
+
+    /// The page with `measured`, the snow measured near the station.
+    pub(super) fn with_measured(self, measured: Option<MeasuredSnow>) -> Self {
+        Self { measured, ..self }
     }
 }
 

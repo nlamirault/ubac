@@ -21,8 +21,13 @@ The targets of the `Makefile`. `make` alone, or `make help`, lists them.
 | `forecasts`         | `cargo run --release --package ubac-forecast`                             | `.cache/forecasts/`, the forecasts of every station       |
 | `domains-publish`   | `cf r2 buckets objects upload`, once per file                             | the objects of the R2 bucket `ubac-domains`               |
 | `stations`          | `cargo run --release --package ubac-openskidata -- stations $(COUNTRIES)` | `data/stations/` and `data/slugs.json`                    |
+| `snow-sensors`      | `cargo run --release --package ubac-measures -- sensors`                  | `data/snow-sensors.json`, the sensors near each station   |
+| `snow-depths`       | `cargo run --release --package ubac-measures`                             | `.cache/forecasts/snow-depths.json`, the measured snow    |
 
 `forecasts` asks Open-Meteo and takes about two minutes. The three generator targets download the OpenSkiData dump to `.cache/openskidata/` at most once a day.
+
+`snow-sensors` downloads the lists of the sensors of Météo-France, SLF and ARPA Lombardia, and `snow-depths` their
+latest measures: a few seconds each.
 
 | Variable       | Target            | Default                                     | Meaning                                                  |
 | -------------- | ----------------- | ------------------------------------------- | -------------------------------------------------------- |

@@ -1,0 +1,184 @@
+[
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T05:00:00.000",
+    "valore": "17",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T05:00:00.000",
+    "valore": "76",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T05:10:00.000",
+    "valore": "76",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T05:10:00.000",
+    "valore": "11",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T05:20:00.000",
+    "valore": "74",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T05:20:00.000",
+    "valore": "17",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T05:30:00.000",
+    "valore": "14",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T05:30:00.000",
+    "valore": "76",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T05:40:00.000",
+    "valore": "74",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T05:40:00.000",
+    "valore": "16",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T05:50:00.000",
+    "valore": "14",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T05:50:00.000",
+    "valore": "75",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T06:00:00.000",
+    "valore": "16",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T06:00:00.000",
+    "valore": "75",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T06:10:00.000",
+    "valore": "15",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T06:10:00.000",
+    "valore": "75",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T06:20:00.000",
+    "valore": "77",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T06:20:00.000",
+    "valore": "17",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T06:30:00.000",
+    "valore": "76",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T06:30:00.000",
+    "valore": "17",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T06:40:00.000",
+    "valore": "75",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T06:40:00.000",
+    "valore": "16",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T06:50:00.000",
+    "valore": "16",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "14252",
+    "data": "2026-12-23T06:50:00.000",
+    "valore": "74",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T07:00:00.000",
+    "valore": "16",
+    "idoperatore": "1",
+    "stato": "VA"
+  },
+  {
+    "idsensore": "32384",
+    "data": "2026-12-23T07:10:00.000",
+    "valore": "17",
+    "idoperatore": "1",
+    "stato": "VA"
+  }
+]

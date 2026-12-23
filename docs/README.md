@@ -45,6 +45,7 @@ Technical descriptions of what the site serves and how it is configured.
 - [Make targets](reference/make-targets.md)
 - [Crates](reference/crates.md)
 - [Data files](reference/data-files.md)
+- [Snow measurement sources](reference/snow-measurement-sources.md)
 
 ## Explanation
 
@@ -53,6 +54,7 @@ Concepts and design decisions.
 - [Architecture](explanation/architecture.md)
 - [Ski domains](explanation/ski-domains.md)
 - [Forecasts](explanation/forecasts.md)
+- [Measured snow](explanation/measured-snow.md)
 - [Caching](explanation/caching.md)
 - [Languages and addresses](explanation/languages-and-addresses.md)
 - [Maps, keys and the browser](explanation/maps-and-keys.md)
