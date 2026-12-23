@@ -192,6 +192,18 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .cumul{padding-bottom:32px;font-size:18px;color:var(--gris)}
 .cumul .icone{width:.62em;height:.62em;margin-right:.14em;vertical-align:-.04em;stroke-width:1.5;color:var(--accent-texte)}
 .cumul b{display:block;font:800 clamp(56px,9vw,104px)/1 var(--titre);letter-spacing:-.04em;color:var(--nuit);white-space:nowrap}
+/* Avalanche danger of the day (issue #124): a swatch in the official colour of the level, EAWS "Colors" (avalanches.org, Downloads, read on 2026-12-23), next to its number and its word, never behind them. Level 5 is the red and black chequer of the scale. An area not rated has an empty swatch, never the colour of level 1. */
+.danger .niveau{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:18px}
+.danger .niveau>span:first-child{font-weight:600;margin-right:4px}
+.danger .niveau .icone{margin-right:6px}
+.danger .niveau b{font:800 24px/1 var(--titre)}
+.pastille{width:20px;height:20px;border-radius:4px;background:var(--c);border:1px solid #0003;flex:none}
+.pastille.danger-1{--c:#CCFF66}
+.pastille.danger-2{--c:#FFFF00}
+.pastille.danger-3{--c:#FF9900}
+.pastille.danger-4{--c:#FF0000}
+.pastille.danger-5{background:repeating-conic-gradient(#C00000 0 25%,#000 0 50%) 0 0/10px 10px}
+.pastille.danger-none{background:none;border:2px dashed var(--gris)}
 /* Forecast table: one row per day, one column per measure. Rows are ruled lines; a day with snow inverts its ground. */
 .tableau{overflow-x:auto;background:#fff;border:1px solid var(--trait);border-radius:16px;box-shadow:var(--ombre)}
 .previsions{width:100%;border-collapse:collapse;font-size:15px}

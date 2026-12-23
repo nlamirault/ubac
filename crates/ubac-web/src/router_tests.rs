@@ -33,8 +33,10 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
+use ubac_avalanche::{Level, RATINGS_VERSION, Ratings, RegionRating, Source};
 use ubac_core::USER_AGENT;
 use ubac_core::stations::{FIRST_STATIONS, STATIONS, station_par_slug, stations_in_country};
+use ubac_core::status::Timestamp;
 use ubac_forecast::open_meteo::parse_forecasts;
 use ubac_forecast::{BULLETINS_KEY, StationWeather, station_key};
 
@@ -3135,6 +3137,159 @@ async fn preview_image_is_the_png_every_page_names() {
             assert!(page.contains(tag), "{path} lacks {tag}");
         }
     }
+}
+
+/// A store that holds the ratings of the SLF given and nothing else, valid from the epoch until
+/// `valid_until`.
+fn slf_ratings(regions: &[(&str, Option<Level>)], valid_until: Timestamp) -> ForecastFiles {
+    let since_the_epoch = Timestamp(0);
+    let ratings = Ratings {
+        version: RATINGS_VERSION,
+        fetched_at: since_the_epoch,
+        regions: regions
+            .iter()
+            .map(|(region, level)| {
+                let rating = RegionRating {
+                    level: *level,
+                    published: since_the_epoch,
+                    valid_from: since_the_epoch,
+                    valid_until,
+                };
+                ((*region).to_owned(), rating)
+            })
+            .collect(),
+    };
+    let text = ratings.to_json().expect("should write the ratings");
+    ForecastFiles::Memory(Arc::new(HashMap::from([(Source::Slf.key(), text)])))
+}
+
+/// 2100-01-01T00:00:00Z: a bulletin valid until then is valid when the tests run.
+const FAR_AHEAD: Timestamp = Timestamp(4_102_444_800_000);
+
+// Issue #124: the page of a Swiss station shows the level of its area, with its number, its
+// word, its swatch, the name of the area, the credit of the SLF and the link to the full
+// bulletin, which replaces the link to Météo-France.
+#[tokio::test]
+async fn station_page_shows_the_avalanche_danger_of_its_area() {
+    let files = slf_ratings(&[("CH-5221", Some(Level::Considerable))], FAR_AHEAD);
+
+    for (path, word, bulletin) in [
+        (
+            "/fr/resort/arosa-lenzerheide",
+            "Marqué",
+            "https://www.slf.ch/fr/bulletin-davalanches-et-situation-nivologique/",
+        ),
+        (
+            "/en/resort/arosa-lenzerheide",
+            "Considerable",
+            "https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/",
+        ),
+        (
+            "/es/resort/arosa-lenzerheide",
+            "Notable",
+            "https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/",
+        ),
+    ] {
+        let response = answer(forecasts_from(&files), path).await;
+
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let page = text(response).await;
+        assert!(page.contains("<use href=\"#i-avalanche\"/>"), "{path}");
+        assert!(page.contains("<symbol id=\"i-avalanche\""), "{path}");
+        for expected in [
+            "<span class=\"pastille danger-3\" aria-hidden=\"true\"></span><b>3</b> ".to_owned(),
+            format!("<strong>{word}</strong>"),
+            "Domleschg - Lenzerheide.".to_owned(),
+            "<a href=\"https://www.slf.ch/\">WSL Institute for Snow and Avalanche Research SLF</a>, \
+             CC\u{a0}BY\u{a0}4.0."
+                .to_owned(),
+            format!("<a href=\"{bulletin}\">"),
+        ] {
+            assert!(page.contains(&expected), "{path} lacks: {expected}");
+        }
+        assert!(!page.contains("meteofrance.com"), "{path}");
+    }
+}
+
+// Issue #124: an area its service leaves out of the bulletin is not rated, never level 1; a
+// bulletin past its validity, or one not stored yet, is never shown, and the page of a Swiss
+// station still links to the full bulletin of the SLF. A station no source rates keeps the
+// sentence that sends the reader to Météo-France.
+#[tokio::test]
+async fn station_page_never_shows_a_level_it_does_not_have() {
+    let left_out = slf_ratings(&[("CH-4115", Some(Level::Low))], FAR_AHEAD);
+    let expired = slf_ratings(&[("CH-5221", Some(Level::Low))], Timestamp(1));
+    let lenzerheide = "/en/resort/arosa-lenzerheide";
+
+    let not_rated = text(answer(forecasts_from(&left_out), lenzerheide).await).await;
+    let past = text(answer(forecasts_from(&expired), lenzerheide).await).await;
+    let not_stored = text(answer(forecasts_from(&ForecastFiles::Nowhere), lenzerheide).await).await;
+    let elsewhere = text(answer(forecasts_from(&left_out), "/en/resort/gourette").await).await;
+
+    assert!(not_rated.contains(
+        "<span class=\"pastille danger-none\" aria-hidden=\"true\"></span><strong>Not rated</strong>"
+    ));
+    assert!(!not_rated.contains("danger-1"));
+    for page in [&past, &not_stored] {
+        assert!(!page.contains("class=\"danger"));
+        assert!(page.contains(
+            "Before going off-piste, read the \
+             <a href=\"https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/\">\
+             full avalanche bulletin</a>."
+        ));
+        assert!(!page.contains("meteofrance.com"));
+    }
+    assert!(!elsewhere.contains("class=\"danger"));
+    assert!(elsewhere.contains(
+        "Before going off-piste, read the <a href=\"https://meteofrance.com/meteo-montagne\">\
+         Météo-France avalanche bulletin</a>."
+    ));
+}
+
+// Issue #124: a store that holds what this version cannot read leaves the level out, and the
+// page out of the caches, as a page that lacks its forecast. The forecast of the station is
+// stored: only the ratings keep the page out.
+#[tokio::test]
+async fn station_page_whose_ratings_cannot_be_read_is_not_kept() {
+    let station = station_par_slug("arosa-lenzerheide").expect("should be a known station");
+    let altitudes = Altitudes::for_station(station);
+    let forecast = parse_forecasts(STATION_DETAIL, 1)
+        .expect("should read the answer")
+        .remove(0);
+    let forecasts = vec![forecast; altitudes.levels().len()];
+    let weather = StationWeather::at(station, altitudes, forecasts, FETCHED_AT);
+    let stored = |ratings: &str| {
+        ForecastFiles::Memory(Arc::new(HashMap::from([
+            (
+                BULLETINS_KEY.to_owned(),
+                stored_json(&bulletins_of_every_station()),
+            ),
+            (station_key(&station.slug), stored_json(&weather)),
+            (Source::Slf.key(), ratings.to_owned()),
+        ])))
+    };
+    let readable = slf_ratings(&[("CH-5221", Some(Level::Moderate))], FAR_AHEAD);
+    let ForecastFiles::Memory(readable) = readable else {
+        unreachable!("slf_ratings stores in memory");
+    };
+    let path = "/en/resort/arosa-lenzerheide";
+    // No article is an answer: the summary leaves the page complete.
+    let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_NO_RESULT).await;
+
+    let kept = answer(
+        site_from(&stored(&readable[&Source::Slf.key()]), &summaries),
+        path,
+    )
+    .await;
+    let refused = answer(site_from(&stored("\"not ratings\""), &summaries), path).await;
+
+    assert_eq!(header_value(&kept, header::CACHE_CONTROL), Some(CACHE_SITE));
+    assert_eq!(refused.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&refused, header::CACHE_CONTROL),
+        Some(CACHE_NONE)
+    );
+    assert!(!text(refused).await.contains("class=\"danger"));
 }
 
 /// The stored forecasts of Gourette, with the measures a measure pass stored: post 07950 of

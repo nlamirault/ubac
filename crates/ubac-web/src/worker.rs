@@ -9,6 +9,8 @@ use crate::triggers::asked_by;
 use crate::upstream::{CLIENT, journal};
 use crate::{DomainFiles, ForecastFiles, Keys, router_with_files};
 use core::time::Duration;
+use ubac_avalanche::Source;
+use ubac_avalanche::pass as avalanche_pass;
 use ubac_core::stations::STATIONS;
 use ubac_core::status::Timestamp;
 use ubac_forecast::open_meteo::FORECAST_ENDPOINT;
@@ -143,6 +145,11 @@ impl Services for WorkerServices {
 /// minutes at 03:00, a minute and a half at 11:00 and 17:00, under the 15 minutes of a
 /// scheduled invocation.
 ///
+/// Before it, the avalanche pass (issue #124) sends one request to each avalanche source, the SLF
+/// and Lauegi, and writes one object for each, `avalanche/{source}.json`: 2 requests and 2
+/// operations on R2 more per invocation. It runs first so that a bulletin published at 16:00 UTC
+/// reaches the pages at the start of the pass of 17:00 (`docs/explanation/avalanche.md`).
+///
 /// A failure is logged and nothing is thrown: what the pass could not write keeps the
 /// forecast of the pass before, and the next trigger tries again.
 ///
@@ -171,7 +178,18 @@ async fn scheduled(event: worker::ScheduledEvent, env: worker::Env, _ctx: worker
     // The ends of the pistes are those each station holds: no domain file is read. Every
     // station is a target, asked or not: the bulletins list them all.
     let targets = pass::targets(&STATIONS, asked);
-    let report = pass::run(&WorkerServices { bucket }, FORECAST_ENDPOINT, &targets).await;
+    let services = WorkerServices { bucket };
+    let avalanche = avalanche_pass::run(&services, &Source::ALL).await;
+    for failure in &avalanche.failures {
+        journal(&format!("avalanche pass ({cron}): {failure}"));
+    }
+    worker::console_log!(
+        "avalanche pass: {} of {} sources stored, {} micro-regions ({cron})",
+        avalanche.stored,
+        avalanche.requests,
+        avalanche.regions
+    );
+    let report = pass::run(&services, FORECAST_ENDPOINT, &targets).await;
     for failure in &report.failures {
         journal(&format!("forecast pass ({cron}): {failure}"));
     }

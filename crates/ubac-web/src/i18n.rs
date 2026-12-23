@@ -56,6 +56,9 @@ catalogue! {
     january, february, march, april, may, june, july, august, september, october, november,
     december, first_day_of_month, date_day_month, date_at_time, date_with_year,
     avalanche_before, avalanche_link, avalanche_after,
+    avalanche_heading, avalanche_full_link, avalanche_validity, avalanche_validity_utc,
+    avalanche_source, danger_low, danger_moderate, danger_considerable, danger_high,
+    danger_very_high, danger_not_rated,
     catalogue_overline, map_overline, map_loading,
     map_fullscreen, map_fullscreen_exit, map_two_fingers, map_ctrl_scroll, map_cmd_scroll,
     preview_image_alt,
@@ -100,7 +103,7 @@ catalogue! {
     about_open_meteo, about_openskidata_before, about_openskidata_after, about_openstreetmap,
     about_skimap, about_skimap_credit, about_opensnowmap, about_carto, about_mapterhorn,
     about_mapterhorn_link_before, about_mapterhorn_link, about_maptiler, about_maptiler_logo,
-    about_maptoolkit, about_maptoolkit_logo,
+    about_maptoolkit, about_maptoolkit_logo, about_slf_bulletin, about_lauegi, about_eaws_regions,
     // Full map.
     nav_all_map, open_full_map, full_map_title, full_map_description, full_map_heading,
     full_map_note, full_map_lead, near_me, near_me_failed, your_position, close,
@@ -258,7 +261,7 @@ mod tests {
     }
 
     /// The files of `web/` a visitor reads: the templates and the scripts.
-    const TEMPLATES: [(&str, &str); 14] = [
+    const TEMPLATES: [(&str, &str); 15] = [
         ("switch.html", include_str!("../../../web/switch.html")),
         ("index.html", include_str!("../../../web/index.html")),
         ("country.html", include_str!("../../../web/country.html")),
@@ -269,6 +272,10 @@ mod tests {
         ("footer.html", include_str!("../../../web/footer.html")),
         ("error.html", include_str!("../../../web/error.html")),
         ("forecast.html", include_str!("../../../web/forecast.html")),
+        (
+            "avalanche.html",
+            include_str!("../../../web/avalanche.html"),
+        ),
         ("tile.html", include_str!("../../../web/tile.html")),
         ("measure.html", include_str!("../../../web/measure.html")),
         ("icons.html", include_str!("../../../web/icons.html")),
@@ -283,7 +290,7 @@ mod tests {
 
     /// The words a template may hold itself: the name of the site, units, the names of the
     /// sources and of their licences, and the credits their owners ask for word for word.
-    const NAMES: [&str; 47] = [
+    const NAMES: [&str; 55] = [
         "ubac",
         "cm",
         "km",
@@ -332,6 +339,15 @@ mod tests {
         "ARPA",
         "Regione",
         "Lombardia",
+        // The credits of the avalanche sources, and the name of the shapes of their areas.
+        "slf",
+        "ch",
+        "Lauegi",
+        "Centre",
+        "de",
+        "d",
+        "Aran",
+        "EAWS",
     ];
 
     /// `text` without what stands between each `open` and the next `close`, a space in its

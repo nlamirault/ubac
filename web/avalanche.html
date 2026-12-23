@@ -1,0 +1,7 @@
+{% if let Some(danger) = avalanche.danger %}<div class="danger spaced">
+<p class="niveau"><span><svg class="icone" aria-hidden="true"><use href="#i-avalanche"/></svg>{{ t.avalanche_heading }}</span> <span class="pastille {{ danger.class }}" aria-hidden="true"></span>{% if let Some(figure) = danger.figure %}<b>{{ figure }}</b> {% endif %}<strong>{{ danger.word }}</strong></p>
+<p class="note">{{ danger.area }}.{% if let Some(validity) = danger.validity %} {{ validity }}{% endif %} {{ t.avalanche_source }} <a href="{{ danger.home }}">{{ danger.publisher }}</a>, CC BY 4.0.</p>
+</div>
+{% endif %}{% if let Some(bulletin) = avalanche.bulletin %}<p class="note spaced">{{ t.avalanche_before }}<a href="{{ bulletin }}">{{ t.avalanche_full_link }}</a>{{ t.avalanche_after }}</p>
+{% else %}<p class="note spaced">{{ t.avalanche_before }}<a href="https://meteofrance.com/meteo-montagne">{{ t.avalanche_link }}</a>{{ t.avalanche_after }}</p>
+{% endif %}

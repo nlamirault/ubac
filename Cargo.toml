@@ -6,6 +6,7 @@
 # A virtual manifest has no edition: set the resolver of edition 2024 explicitly.
 resolver = "3"
 members = [
+  "crates/ubac-avalanche",
   "crates/ubac-core",
   "crates/ubac-forecast",
   "crates/ubac-measures",

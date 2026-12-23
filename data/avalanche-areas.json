@@ -1,0 +1,1381 @@
+{
+  "eaws_regions": "v9.7.1",
+  "stations": {
+    "4-vallees": "CH-4115",
+    "abondance": "FR-01",
+    "adelboden-lenk": "CH-1226",
+    "adelboden-tschentenalp": "CH-1226",
+    "aeschiallmend": "CH-1231",
+    "aillon-margeriaz": "FR-04",
+    "airolo-luina": "CH-6112",
+    "airolo-pescium": "CH-6111",
+    "albiez-montrond": "FR-09",
+    "aletsch-arena": "CH-4214",
+    "alpe-d-huez-grand-domaine": "FR-12",
+    "alpe-di-neggia": "CH-6131",
+    "alto-campoo": "ES-CL",
+    "alvaneu": "CH-5231",
+    "amden-arvenbuel": "CH-3222",
+    "amden-mattstock": "CH-3222",
+    "ancelle": "FR-19",
+    "anzere": "CH-4121",
+    "appenzell": "CH-3222",
+    "areches-beaufort": "FR-05",
+    "arolla": "CH-4123",
+    "arosa-lenzerheide": "CH-5221",
+    "artouste": "FR-65",
+    "ascou": "FR-72",
+    "association-teleski-du-saleve-a-t-s": null,
+    "astun": "ES-AR-03",
+    "atzmannig": "CH-3221",
+    "auron": "FR-22",
+    "aussois": "FR-11",
+    "autrans-grand-domaine-la-sure": "FR-14",
+    "avers": "CH-5233",
+    "avoriaz": "FR-01",
+    "ax-3-domaines": "FR-70",
+    "axalp": "CH-1241",
+    "ballon-d-alsace": null,
+    "balme-vallorcine": "FR-03",
+    "bannalp": "CH-2122",
+    "baqueira-beret": "ES-CT-L-01",
+    "baretswil": "CH-9311",
+    "baulmes": "CH-8113",
+    "beckenhalde": "CH-3211",
+    "bedea-novaggio": "CH-6131",
+    "belalp": "CH-4214",
+    "bellefontaine": null,
+    "bellwald": "CH-4214",
+    "bennau-einsiedeln": "CH-2131",
+    "bergun-bravuogn": "CH-5231",
+    "bernex": "FR-01",
+    "bessans": "FR-11",
+    "betelberg": "CH-1224",
+    "biberegg": "CH-2131",
+    "biel-kinzig": "CH-2211",
+    "bivio": "CH-5234",
+    "blumenstein": "CH-1221",
+    "boi-taull": "ES-CT-RF",
+    "bonneval-sur-arc": "FR-11",
+    "bosco-gurin-grossalp": "CH-6114",
+    "bourg-d-oueil": "FR-68",
+    "bourg-saint-pierre": "CH-4113",
+    "brambruesch": "CH-5122",
+    "braunwald": "CH-3112",
+    "brevent-flegere-chamonix": "FR-03",
+    "brigels-waltensburg-andiast": "CH-5124",
+    "brot-dessus": "CH-8211",
+    "brulisau": "CH-3222",
+    "brunni-haggenegg": "CH-2132",
+    "brunni-holzegg-rotenflue": "CH-2132",
+    "brusti-attinghausen": "CH-2212",
+    "buchserberg": "CH-3222",
+    "bugnenets-savagnieres": "CH-8211",
+    "bumbach": "CH-1213",
+    "bundalift-davos": "CH-5123",
+    "burchen-torbel": "CH-4221",
+    "bussang-larcenaire": null,
+    "campo-blenio": "CH-6113",
+    "camurac": "FR-72",
+    "canaro": "AD-01",
+    "candanchu": "ES-AR-03",
+    "cari": "CH-6115",
+    "casaccia": "CH-7211",
+    "cauterets": "FR-66",
+    "cauterets-pont-d-espagne": "FR-66",
+    "cerler": "ES-AR-19",
+    "chabanon": null,
+    "chaillol": "FR-19",
+    "chalmazel": null,
+    "champery": "CH-1312",
+    "champery-les-crosets-champoussin-morgins": "CH-1312",
+    "champex-lac": "CH-4113",
+    "chamrousse": "FR-08",
+    "charmey": "CH-1121",
+    "chaserrugg-alt-st-johann": "CH-3222",
+    "chastreix-sancy": null,
+    "chaux-neuve": null,
+    "chuderhusi": "CH-1212",
+    "cioss-prato": "CH-6111",
+    "claviere": null,
+    "col-de-marcieu": "FR-07",
+    "col-de-porte": "FR-07",
+    "col-de-porte-fr": "FR-07",
+    "col-de-turini-camp-d-argent": "FR-23",
+    "colline-des-bains": "FR-14",
+    "confin-san-bernardino": "CH-6211",
+    "corvatsch-furtschellas": "CH-7111",
+    "corviglia": "CH-7114",
+    "courchevel": "FR-10",
+    "crans-montana": "CH-4121",
+    "cret-du-puy": "CH-8211",
+    "crevoux": "FR-20",
+    "degersheim": "CH-9311",
+    "dent-de-vaulion-le-morez": "CH-8112",
+    "devoluy": "FR-18",
+    "diavolezza-lagalb": "CH-7112",
+    "dicki": "CH-9311",
+    "disentis": "CH-5211",
+    "domaine-alpin-du-col-d-ornon": "FR-15",
+    "domaine-autrans-meaudre": "FR-14",
+    "domaine-skiable-chamrousse": "FR-08",
+    "domaine-skiable-saint-leger-les-melezes": "FR-19",
+    "domaine-skiable-valberg": "FR-22",
+    "ebenalp-horn": "CH-3222",
+    "eggberge": "CH-2211",
+    "eigenthal": "CH-2112",
+    "elm": "CH-3113",
+    "elsigenalp": "CH-1226",
+    "engelberg-ristis-brunni": "CH-2122",
+    "engelberg-titlis": "CH-2122",
+    "engstligenalp": "CH-1227",
+    "eriz": "CH-1213",
+    "espace-cambre-d-aze": "FR-74",
+    "espace-diamant": "FR-05",
+    "espace-haute-maurienne-vanoise": "FR-11",
+    "espace-liberte": "FR-01",
+    "espace-lumiere": "FR-21",
+    "espot": "ES-CT-PA",
+    "estacion-invernal-y-de-montana-san-isidro-sector-cebolledo-y-requejines": null,
+    "estacion-invernal-y-de-montana-san-isidro-sector-riopinos": null,
+    "estacion-invernal-y-de-montana-san-isidro-sector-saliencias": null,
+    "evasion-mont-blanc": "FR-03",
+    "evolene": "CH-4122",
+    "faltschen": "CH-1231",
+    "feldis": "CH-5221",
+    "fideriser-heuberge": "CH-5122",
+    "fischenthal": "CH-9311",
+    "flumserberg": "CH-3223",
+    "foncine-le-haut": null,
+    "font-d-urle-chaud-clapier": "FR-14",
+    "font-romeu-pyrenees-2000": "FR-73",
+    "foret-blanche-vars-risoul": "FR-20",
+    "formigal": "ES-AR-04",
+    "formigueres": "FR-73",
+    "friherrenberg": "CH-2131",
+    "froideville": "CH-9111",
+    "fuentes-de-invierno": null,
+    "gahwil": "CH-9311",
+    "galibier-thabor": "FR-09",
+    "gantrisch-gurnigel": "CH-1221",
+    "gantrisch-ottenleue": "CH-1211",
+    "gantrisch-rueschegg": "CH-1211",
+    "gantrisch-selital": "CH-1211",
+    "gavarnie-gedre": "FR-66",
+    "gemsstock-andermatt": "CH-2224",
+    "gerardmer": null,
+    "ghisoni": "FR-41",
+    "ghoch": "CH-9311",
+    "gitschenen-isenthal": "CH-2212",
+    "glacier-3000": "CH-1223",
+    "gluringen": "CH-4241",
+    "gonten": "CH-3211",
+    "goule": null,
+    "goulier-neige": "FR-70",
+    "gourette": "FR-65",
+    "grachen": "CH-4221",
+    "grand-ballon": null,
+    "grand-tourmalet": "FR-66",
+    "grandvalira": "AD-01",
+    "grenchenberg": "CH-8213",
+    "greolieres-les-neiges": null,
+    "gresse-en-vercors": "FR-14",
+    "grimmialp": "CH-1228",
+    "grindelwald-first": "CH-1242",
+    "grindelwald-wengen": "CH-1242",
+    "grub-kaien": "CH-9311",
+    "grusch-danusa": "CH-5112",
+    "gspon": "CH-4221",
+    "gstaad-saanen-rougemont": "CH-1112",
+    "gstaad-wasserngrat": "CH-1222",
+    "gurnigel-bad": "CH-1211",
+    "guzet-neige": "FR-69",
+    "habkern": "CH-1213",
+    "haldi": "CH-2211",
+    "hallau": "CH-9311",
+    "hapfere": "CH-1211",
+    "hatzingen": "CH-3112",
+    "hautacam": "FR-66",
+    "heiden": "CH-9311",
+    "heiligkreuz-first": "CH-2112",
+    "heimenschwand": "CH-1212",
+    "heiti-gsteig-b-gstaad": "CH-1223",
+    "hemberg": "CH-3221",
+    "hergiswil-langmattli": "CH-2111",
+    "hirmentaz-les-haberes": "FR-01",
+    "hoch-ybrig": "CH-2132",
+    "hochwang": "CH-5122",
+    "hohe-winde": "CH-8225",
+    "hohwald-beatenberg": "CH-1213",
+    "homberg": "CH-1212",
+    "horben": "CH-9211",
+    "hornli": "CH-3221",
+    "hubeli": "CH-9211",
+    "hubelweid": "CH-1212",
+    "ibergeregg": "CH-2132",
+    "ibergeregg-handgruobi": "CH-2133",
+    "isola-2000": "FR-23",
+    "jakobshorn": "CH-5123",
+    "jaun-gastlosen": "CH-1121",
+    "jaunpass": "CH-1221",
+    "javalambre": null,
+    "jeizinen": "CH-4215",
+    "jungfraujoch-snow-fun-park": "CH-4213",
+    "kaltbrunn": "CH-3221",
+    "kandersteg": "CH-1232",
+    "kiental": "CH-1231",
+    "kinderskiparadies-la-nars": "CH-5232",
+    "klewenalp-stockhutte": "CH-2124",
+    "krinau": "CH-9311",
+    "l-abbaye": "CH-8112",
+    "l-alpe-du-grand-serre": "FR-15",
+    "l-audibergue": null,
+    "l-orient": "CH-8112",
+    "la-berra": "CH-1121",
+    "la-bresse-brabant": null,
+    "la-bresse-hohneck": null,
+    "la-bresse-lispach": null,
+    "la-cernay-blanche": null,
+    "la-chapelle-d-abondance": "FR-01",
+    "la-clusaz": "FR-02",
+    "la-colmiane": "FR-23",
+    "la-combe-saint-pierre": null,
+    "la-corbatiere": "CH-8211",
+    "la-covatilla": null,
+    "la-croix-de-bauzon": null,
+    "la-feclaz": "FR-04",
+    "la-forclaz": "CH-4123",
+    "la-forclaz-vd": "CH-1113",
+    "la-fouly": "CH-4113",
+    "la-grave": "FR-15",
+    "la-loge-des-gardes": null,
+    "la-martinaux": "CH-1114",
+    "la-molina": "ES-CT-VN",
+    "la-norma": "FR-11",
+    "la-pierre-saint-martin": "FR-64",
+    "la-pinilla": null,
+    "la-plagne": "FR-10",
+    "la-planche-des-belles-filles": null,
+    "la-poya-chamonix": "FR-03",
+    "la-quillane": "FR-73",
+    "la-robella": "CH-8114",
+    "la-rosiere": "FR-06",
+    "la-schlucht": null,
+    "la-serra": null,
+    "la-thuile-ski": null,
+    "la-trelasse": "CH-8111",
+    "laax": "CH-5124",
+    "lac-blanc": null,
+    "laguiole": null,
+    "lajoux": null,
+    "langenbruck": "CH-8215",
+    "langis-glaubenberg": "CH-2121",
+    "lantsch-lenz": "CH-5221",
+    "larche": "FR-21",
+    "lauchernalp": "CH-4211",
+    "lauenen": "CH-1222",
+    "laye": "FR-18",
+    "le-brassus": "CH-8112",
+    "le-champ-du-feu": null,
+    "le-chazelet": "FR-12",
+    "le-collet-d-allevard": "FR-08",
+    "le-frenz": null,
+    "le-grand-bornand": "FR-02",
+    "le-grand-domaine": "FR-10",
+    "le-grand-massif": "FR-01",
+    "le-grand-puy": null,
+    "le-granier": "FR-07",
+    "le-lioran": null,
+    "le-markstein": null,
+    "le-mourtis": "FR-69",
+    "le-reposoir": "FR-02",
+    "le-reposoir-chalet-neuf": "FR-02",
+    "le-revard": "FR-04",
+    "le-sauze-1400-le-super-sauze-1700": "FR-21",
+    "le-schlumpf": null,
+    "le-semnoz": "FR-04",
+    "le-tourchet-chamonix": "FR-03",
+    "leitariegos": null,
+    "lelex": null,
+    "les-7-laux": "FR-08",
+    "les-angles": "FR-73",
+    "les-arcs": "FR-06",
+    "les-breuleux": "CH-8222",
+    "les-chosalets-chamonix": "FR-03",
+    "les-contamines": "FR-03",
+    "les-coulmes": "FR-14",
+    "les-crosets-champoussin": "CH-1312",
+    "les-deux-alpes": "FR-15",
+    "les-egaux-st-hugues": "FR-07",
+    "les-entremonts": "FR-07",
+    "les-estables": null,
+    "les-fourgs": null,
+    "les-genevez": "CH-8224",
+    "les-gets-morzine": "FR-01",
+    "les-giettes": "CH-1312",
+    "les-grands-montets": "FR-03",
+    "les-houches-saint-gervais": "FR-03",
+    "les-karellis": "FR-09",
+    "les-marecottes": "CH-4111",
+    "les-menuires": "FR-10",
+    "les-monts-d-olmes": "FR-72",
+    "les-mosses": "CH-1112",
+    "les-moussieres": null,
+    "les-orres": "FR-20",
+    "les-paccots": "CH-1111",
+    "les-planards-chamonix": "FR-03",
+    "les-pleiades": "CH-1111",
+    "les-portes-du-mont-blanc": "FR-02",
+    "les-portes-du-soleil": "FR-01",
+    "les-pres-d-orvin": "CH-8213",
+    "les-prevondes": "CH-1111",
+    "les-rousses": null,
+    "les-rousses-fr": null,
+    "les-signaraux": "FR-15",
+    "les-sybelles": "FR-09",
+    "les-trois-vallees": "FR-10",
+    "leukerbad-gemmipass": "CH-4211",
+    "leukerbad-torrent": "CH-4211",
+    "leysin": "CH-1113",
+    "longchaumois-rosset": null,
+    "lourtier": "CH-4115",
+    "lus-la-jarjatte": "FR-18",
+    "luz-ardiden": "FR-66",
+    "madrisa": "CH-5111",
+    "malleray-les-orvalles": "CH-8214",
+    "maloja": "CH-7211",
+    "manzaneda": null,
+    "marbachegg": "CH-1212",
+    "masella": "ES-CT-VN",
+    "massif-des-brasses": "FR-01",
+    "mastrils": "CH-5121",
+    "mauborget": "CH-8113",
+    "mayens-de-conthey": "CH-4114",
+    "meaudre": "FR-14",
+    "megeve": "FR-03",
+    "meiringen-hasliberg": "CH-1244",
+    "melchsee-frutt": "CH-2123",
+    "menthieres": null,
+    "menthieres-fr": null,
+    "menzigen": "CH-9211",
+    "meribel": "FR-10",
+    "metabief-mont-d-or": null,
+    "mijanes-donezan": "FR-72",
+    "mijoux-la-faucille": null,
+    "minschuns": "CH-7231",
+    "mogno": "CH-6114",
+    "moleson": "CH-1121",
+    "mont-gibloux": "CH-9111",
+    "mont-saxonnex": "FR-02",
+    "mont-serein": null,
+    "montagne-de-lure": null,
+    "montagnes-de-lans": "FR-14",
+    "montclar": "FR-21",
+    "montgenevre": "FR-13",
+    "montmin-col-de-la-forclaz": "FR-02",
+    "montriond": "FR-01",
+    "morgins": "CH-1312",
+    "morlialp": "CH-2121",
+    "morzine": "FR-01",
+    "mosnang": "CH-9311",
+    "mouthe": null,
+    "mugi": "CH-3114",
+    "munster-geschinen": "CH-4243",
+    "murren-schilthorn": "CH-1233",
+    "musella-la-punt": "CH-7113",
+    "nara": "CH-6113",
+    "nax-mont-noble": "CH-4122",
+    "netschbuehl-eggiwil": "CH-1212",
+    "niederhorn": "CH-1213",
+    "noeux-les-mines-loisinord": null,
+    "nollen": "CH-2131",
+    "nollen-wuppenau": "CH-9311",
+    "oberbalmberg": "CH-8215",
+    "oberegg": "CH-3211",
+    "oberhelfenschwil": "CH-9311",
+    "oberholz-farner": "CH-9311",
+    "oberiberg": "CH-2132",
+    "obermutten": "CH-5221",
+    "obersaxen": "CH-5214",
+    "oberwangen": "CH-9311",
+    "orcieres-merlette": "FR-19",
+    "ordino-arcalis": "AD-01",
+    "orelle": "FR-10",
+    "ovronnaz": "CH-4114",
+    "pal-arinsal": "AD-02",
+    "panticosa": "ES-AR-09",
+    "pany": "CH-5111",
+    "paradiski": "FR-10",
+    "parsenn": "CH-5112",
+    "passy-plaine-joux": "FR-03",
+    "pelvoux-vallouise": "FR-16",
+    "peyragudes": "FR-67",
+    "piau-engaly": "FR-66",
+    "pizol": "CH-3224",
+    "plateau-de-retord": null,
+    "pontresina": "CH-7114",
+    "port-aine": "ES-CT-PA",
+    "port-del-comte": "ES-CT-PR",
+    "porte-puymorens": "FR-73",
+    "pra-loup-1600": "FR-21",
+    "praboure": null,
+    "pralognan-la-vanoise": "FR-10",
+    "prat-peyrot": null,
+    "prato-leventina": "CH-6115",
+    "praz-de-lys-sommand": "FR-01",
+    "puy-saint-vincent": "FR-16",
+    "queyras-aiguilles": "FR-17",
+    "queyras-arvieux": "FR-17",
+    "queyras-ceillac": "FR-17",
+    "queyras-haut-guil-abries": "FR-17",
+    "queyras-molines-saint-veran": "FR-17",
+    "rasos-de-peguera": "ES-CT-PR",
+    "raten": "CH-2131",
+    "rathvel": "CH-1122",
+    "ratzi": "CH-2211",
+    "reallon": "FR-20",
+    "realp": "CH-2223",
+    "regensberg": "CH-9211",
+    "ricken": "CH-3221",
+    "rigi": "CH-2131",
+    "rigi-scheidegg": "CH-2131",
+    "rigi-seebodenalp": "CH-2131",
+    "rinerhorn": "CH-5231",
+    "roc-d-enfer": "FR-01",
+    "rochers-de-naye": "CH-1111",
+    "rohrenmoos": "CH-9211",
+    "romme": "FR-02",
+    "rossberg-oberwil": "CH-1221",
+    "rosswald": "CH-4231",
+    "rothwald": "CH-4231",
+    "roubion-les-buisses": "FR-22",
+    "runal-pera-trun": "CH-5124",
+    "saanenmoser-zweisimmen": "CH-1222",
+    "saas-almagell-furggstalden-heidbodme": "CH-4223",
+    "saas-balen": "CH-4223",
+    "saas-fee": "CH-4223",
+    "saas-grund": "CH-4223",
+    "saint-cergue": "CH-8111",
+    "saint-francois-longchamp": "FR-10",
+    "saint-george": "CH-8111",
+    "saint-hilaire-du-touvet": "FR-07",
+    "saint-lary": "FR-67",
+    "saint-luc-chandolin": "CH-4124",
+    "saint-maurice-sur-moselle": null,
+    "saint-nizier-du-moucherotte": "FR-14",
+    "saint-pierre-de-chartreuse": "FR-07",
+    "sainte-anne-la-condamine": "FR-21",
+    "sainte-croix-les-rasses": "CH-8113",
+    "sainte-foy-tarentaise": "FR-06",
+    "san-bernardino-pian-cales": "CH-6211",
+    "santa-ines": null,
+    "sappey-en-chartreuse": "FR-07",
+    "sarn-heinzenberg": "CH-5221",
+    "sattel-hochstuckli": "CH-2131",
+    "sattelegg": "CH-2132",
+    "savognin": "CH-5232",
+    "schafbuel": "CH-9311",
+    "schafmatt": "CH-8227",
+    "schatzalp-strela": "CH-5123",
+    "schilt": "CH-3111",
+    "schindelberg-linden": "CH-1212",
+    "schnabelsberg-einsiedeln": "CH-2131",
+    "schupfheim": "CH-2112",
+    "schwarzsee": "CH-1121",
+    "schwellbrunn": "CH-9311",
+    "schwengimatt": "CH-8215",
+    "scuol-motta-naluns": "CH-7124",
+    "seewis": "CH-5111",
+    "selfranga": "CH-5112",
+    "serre-chevalier": "FR-16",
+    "serre-eyraud": "FR-19",
+    "sierra-nevada": null,
+    "sigriswil-schwanden": "CH-1213",
+    "site-du-meix-musy": null,
+    "sitzberg": "CH-9311",
+    "skiarena-andermatt-sedrun": "CH-5211",
+    "skilift-brunni": "CH-2132",
+    "snoword-snowhall": null,
+    "sommartel-le-locle": "CH-8221",
+    "sorenberg": "CH-2121",
+    "speicher": "CH-9311",
+    "spitze": "CH-9311",
+    "splugen-tambo": "CH-5223",
+    "springenboden": "CH-1228",
+    "st-antonien": "CH-5111",
+    "st-margrethenberg": "CH-3224",
+    "stade-de-neige-du-col-du-feu": "FR-01",
+    "stade-des-neiges-du-barioz": "FR-08",
+    "station-d-asco-stagnu": "FR-40",
+    "station-d-entre-les-fourgs": null,
+    "station-de-ski-bleymard-mont-lozere": null,
+    "station-de-ski-de-brameloup": null,
+    "station-de-ski-du-schnepfenried": null,
+    "station-du-col-de-rousset": "FR-14",
+    "steg": "CH-9311",
+    "sternenberg": "CH-9311",
+    "stoos": "CH-2133",
+    "super-besse": null,
+    "superbagneres": "FR-68",
+    "tannenberg": "CH-9311",
+    "tarasp": "CH-7123",
+    "tavascan": "ES-CT-PA",
+    "tenna": "CH-5214",
+    "terre-ronde": null,
+    "terre-ronde-la-praille": null,
+    "thanner-hubel": null,
+    "thollon-les-memises": "FR-01",
+    "tignes-val-d-isere": "FR-06",
+    "torgon": "CH-1311",
+    "tramelan": "CH-8214",
+    "tschappina-heinzenberg": "CH-5222",
+    "tschiertschen": "CH-5122",
+    "unterbach-eischoll": "CH-4221",
+    "urnasch": "CH-3211",
+    "val-cenis": "FR-11",
+    "val-d-allos-la-foux": "FR-22",
+    "val-d-allos-le-seignus": "FR-22",
+    "val-d-ese": "FR-41",
+    "val-louron": "FR-67",
+    "val-thorens": "FR-10",
+    "val-thorens-orelle": "FR-10",
+    "valdelinares": null,
+    "valdesqui": "ES-GU",
+    "valdezcaray": null,
+    "valfrejus": "FR-11",
+    "valgrande-pajares": null,
+    "vall-de-nuria": "ES-CT-TF",
+    "vallter-2000": "ES-CT-TF",
+    "valmorel": "FR-10",
+    "vals": "CH-5216",
+    "valtgeva-druni-kidsarena": "CH-5211",
+    "vercorin": "CH-4122",
+    "vergio": "FR-40",
+    "vicheres-bavon": "CH-4113",
+    "villard-de-lans-correncon": "FR-14",
+    "villars-gryon-les-diablerets": "CH-1114",
+    "visperterminen": "CH-4221",
+    "vormaine": "FR-03",
+    "wagital": "CH-2132",
+    "walterswil": "CH-9211",
+    "wasen": "CH-9211",
+    "wildhaus": "CH-3222",
+    "wilern": "CH-4242",
+    "wiriehorn": "CH-1228",
+    "wirzweli": "CH-2124",
+    "wispile-gstaad": "CH-1222",
+    "wolzenalp": "CH-3221",
+    "xonrupt-longemer": null,
+    "zermatt-breuil-cervinia": "CH-4224",
+    "zinal-grimentz": "CH-4124",
+    "zipfel": "CH-2132",
+    "zuoz": "CH-7113"
+  },
+  "regions": {
+    "AD-01": {
+      "fr": "North Zone",
+      "en": "North Zone",
+      "es": "Zona norte"
+    },
+    "AD-02": {
+      "fr": "Center Area",
+      "en": "Center Area",
+      "es": "Área central"
+    },
+    "CH-1111": {
+      "fr": "Waadtländer Voralpen",
+      "en": "Waadtländer Voralpen",
+      "es": "Waadtländer Voralpen"
+    },
+    "CH-1112": {
+      "fr": "Pays d'Enhaut",
+      "en": "Pays d'Enhaut",
+      "es": "Pays d'Enhaut"
+    },
+    "CH-1113": {
+      "fr": "Aigle-Leysin",
+      "en": "Aigle-Leysin",
+      "es": "Aigle-Leysin"
+    },
+    "CH-1114": {
+      "fr": "Bex-Villars",
+      "en": "Bex-Villars",
+      "es": "Bex-Villars"
+    },
+    "CH-1121": {
+      "fr": "Jaun",
+      "en": "Jaun",
+      "es": "Jaun"
+    },
+    "CH-1122": {
+      "fr": "Gruyère",
+      "en": "Gruyère",
+      "es": "Gruyère"
+    },
+    "CH-1211": {
+      "fr": "westliche Berner Voralpen",
+      "en": "westliche Berner Voralpen",
+      "es": "westliche Berner Voralpen"
+    },
+    "CH-1212": {
+      "fr": "östliche Berner Voralpen",
+      "en": "östliche Berner Voralpen",
+      "es": "östliche Berner Voralpen"
+    },
+    "CH-1213": {
+      "fr": "Hohgant",
+      "en": "Hohgant",
+      "es": "Hohgant"
+    },
+    "CH-1221": {
+      "fr": "Niedersimmental",
+      "en": "Niedersimmental",
+      "es": "Niedersimmental"
+    },
+    "CH-1222": {
+      "fr": "Gstaad",
+      "en": "Gstaad",
+      "es": "Gstaad"
+    },
+    "CH-1223": {
+      "fr": "Wildhorn",
+      "en": "Wildhorn",
+      "es": "Wildhorn"
+    },
+    "CH-1224": {
+      "fr": "Lenk",
+      "en": "Lenk",
+      "es": "Lenk"
+    },
+    "CH-1226": {
+      "fr": "Adelboden",
+      "en": "Adelboden",
+      "es": "Adelboden"
+    },
+    "CH-1227": {
+      "fr": "Engstligen",
+      "en": "Engstligen",
+      "es": "Engstligen"
+    },
+    "CH-1228": {
+      "fr": "Obersimmental",
+      "en": "Obersimmental",
+      "es": "Obersimmental"
+    },
+    "CH-1231": {
+      "fr": "Kandersteg",
+      "en": "Kandersteg",
+      "es": "Kandersteg"
+    },
+    "CH-1232": {
+      "fr": "Blüemlisalp",
+      "en": "Blüemlisalp",
+      "es": "Blüemlisalp"
+    },
+    "CH-1233": {
+      "fr": "Lauterbrunnen",
+      "en": "Lauterbrunnen",
+      "es": "Lauterbrunnen"
+    },
+    "CH-1241": {
+      "fr": "Brienz-Interlaken",
+      "en": "Brienz-Interlaken",
+      "es": "Brienz-Interlaken"
+    },
+    "CH-1242": {
+      "fr": "Grindelwald",
+      "en": "Grindelwald",
+      "es": "Grindelwald"
+    },
+    "CH-1244": {
+      "fr": "Hasliberg - Rosenlaui",
+      "en": "Hasliberg - Rosenlaui",
+      "es": "Hasliberg - Rosenlaui"
+    },
+    "CH-1311": {
+      "fr": "Vouvry",
+      "en": "Vouvry",
+      "es": "Vouvry"
+    },
+    "CH-1312": {
+      "fr": "Monthey-Val d'Illiez",
+      "en": "Monthey-Val d'Illiez",
+      "es": "Monthey-Val d'Illiez"
+    },
+    "CH-2111": {
+      "fr": "Pilatus",
+      "en": "Pilatus",
+      "es": "Pilatus"
+    },
+    "CH-2112": {
+      "fr": "Schwarzenberg",
+      "en": "Schwarzenberg",
+      "es": "Schwarzenberg"
+    },
+    "CH-2121": {
+      "fr": "Glaubenberg",
+      "en": "Glaubenberg",
+      "es": "Glaubenberg"
+    },
+    "CH-2122": {
+      "fr": "Engelberg",
+      "en": "Engelberg",
+      "es": "Engelberg"
+    },
+    "CH-2123": {
+      "fr": "Melchtal",
+      "en": "Melchtal",
+      "es": "Melchtal"
+    },
+    "CH-2124": {
+      "fr": "Gersau",
+      "en": "Gersau",
+      "es": "Gersau"
+    },
+    "CH-2131": {
+      "fr": "Rothenthurm",
+      "en": "Rothenthurm",
+      "es": "Rothenthurm"
+    },
+    "CH-2132": {
+      "fr": "Ybrig",
+      "en": "Ybrig",
+      "es": "Ybrig"
+    },
+    "CH-2133": {
+      "fr": "Stoos",
+      "en": "Stoos",
+      "es": "Stoos"
+    },
+    "CH-2211": {
+      "fr": "Schächental",
+      "en": "Schächental",
+      "es": "Schächental"
+    },
+    "CH-2212": {
+      "fr": "Uri Rot Stock",
+      "en": "Uri Rot Stock",
+      "es": "Uri Rot Stock"
+    },
+    "CH-2223": {
+      "fr": "nördliches Urseren",
+      "en": "nördliches Urseren",
+      "es": "nördliches Urseren"
+    },
+    "CH-2224": {
+      "fr": "südliches Urseren",
+      "en": "südliches Urseren",
+      "es": "südliches Urseren"
+    },
+    "CH-3111": {
+      "fr": "Glarus Nord",
+      "en": "Glarus Nord",
+      "es": "Glarus Nord"
+    },
+    "CH-3112": {
+      "fr": "Glarus Süd-Grosstal",
+      "en": "Glarus Süd-Grosstal",
+      "es": "Glarus Süd-Grosstal"
+    },
+    "CH-3113": {
+      "fr": "Glarus Süd-Sernftal",
+      "en": "Glarus Süd-Sernftal",
+      "es": "Glarus Süd-Sernftal"
+    },
+    "CH-3114": {
+      "fr": "Glarus Mitte",
+      "en": "Glarus Mitte",
+      "es": "Glarus Mitte"
+    },
+    "CH-3211": {
+      "fr": "Appenzeller Alpen",
+      "en": "Appenzeller Alpen",
+      "es": "Appenzeller Alpen"
+    },
+    "CH-3221": {
+      "fr": "Toggenburg",
+      "en": "Toggenburg",
+      "es": "Toggenburg"
+    },
+    "CH-3222": {
+      "fr": "Alpstein - Alvier",
+      "en": "Alpstein - Alvier",
+      "es": "Alpstein - Alvier"
+    },
+    "CH-3223": {
+      "fr": "Flumserberg",
+      "en": "Flumserberg",
+      "es": "Flumserberg"
+    },
+    "CH-3224": {
+      "fr": "Sarganserland",
+      "en": "Sarganserland",
+      "es": "Sarganserland"
+    },
+    "CH-4111": {
+      "fr": "Emosson",
+      "en": "Emosson",
+      "es": "Emosson"
+    },
+    "CH-4113": {
+      "fr": "Val d'Entremont-Val Ferret",
+      "en": "Val d'Entremont-Val Ferret",
+      "es": "Val d'Entremont-Val Ferret"
+    },
+    "CH-4114": {
+      "fr": "Conthey-Fully",
+      "en": "Conthey-Fully",
+      "es": "Conthey-Fully"
+    },
+    "CH-4115": {
+      "fr": "Martigny-Verbier",
+      "en": "Martigny-Verbier",
+      "es": "Martigny-Verbier"
+    },
+    "CH-4121": {
+      "fr": "Montana",
+      "en": "Montana",
+      "es": "Montana"
+    },
+    "CH-4122": {
+      "fr": "Val d'Hérens",
+      "en": "Val d'Hérens",
+      "es": "Val d'Hérens"
+    },
+    "CH-4123": {
+      "fr": "Arolla",
+      "en": "Arolla",
+      "es": "Arolla"
+    },
+    "CH-4124": {
+      "fr": "Val d'Anniviers",
+      "en": "Val d'Anniviers",
+      "es": "Val d'Anniviers"
+    },
+    "CH-4211": {
+      "fr": "Leukerbad - Lötschental",
+      "en": "Leukerbad - Lötschental",
+      "es": "Leukerbad - Lötschental"
+    },
+    "CH-4213": {
+      "fr": "Konkordia Gebiet",
+      "en": "Konkordia Gebiet",
+      "es": "Konkordia Gebiet"
+    },
+    "CH-4214": {
+      "fr": "Riederalp",
+      "en": "Riederalp",
+      "es": "Riederalp"
+    },
+    "CH-4215": {
+      "fr": "Leuk",
+      "en": "Leuk",
+      "es": "Leuk"
+    },
+    "CH-4221": {
+      "fr": "untere Vispertäler",
+      "en": "untere Vispertäler",
+      "es": "untere Vispertäler"
+    },
+    "CH-4223": {
+      "fr": "Saas Fee",
+      "en": "Saas Fee",
+      "es": "Saas Fee"
+    },
+    "CH-4224": {
+      "fr": "Monte Rosa",
+      "en": "Monte Rosa",
+      "es": "Monte Rosa"
+    },
+    "CH-4231": {
+      "fr": "nördliches Simplon Gebiet",
+      "en": "nördliches Simplon Gebiet",
+      "es": "nördliches Simplon Gebiet"
+    },
+    "CH-4241": {
+      "fr": "Reckingen",
+      "en": "Reckingen",
+      "es": "Reckingen"
+    },
+    "CH-4242": {
+      "fr": "Binntal",
+      "en": "Binntal",
+      "es": "Binntal"
+    },
+    "CH-4243": {
+      "fr": "nördliches Obergoms",
+      "en": "nördliches Obergoms",
+      "es": "nördliches Obergoms"
+    },
+    "CH-5111": {
+      "fr": "nördliches Prättigau",
+      "en": "nördliches Prättigau",
+      "es": "nördliches Prättigau"
+    },
+    "CH-5112": {
+      "fr": "südliches Prättigau",
+      "en": "südliches Prättigau",
+      "es": "südliches Prättigau"
+    },
+    "CH-5121": {
+      "fr": "Calanda",
+      "en": "Calanda",
+      "es": "Calanda"
+    },
+    "CH-5122": {
+      "fr": "Schanfigg",
+      "en": "Schanfigg",
+      "es": "Schanfigg"
+    },
+    "CH-5123": {
+      "fr": "Davos",
+      "en": "Davos",
+      "es": "Davos"
+    },
+    "CH-5124": {
+      "fr": "Flims",
+      "en": "Flims",
+      "es": "Flims"
+    },
+    "CH-5211": {
+      "fr": "nördliches Tujetsch",
+      "en": "nördliches Tujetsch",
+      "es": "nördliches Tujetsch"
+    },
+    "CH-5214": {
+      "fr": "Obersaxen - Safiental",
+      "en": "Obersaxen - Safiental",
+      "es": "Obersaxen - Safiental"
+    },
+    "CH-5216": {
+      "fr": "Zervreila",
+      "en": "Zervreila",
+      "es": "Zervreila"
+    },
+    "CH-5221": {
+      "fr": "Domleschg - Lenzerheide",
+      "en": "Domleschg - Lenzerheide",
+      "es": "Domleschg - Lenzerheide"
+    },
+    "CH-5222": {
+      "fr": "Schams",
+      "en": "Schams",
+      "es": "Schams"
+    },
+    "CH-5223": {
+      "fr": "Rheinwald",
+      "en": "Rheinwald",
+      "es": "Rheinwald"
+    },
+    "CH-5231": {
+      "fr": "Albulatal",
+      "en": "Albulatal",
+      "es": "Albulatal"
+    },
+    "CH-5232": {
+      "fr": "Savognin",
+      "en": "Savognin",
+      "es": "Savognin"
+    },
+    "CH-5233": {
+      "fr": "Avers",
+      "en": "Avers",
+      "es": "Avers"
+    },
+    "CH-5234": {
+      "fr": "Bivio",
+      "en": "Bivio",
+      "es": "Bivio"
+    },
+    "CH-6111": {
+      "fr": "Bedrettotal",
+      "en": "Bedrettotal",
+      "es": "Bedrettotal"
+    },
+    "CH-6112": {
+      "fr": "obere Leventina",
+      "en": "obere Leventina",
+      "es": "obere Leventina"
+    },
+    "CH-6113": {
+      "fr": "Bleniotal",
+      "en": "Bleniotal",
+      "es": "Bleniotal"
+    },
+    "CH-6114": {
+      "fr": "obere Maggiatäler",
+      "en": "obere Maggiatäler",
+      "es": "obere Maggiatäler"
+    },
+    "CH-6115": {
+      "fr": "untere Leventina",
+      "en": "untere Leventina",
+      "es": "untere Leventina"
+    },
+    "CH-6131": {
+      "fr": "Luganese",
+      "en": "Luganese",
+      "es": "Luganese"
+    },
+    "CH-6211": {
+      "fr": "alto Moesano",
+      "en": "alto Moesano",
+      "es": "alto Moesano"
+    },
+    "CH-7111": {
+      "fr": "Corvatsch",
+      "en": "Corvatsch",
+      "es": "Corvatsch"
+    },
+    "CH-7112": {
+      "fr": "Bernina",
+      "en": "Bernina",
+      "es": "Bernina"
+    },
+    "CH-7113": {
+      "fr": "Zuoz",
+      "en": "Zuoz",
+      "es": "Zuoz"
+    },
+    "CH-7114": {
+      "fr": "St. Moritz",
+      "en": "St. Moritz",
+      "es": "St. Moritz"
+    },
+    "CH-7123": {
+      "fr": "Sur Tasna",
+      "en": "Sur Tasna",
+      "es": "Sur Tasna"
+    },
+    "CH-7124": {
+      "fr": "Val Suot",
+      "en": "Val Suot",
+      "es": "Val Suot"
+    },
+    "CH-7211": {
+      "fr": "Bergell",
+      "en": "Bergell",
+      "es": "Bergell"
+    },
+    "CH-7231": {
+      "fr": "Münstertal",
+      "en": "Münstertal",
+      "es": "Münstertal"
+    },
+    "CH-8111": {
+      "fr": "Saint-Cergue",
+      "en": "Saint-Cergue",
+      "es": "Saint-Cergue"
+    },
+    "CH-8112": {
+      "fr": "Vallée de Joux",
+      "en": "Vallée de Joux",
+      "es": "Vallée de Joux"
+    },
+    "CH-8113": {
+      "fr": "Yverdon - Bevaix",
+      "en": "Yverdon - Bevaix",
+      "es": "Yverdon - Bevaix"
+    },
+    "CH-8114": {
+      "fr": "Val de Travers",
+      "en": "Val de Travers",
+      "es": "Val de Travers"
+    },
+    "CH-8211": {
+      "fr": "Val de Ruz - Colombier",
+      "en": "Val de Ruz - Colombier",
+      "es": "Val de Ruz - Colombier"
+    },
+    "CH-8213": {
+      "fr": "Vallon de Saint-Imier",
+      "en": "Vallon de Saint-Imier",
+      "es": "Vallon de Saint-Imier"
+    },
+    "CH-8214": {
+      "fr": "Moutier - Tavannes",
+      "en": "Moutier - Tavannes",
+      "es": "Moutier - Tavannes"
+    },
+    "CH-8215": {
+      "fr": "Thal",
+      "en": "Thal",
+      "es": "Thal"
+    },
+    "CH-8221": {
+      "fr": "La Chaux-de-Fonds - Le Locle",
+      "en": "La Chaux-de-Fonds - Le Locle",
+      "es": "La Chaux-de-Fonds - Le Locle"
+    },
+    "CH-8222": {
+      "fr": "Franches-Montagnes",
+      "en": "Franches-Montagnes",
+      "es": "Franches-Montagnes"
+    },
+    "CH-8224": {
+      "fr": "Delsberg– Bellelay",
+      "en": "Delsberg– Bellelay",
+      "es": "Delsberg– Bellelay"
+    },
+    "CH-8225": {
+      "fr": "Laufental",
+      "en": "Laufental",
+      "es": "Laufental"
+    },
+    "CH-8227": {
+      "fr": "Oberes Baselbiet",
+      "en": "Oberes Baselbiet",
+      "es": "Oberes Baselbiet"
+    },
+    "CH-9111": {
+      "fr": "westliches Mittelland",
+      "en": "westliches Mittelland",
+      "es": "westliches Mittelland"
+    },
+    "CH-9211": {
+      "fr": "zentrales Mittelland",
+      "en": "zentrales Mittelland",
+      "es": "zentrales Mittelland"
+    },
+    "CH-9311": {
+      "fr": "östliches Mittelland",
+      "en": "östliches Mittelland",
+      "es": "östliches Mittelland"
+    },
+    "ES-AR-03": {
+      "fr": "Aspe-Somport",
+      "en": "Aspe-Somport",
+      "es": "Aspe-Somport"
+    },
+    "ES-AR-04": {
+      "fr": "Canal Roya-Portalet",
+      "en": "Canal Roya-Portalet",
+      "es": "Canal Roya-Portalet"
+    },
+    "ES-AR-09": {
+      "fr": "Tendeñera-Cotefablo",
+      "en": "Tendeñera-Cotefablo",
+      "es": "Tendeñera-Cotefablo"
+    },
+    "ES-AR-19": {
+      "fr": "Cerler-Castanesa",
+      "en": "Cerler-Castanesa",
+      "es": "Cerler-Castanesa"
+    },
+    "ES-CL": {
+      "fr": "Sierras del Cordel y Peña Labra",
+      "en": "Sierras del Cordel y Peña Labra",
+      "es": "Sierras del Cordel y Peña Labra"
+    },
+    "ES-CT-L-01": {
+      "fr": "Nord et centre d'Aran",
+      "en": "North and center of Aran",
+      "es": "Norte y centro de Aran"
+    },
+    "ES-CT-PA": {
+      "fr": "Pallaresa",
+      "en": "Pallaresa",
+      "es": "Pallaresa"
+    },
+    "ES-CT-PR": {
+      "fr": "Prepirineu",
+      "en": "Prepirineu",
+      "es": "Prepirineu"
+    },
+    "ES-CT-RF": {
+      "fr": "Ribagorçana - Vall Fosca",
+      "en": "Ribagorçana - Vall Fosca",
+      "es": "Ribagorçana - Vall Fosca"
+    },
+    "ES-CT-TF": {
+      "fr": "Ter - Freser",
+      "en": "Ter - Freser",
+      "es": "Ter - Freser"
+    },
+    "ES-CT-VN": {
+      "fr": "Vessant Nord del Cadí-Moixeró",
+      "en": "Vessant Nord del Cadí-Moixeró",
+      "es": "Vessant Nord del Cadí-Moixeró"
+    },
+    "ES-GU": {
+      "fr": "Parque Nacional de la Sierra de Guadarrama",
+      "en": "Parque Nacional de la Sierra de Guadarrama",
+      "es": "Parque Nacional de la Sierra de Guadarrama"
+    },
+    "FR-01": {
+      "fr": "Chablais",
+      "en": "Chablais",
+      "es": "Chablais"
+    },
+    "FR-02": {
+      "fr": "Aravis",
+      "en": "Aravis",
+      "es": "Aravis"
+    },
+    "FR-03": {
+      "fr": "Mont-Blanc",
+      "en": "Mont-Blanc",
+      "es": "Mont-Blanc"
+    },
+    "FR-04": {
+      "fr": "Bauges",
+      "en": "Bauges",
+      "es": "Bauges"
+    },
+    "FR-05": {
+      "fr": "Beaufortain",
+      "en": "Beaufortain",
+      "es": "Beaufortain"
+    },
+    "FR-06": {
+      "fr": "Haute-Tarentaise",
+      "en": "Haute-Tarentaise",
+      "es": "Haute-Tarentaise"
+    },
+    "FR-07": {
+      "fr": "Chartreuse",
+      "en": "Chartreuse",
+      "es": "Chartreuse"
+    },
+    "FR-08": {
+      "fr": "Belledonne",
+      "en": "Belledonne",
+      "es": "Belledonne"
+    },
+    "FR-09": {
+      "fr": "Maurienne",
+      "en": "Maurienne",
+      "es": "Maurienne"
+    },
+    "FR-10": {
+      "fr": "Vanoise",
+      "en": "Vanoise",
+      "es": "Vanoise"
+    },
+    "FR-11": {
+      "fr": "Haute-Maurienne",
+      "en": "Haute-Maurienne",
+      "es": "Haute-Maurienne"
+    },
+    "FR-12": {
+      "fr": "Grandes-Rousses",
+      "en": "Grandes-Rousses",
+      "es": "Grandes-Rousses"
+    },
+    "FR-13": {
+      "fr": "Thabor",
+      "en": "Thabor",
+      "es": "Thabor"
+    },
+    "FR-14": {
+      "fr": "Vercors",
+      "en": "Vercors",
+      "es": "Vercors"
+    },
+    "FR-15": {
+      "fr": "Oisans",
+      "en": "Oisans",
+      "es": "Oisans"
+    },
+    "FR-16": {
+      "fr": "Pelvoux",
+      "en": "Pelvoux",
+      "es": "Pelvoux"
+    },
+    "FR-17": {
+      "fr": "Queyras",
+      "en": "Queyras",
+      "es": "Queyras"
+    },
+    "FR-18": {
+      "fr": "Devoluy",
+      "en": "Devoluy",
+      "es": "Devoluy"
+    },
+    "FR-19": {
+      "fr": "Champsaur",
+      "en": "Champsaur",
+      "es": "Champsaur"
+    },
+    "FR-20": {
+      "fr": "Embrunals-Parpaillon",
+      "en": "Embrunals-Parpaillon",
+      "es": "Embrunals-Parpaillon"
+    },
+    "FR-21": {
+      "fr": "Ubaye",
+      "en": "Ubaye",
+      "es": "Ubaye"
+    },
+    "FR-22": {
+      "fr": "Haut-Var/Haut-Verdon",
+      "en": "Haut-Var/Haut-Verdon",
+      "es": "Haut-Var/Haut-Verdon"
+    },
+    "FR-23": {
+      "fr": "Mercantour",
+      "en": "Mercantour",
+      "es": "Mercantour"
+    },
+    "FR-40": {
+      "fr": "Cinto-Rotondo",
+      "en": "Cinto-Rotondo",
+      "es": "Cinto-Rotondo"
+    },
+    "FR-41": {
+      "fr": "Renoso-Incudine",
+      "en": "Renoso-Incudine",
+      "es": "Renoso-Incudine"
+    },
+    "FR-64": {
+      "fr": "Pays-Basque",
+      "en": "Pays-Basque",
+      "es": "Pays-Basque"
+    },
+    "FR-65": {
+      "fr": "Aspe-Ossau",
+      "en": "Aspe-Ossau",
+      "es": "Aspe-Ossau"
+    },
+    "FR-66": {
+      "fr": "Haute-Bigorre",
+      "en": "Haute-Bigorre",
+      "es": "Haute-Bigorre"
+    },
+    "FR-67": {
+      "fr": "Aure-Louron",
+      "en": "Aure-Louron",
+      "es": "Aure-Louron"
+    },
+    "FR-68": {
+      "fr": "Louchonnais",
+      "en": "Louchonnais",
+      "es": "Louchonnais"
+    },
+    "FR-69": {
+      "fr": "Couserans",
+      "en": "Couserans",
+      "es": "Couserans"
+    },
+    "FR-70": {
+      "fr": "Haute-Ariege",
+      "en": "Haute-Ariege",
+      "es": "Haute-Ariege"
+    },
+    "FR-72": {
+      "fr": "Orlu St Barthelemy",
+      "en": "Orlu St Barthelemy",
+      "es": "Orlu St Barthelemy"
+    },
+    "FR-73": {
+      "fr": "Capcir-Puymorens",
+      "en": "Capcir-Puymorens",
+      "es": "Capcir-Puymorens"
+    },
+    "FR-74": {
+      "fr": "Cerdagne-Canigou",
+      "en": "Cerdagne-Canigou",
+      "es": "Cerdagne-Canigou"
+    }
+  }
+}

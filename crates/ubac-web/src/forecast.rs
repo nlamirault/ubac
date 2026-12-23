@@ -76,7 +76,8 @@ pub(crate) const SNOWY_DAY_CM: f64 = 0.5;
 pub(crate) const BUCKET_BINDING: &str = "ubac_forecasts";
 
 /// Where the forecasts a pass stored are read from. A key of the pass names an object of the
-/// bucket or a file of the directory: `bulletins.json` and `stations/{slug}.json`.
+/// bucket or a file of the directory: `bulletins.json` and `stations/{slug}.json`, and the
+/// ratings of the avalanche pass, `avalanche/{source}.json`.
 #[derive(Clone, Debug, Default)]
 pub enum ForecastFiles {
     /// Nowhere: the site has no forecast. For the tests of the pages that need none.

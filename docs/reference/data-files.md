@@ -14,6 +14,9 @@ The files of `data/`, which are committed, and of `.cache/`, which git ignores.
 | `data/snow-sensors.json`                           | `make snow-sensors`      | `ubac-measures`                                | the sensors near each station                   |
 | `.cache/openskidata/`                              | the generator            | no                                             | the OpenSkiData dump and its markers            |
 | `.cache/domains/{slug}.json`                       | `make domains-catalogue` | no                                             | the domain of every station of the catalogue    |
+| `data/avalanche-areas.json`                        | `make avalanche-areas`   | `ubac-avalanche`                               | the EAWS micro-region of each station           |
+| `.cache/eaws-regions/{tag}/`                       | `make avalanche-areas`   | no                                             | the shapes and names of the micro-regions       |
+| `.cache/forecasts/avalanche/{source}.json`         | `make avalanche`         | no                                             | the avalanche ratings of a source               |
 
 On this branch `CATALOGUES` holds `data/stations/fr.json`, `data/stations/ad.json`, `data/stations/es.json` and
 `data/stations/ch.json`: France, Andorra, Spain and Switzerland.
@@ -138,6 +141,37 @@ Example, the start of `data/domains/gourette.json`:
 {"km":{"novice":4.499,"easy":9.921,"intermediate":12.817,"advanced":2.292,"autre":0.013,"remontee":8.276},"skimap":"863","bottom_m":1353,"top_m":2455,"lifts":12,"dump_built_at":"2026-12-16T23:43:57.227Z","ways":[
 ```
 
+## Avalanche areas
+
+`data/avalanche-areas.json` is one object, written by `make avalanche-areas` from the shapes of `eaws/eaws-regions`
+at the tag it names. An unknown member is refused.
+
+| Member         | Type   | Content                                                                                    |
+| -------------- | ------ | ------------------------------------------------------------------------------------------ |
+| `eaws_regions` | string | the tag of `eaws/eaws-regions` the shapes and the names were read from                     |
+| `stations`     | object | each slug of the catalogue, and the id of the micro-region it lies in, or `null` for none  |
+| `regions`      | object | each micro-region of a station, and its names: `fr`, `en`, `es`                            |
+
+Every station of `STATIONS` is in `stations`, and no other: a test fails until the file is written again after a
+change of the catalogue. [Avalanche danger](../explanation/avalanche.md) explains how a station finds its area.
+
+```json
+{
+  "eaws_regions": "v9.7.1",
+  "stations": {
+    "arosa-lenzerheide": "CH-5221",
+    "les-rousses": null
+  },
+  "regions": {
+    "CH-5221": {
+      "fr": "Domleschg - Lenzerheide",
+      "en": "Domleschg - Lenzerheide",
+      "es": "Domleschg - Lenzerheide"
+    }
+  }
+}
+```
+
 ## Snow sensors
 
 `data/snow-sensors.json` holds the sensors of the networks whose measures a resort page shows, and the sensors of
@@ -203,6 +237,7 @@ The dump is read at `https://tiles.openskimap.org/geojson`, and its build time i
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------- |
 | `data/domains/`, `data/stations/`, `data/slugs.json`             | [Open Database License](https://opendatacommons.org/licenses/odbl/) | © OpenStreetMap contributors, OpenSkiMap.org, Skimap.org |
 | `data/pays.json`, `data/countries-*.json`, `data/regions-*.json` | [Unicode License v3](https://www.unicode.org/license.txt)           | © Unicode, Inc.                                          |
+| `data/avalanche-areas.json`: the micro-regions and their names   | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)       | none asked; the site names EAWS on its About page        |
 | `data/snow-sensors.json`                                         | Licence Ouverte 2.0, CC BY 4.0, CC0 1.0                             | the networks: see [Snow sensors](#snow-sensors)          |
 | the rest of the repository                                       | Apache License 2.0                                                  |                                                          |
 
@@ -210,4 +245,5 @@ The dump is read at `https://tiles.openskimap.org/geojson`, and its build time i
 
 - [Refresh the ski domains](../how-to/refresh-ski-domains.md)
 - [Ski domains](../explanation/ski-domains.md)
+- [Avalanche danger](../explanation/avalanche.md)
 - [Measured snow](../explanation/measured-snow.md)

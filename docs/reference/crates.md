@@ -3,13 +3,14 @@
 The repository is a Cargo workspace of five crates, under `crates/`. They share one version, set in the root
 `Cargo.toml`.
 
-| Crate              | Kind                                         | Targets                                    | Depends on                                    |
-| ------------------ | -------------------------------------------- | ------------------------------------------ | --------------------------------------------- |
-| `ubac-core`        | library                                      | native and wasm32                          | none of the others                            |
-| `ubac-forecast`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                                   |
-| `ubac-measures`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                                   |
-| `ubac-openskidata` | library and binary                           | native only                                | `ubac-core`                                   |
-| `ubac-web`         | library (`cdylib`, `rlib`) and binary `ubac` | native and wasm32                          | `ubac-core`, `ubac-forecast`, `ubac-measures` |
+| Crate              | Kind                                         | Targets                                    | Depends on                                                      |
+| ------------------ | -------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------- |
+| `ubac-core`        | library                                      | native and wasm32                          | none of the others                                              |
+| `ubac-forecast`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                                                     |
+| `ubac-avalanche`   | library and binary                           | library: native and wasm32; binary: native | `ubac-core`, `ubac-forecast`                                    |
+| `ubac-measures`    | library and binary                           | library: native and wasm32; binary: native | `ubac-core`                                                     |
+| `ubac-openskidata` | library and binary                           | native only                                | `ubac-core`                                                     |
+| `ubac-web`         | library (`cdylib`, `rlib`) and binary `ubac` | native and wasm32                          | `ubac-core`, `ubac-forecast`, `ubac-avalanche`, `ubac-measures` |
 
 ## `ubac-core`
 
@@ -43,6 +44,29 @@ of every station. Its library opens no socket and no file: the caller gives it t
 
 The binary `ubac-forecast` runs a pass over every station and writes `.cache/forecasts/`: `make forecasts`. The
 Worker runs the same pass from its `scheduled` entry point, over the stations the Cron Trigger that fired asks.
+
+## `ubac-avalanche`
+
+The avalanche danger level of the day: the area of each station, and the pass that fetches the bulletins. Its library
+opens no socket and no file: a pass takes the `Services` of `ubac-forecast`.
+
+| Item                                 | Role                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `Level`                              | the five levels of the European scale; a region not rated has none                         |
+| `Source`                             | the services read, the SLF and Lauegi: URL, regions, key, credit, page of the bulletin     |
+| `Ratings`, `RegionRating`            | the stored ratings of a source, `avalanche/{source}.json`, and the reading of a region now |
+| `pass::run`                          | one pass over the sources given; returns a `PassReport` with what failed                   |
+| `areas::AREAS`, `areas::area_of`     | the micro-region of each station and its names, from `data/avalanche-areas.json`           |
+| `shapes::read_shapes`, `build_areas` | the shapes of the micro-regions and the area of each station read from them                |
+
+The binary `ubac-avalanche` takes one command:
+
+| Arguments | Effect                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------- |
+| `areas`   | writes `data/avalanche-areas.json`: `make avalanche-areas`                                   |
+| `ratings` | runs the avalanche pass and writes `.cache/forecasts/avalanche/`: `make avalanche`           |
+
+The Worker runs the same pass from its `scheduled` entry point, before the forecast pass.
 
 ## `ubac-measures`
 
@@ -91,24 +115,25 @@ The binary `ubac-openskidata` takes one optional command:
 
 The site. Its public items are `routeur`, `router_with_files`, `Keys`, `DomainFiles` and `ForecastFiles`.
 
-| Module     | Holds                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------- |
-| `lib.rs`   | the router: every route of the site                                                                     |
-| `main.rs`  | the local server, binary `ubac`                                                                         |
-| `worker`   | the `fetch` and `scheduled` entry points of the Cloudflare Worker; compiled for wasm32 only             |
-| `triggers` | the Cron Triggers of `wrangler.jsonc` and the stations each one asks; compiled for wasm32 and the tests |
-| `pages`    | the HTML pages: `home`, `country`, `station`, `full_map`, `search`, `about`, `frame`; the `sitemap`     |
-| `forecast` | `ForecastFiles`, the stored forecasts as the pages show them, and their routes                          |
-| `domain`   | the embedded domain files, `DomainFiles` and `/api/domain/{slug}`                                       |
-| `summary`  | the Wikipedia summary and its routes                                                                    |
-| `map`      | the relay of the Carto style and the relay of the OpenSnowMap piste tiles                               |
-| `assets`   | the embedded files: style sheet, scripts, MapLibre, logos, preview image, fonts                         |
-| `cache`    | the `Cache-Control` constants and the cache of the Worker                                               |
-| `security` | the security headers and the Content-Security-Policy                                                    |
-| `i18n`     | `Messages` and the catalogues `fr`, `en`, `es`                                                          |
-| `format`   | numbers, dates, plurals and rounding of each language                                                   |
-| `legacy`   | the addresses of before the languages, which redirect                                                   |
-| `upstream` | the state of the router: addresses of the other services, keys, stored files, HTTP client               |
+| Module      | Holds                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| `lib.rs`    | the router: every route of the site                                                                     |
+| `main.rs`   | the local server, binary `ubac`                                                                         |
+| `worker`    | the `fetch` and `scheduled` entry points of the Cloudflare Worker; compiled for wasm32 only             |
+| `triggers`  | the Cron Triggers of `wrangler.jsonc` and the stations each one asks; compiled for wasm32 and the tests |
+| `pages`     | the HTML pages: `home`, `country`, `station`, `full_map`, `search`, `about`, `frame`; the `sitemap`     |
+| `forecast`  | `ForecastFiles`, the stored forecasts as the pages show them, and their routes                          |
+| `avalanche` | the avalanche danger of the day of a station page, read from the stored ratings                         |
+| `domain`    | the embedded domain files, `DomainFiles` and `/api/domain/{slug}`                                       |
+| `summary`   | the Wikipedia summary and its routes                                                                    |
+| `map`       | the relay of the Carto style and the relay of the OpenSnowMap piste tiles                               |
+| `assets`    | the embedded files: style sheet, scripts, MapLibre, logos, preview image, fonts                         |
+| `cache`     | the `Cache-Control` constants and the cache of the Worker                                               |
+| `security`  | the security headers and the Content-Security-Policy                                                    |
+| `i18n`      | `Messages` and the catalogues `fr`, `en`, `es`                                                          |
+| `format`    | numbers, dates, plurals and rounding of each language                                                   |
+| `legacy`    | the addresses of before the languages, which redirect                                                   |
+| `upstream`  | the state of the router: addresses of the other services, keys, stored files, HTTP client               |
 
 `pages::measured` writes the snow measured near a station on its page, and `measure_pass`, compiled for wasm32
 only, runs the measure pass of the `scheduled` entry point after the forecast pass.
@@ -125,7 +150,8 @@ Where the domain file of a station without an embedded file is read from.
 
 ### `ForecastFiles`
 
-Where the forecasts a pass stored are read from, by key: `bulletins.json` and `stations/{slug}.json`.
+Where the forecasts a pass stored are read from, by key: `bulletins.json` and `stations/{slug}.json`, and the
+ratings of the avalanche pass, `avalanche/{source}.json`.
 
 | Variant     | Target | Source                                                    |
 | ----------- | ------ | --------------------------------------------------------- |

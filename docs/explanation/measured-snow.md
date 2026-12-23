@@ -117,7 +117,8 @@ linked sensors only: 104 posts, 118 IMIS stations and 7 sensors of ARPA Lombardi
 
 - **Subrequests.** The pass of 03:00 sends 9 requests to Open-Meteo and makes 570 operations on R2 when every request
   is answered (see [The quota](forecasts.md#the-quota)); the measure pass adds 3 requests, 4 in early January, and 1
-  or 2 operations: 12 or 13 requests to other hosts and at most 572 operations on Cloudflare services. Cloudflare
+  or 2 operations, and the avalanche pass 2 requests and 2 operations ([Avalanche danger](avalanche.md)): 14 or 15
+  requests to other hosts and at most 574 operations on Cloudflare services. Cloudflare
   allows 50 requests to other hosts and 1 000 to its services on the Free plan, and 10 000 subrequests on the Paid
   one ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), read on 2026-12-23).
 - **CPU.** Decompressing and reading the file of Météo-France took 8.4 ms, reading the answer of SLF 3.4 ms, and the

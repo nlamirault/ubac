@@ -17,7 +17,7 @@ At the root of the repository, where `npx wrangler` runs. Its paths are relative
 | `previews`                  | `{}`                             | required by `npx wrangler preview`; a Preview takes the top-level settings |
 | `r2_buckets[0].bucket_name` | `ubac-domains`                   | R2 bucket of the domain files of the catalogue                             |
 | `r2_buckets[0].binding`     | `ubac_domains`                   | name the Worker reads the bucket under (`BUCKET_BINDING`)                  |
-| `r2_buckets[1].bucket_name` | `ubac-forecasts`                 | R2 bucket of the forecasts a pass stores                                   |
+| `r2_buckets[1].bucket_name` | `ubac-forecasts`                 | R2 bucket of the forecasts and of the avalanche levels a pass stores       |
 | `r2_buckets[1].binding`     | `ubac_forecasts`                 | name the Worker reads and writes that bucket under                         |
 | `triggers.crons[0]`         | `0 3 * * *`                      | the forecast pass of every station, in UTC: 04:00 in Paris in winter       |
 | `triggers.crons[1]`         | `0 11,17 * * *`                  | the passes without the small resorts: 12:00 and 18:00 in Paris in winter   |

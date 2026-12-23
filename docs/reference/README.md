@@ -18,6 +18,7 @@ an exact address, header, setting or command.
 - [Make targets](make-targets.md)
 - [Crates](crates.md): the five crates of the workspace.
 - [Data files](data-files.md): the files of `data/` and of the generator cache.
+- [Avalanche sources](avalanche-sources.md): the avalanche services, their access, licence and credit.
 - [Snow measurement sources](snow-measurement-sources.md): the networks that measure the snow near a resort, their
   access, their licence and the credit they ask.
 

@@ -89,6 +89,14 @@ domains-catalogue: ## Write .cache/domains, the domain of every station of data/
 forecasts: ## Write .cache/forecasts, the forecasts of every station from Open-Meteo (about two minutes, not in git)
 	@cargo run --release --package ubac-forecast
 
+.PHONY: avalanche-areas
+avalanche-areas: ## Write data/avalanche-areas.json, the EAWS micro-region of each station (shapes downloaded once)
+	@cargo run --release --package ubac-avalanche -- areas
+
+.PHONY: avalanche
+avalanche: ## Write .cache/forecasts/avalanche, the avalanche danger levels of the SLF and Lauegi (not in git)
+	@cargo run --release --package ubac-avalanche -- ratings
+
 .PHONY: snow-sensors
 snow-sensors: ## Write data/snow-sensors.json, the sensors near each station, from the lists of the networks
 	@cargo run --release --package ubac-measures -- sensors

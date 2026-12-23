@@ -120,6 +120,11 @@ jobs:
     - name: Check ubac-forecast
       run: cargo check --package ubac-forecast --target wasm32-unknown-unknown --all-features --lib
 
+    # The library alone: the binary of ubac-avalanche is the native `make avalanche-areas` and
+    # `make avalanche`.
+    - name: Check ubac-avalanche
+      run: cargo check --package ubac-avalanche --target wasm32-unknown-unknown --all-features --lib
+
     # The library alone: the binary of ubac-measures is the native `make snow-depths`.
     - name: Check ubac-measures
       run: cargo check --package ubac-measures --target wasm32-unknown-unknown --all-features --lib
@@ -129,4 +134,4 @@ jobs:
 
     - name: Run clippy
       run: >-
-        cargo clippy --package ubac-core --package ubac-forecast --package ubac-measures --package ubac-web --target wasm32-unknown-unknown --all-features --lib -- -D warnings
+        cargo clippy --package ubac-core --package ubac-forecast --package ubac-avalanche --package ubac-measures --package ubac-web --target wasm32-unknown-unknown --all-features --lib -- -D warnings
