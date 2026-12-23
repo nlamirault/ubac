@@ -36,9 +36,10 @@ pub(crate) const CACHE_BULLETINS: &str = "public, max-age=3600";
 /// [`CACHE_NONE`] instead: the next request asks again.
 pub(crate) const CACHE_SITE: &str = "public, max-age=300";
 
-/// `Cache-Control` of what changes rarely: the logos, the piste tiles, the map style (Carto sends
-/// `public, max-age=86400` with it, read on 2026-12-15), with or without its satellite source,
-/// the permanent redirects and the pistes of a station, which change with a deployment only.
+/// `Cache-Control` of what changes rarely: the logos and the preview image, the piste tiles, the
+/// map style (Carto sends `public, max-age=86400` with it, read on 2026-12-15), with or without
+/// its satellite source, the permanent redirects, and the pistes of a station and the sitemap,
+/// which change with a deployment only.
 pub(crate) const CACHE_DAY: &str = "public, max-age=86400";
 
 /// `Cache-Control` of the summary of a station. The introduction of a Wikipedia article changes

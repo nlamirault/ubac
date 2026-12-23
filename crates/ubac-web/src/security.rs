@@ -75,7 +75,9 @@ const MAPTOOLKIT_LOGO: &str = "https://www.maptoolkit.org/assets/maptoolkit-attr
 /// Scripts and style sheets only come from the site: no inline script, no inline style, no
 /// `eval`, no third-party origin. The pages therefore hold no `<script>` block, no `style`
 /// attribute and no `on…` attribute; the scripts set styles and handlers through the DOM, which
-/// the policy does not restrict.
+/// the policy does not restrict. The one `<script>` element with a body is the structured data
+/// of a station page, `type="application/ld+json"`: a data block, which a browser never runs,
+/// so `script-src` does not apply to it.
 fn content_security_policy() -> String {
     let map = MAP_SOURCES.join(" ");
     let documents = MAP_DOCUMENTS.join(" ");
@@ -379,6 +381,9 @@ pub(crate) mod security_tests {
             ("GET", "/maplibre-gl-5.24.2.css", ok),
             ("GET", "/logo.svg", ok),
             ("GET", "/favicon.svg", ok),
+            ("GET", "/ubac-preview.png", ok),
+            ("GET", "/sitemap.xml", ok),
+            ("GET", "/robots.txt", not_found),
             ("GET", "/fonts/dm-sans-4.004-latin.woff2", ok),
             ("GET", "/station/1", StatusCode::PERMANENT_REDIRECT),
             ("GET", "/unknown", not_found),
@@ -749,9 +754,15 @@ pub(crate) mod security_tests {
             1,
             "requests of station.js"
         );
+        // The server writes the table of the domain: a failed load leaves it as it is, and the
+        // link to the piste maps hidden.
         assert!(
-            script.contains("ligne(T.runs_unavailable)"),
-            "station.js lost the message of a failed load"
+            script.contains("plan.hidden = false;"),
+            "station.js lost the link to the piste maps"
+        );
+        assert!(
+            !script.contains("replaceChildren("),
+            "station.js writes over the page"
         );
         // The message of a missing summary, and the credit of the text (CC BY-SA), in every
         // language of the site.
@@ -845,9 +856,41 @@ pub(crate) mod security_tests {
         }
     }
 
+    /// Opening of a block of structured data.
+    const JSON_LD: &str = "<script type=\"application/ld+json\">";
+
+    /// `page` without its blocks of structured data, and the bodies of those blocks.
+    fn without_structured_data(page: &str) -> (String, Vec<&str>) {
+        let mut parts = page.split(JSON_LD);
+        let mut rest = parts.next().unwrap_or_default().to_owned();
+        let mut bodies = Vec::new();
+        for part in parts {
+            let (body, after) = part
+                .split_once("</script>")
+                .expect("should close the block of structured data");
+            bodies.push(body);
+            rest.push_str(after);
+        }
+        (rest, bodies)
+    }
+
     #[test]
     fn pages_hold_no_inline_script_style_or_handler() {
         for (name, page) in pages() {
+            // The structured data of a station page is a data block: no browser runs it, and
+            // its body holds no `<`, so no text in it can close the element and start markup.
+            let (page, blocks) = without_structured_data(&page);
+            let expected = if name.starts_with("resort.html") {
+                2
+            } else {
+                0
+            };
+            assert_eq!(blocks.len(), expected, "{name}: blocks of structured data");
+            for block in blocks {
+                assert!(!block.contains('<'), "{name}: a block holds a <: {block}");
+                serde_json::from_str::<serde_json::Value>(block)
+                    .expect("should be a JSON document");
+            }
             let scripts = page.matches("<script").count();
             assert_eq!(
                 scripts,

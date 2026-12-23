@@ -83,7 +83,9 @@ async fn station_page_has_its_own_title() {
     let page = page(&format!("{base}/fr/resort/gourette")).await;
 
     assert!(
-        page.contains("<title>Ubac : Gourette, météo et pistes</title>"),
+        page.contains(
+            "<title>Gourette : neige et météo en haut et en bas des pistes · Ubac</title>"
+        ),
         "the title does not name the station"
     );
 }
@@ -95,8 +97,16 @@ async fn two_station_pages_have_different_titles_and_descriptions() {
     let gourette = page(&format!("{base}/fr/resort/gourette")).await;
     let cauterets = page(&format!("{base}/fr/resort/cauterets")).await;
 
-    assert!(gourette.contains("<title>Ubac : Gourette, météo et pistes</title>"));
-    assert!(cauterets.contains("<title>Ubac : Cauterets, météo et pistes</title>"));
+    assert!(
+        gourette.contains(
+            "<title>Gourette : neige et météo en haut et en bas des pistes · Ubac</title>"
+        )
+    );
+    assert!(
+        cauterets.contains(
+            "<title>Cauterets : neige et météo en haut et en bas des pistes · Ubac</title>"
+        )
+    );
     let description = "name=\"description\"";
     assert!(head_content(&gourette, description).starts_with("Gourette (France)"));
     assert!(head_content(&cauterets, description).starts_with("Cauterets (France)"));
@@ -155,6 +165,67 @@ async fn about_page_is_served_whole_with_its_canonical_url() {
     assert!(
         page.contains("<section id=\"sources\""),
         "the About page lacks its data sources"
+    );
+}
+
+// Issue #127: the sitemap lists the whole URLs of the site that answers it, each page with its
+// alternates; the pages it names answer, and so does the preview image their head names.
+#[tokio::test]
+async fn sitemap_lists_the_pages_of_the_site_that_serves_it() {
+    let base = serve().await;
+
+    let response = client_without_redirect()
+        .get(format!("{base}/sitemap.xml"))
+        .send()
+        .await
+        .expect("should reach the local server");
+
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    let headers = response.headers();
+    assert_eq!(
+        headers
+            .get(reqwest::header::CONTENT_TYPE)
+            .expect("should carry a Content-Type header"),
+        "application/xml; charset=utf-8"
+    );
+    assert_eq!(
+        headers
+            .get(reqwest::header::CACHE_CONTROL)
+            .expect("should carry a Cache-Control header"),
+        "public, max-age=86400"
+    );
+    let sitemap = response.text().await.expect("should read the sitemap");
+    for path in [
+        "/fr/",
+        "/en/about",
+        "/es/map",
+        "/fr/country/ch",
+        "/en/resort/gourette",
+    ] {
+        let entry = format!("<url><loc>{base}{path}</loc>");
+        assert!(sitemap.contains(&entry), "the sitemap lacks {entry}");
+        page(&format!("{base}{path}")).await;
+    }
+    assert!(sitemap.contains(&format!(
+        "<xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{base}/fr/resort/gourette\"/>"
+    )));
+    assert!(!sitemap.contains("/search"), "the search page is noindex");
+
+    let home = page(&format!("{base}/en/")).await;
+    let image = head_content(&home, "property=\"og:image\"");
+    assert_eq!(image, format!("{base}/ubac-preview.png"));
+    let response = client_without_redirect()
+        .get(image)
+        .send()
+        .await
+        .expect("should reach the local server");
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .expect("should carry a Content-Type header"),
+        "image/png"
     );
 }
 
@@ -266,23 +337,14 @@ async fn scripts_write_no_figure_of_the_forecast() {
     let home = page(&format!("{base}/fr/")).await;
     assert!(!home.contains("<script"), "the home page loads a script");
     assert_eq!(status("/home.js").await, reqwest::StatusCode::NOT_FOUND);
-    for path in ["/common.js", "/country.js"] {
+    // The kilometres of the domain were the last figure a script wrote: the server writes
+    // them too since issue #127.
+    for path in ["/common.js", "/country.js", "/station.js"] {
         let source = page(&format!("{base}{path}")).await;
         for call in ["toLocale", "Math.round", "nb(", "ciel("] {
             assert!(!source.contains(call), "{path} still holds {call}");
         }
     }
-    // The pistes are the one list a script still writes, from the answer of /api/domain.
-    let station = page(&format!("{base}/station.js")).await;
-    assert_eq!(station.matches("toLocaleString").count(), 1, "kilometres");
-    for call in ["toLocaleDateString", "Math.round", "nb(", "ciel("] {
-        assert!(!station.contains(call), "/station.js still holds {call}");
-    }
-    // That one number is written in the language of the page, never in a fixed one.
-    assert!(
-        station.contains("toLocaleString(LANG,"),
-        "kilometres in the language of the page"
-    );
     for script in ["/common.js", "/country.js", "/station.js"] {
         let source = page(&format!("{base}{script}")).await;
         assert!(!source.contains("fr-FR"), "{script} still names a language");
@@ -783,10 +845,12 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
             !html.contains("<script>"),
             "{path} holds an inline script, which the policy refuses"
         );
-        for tag in html
-            .split('<')
-            .filter(|tag| tag.starts_with("script") || tag.starts_with("link rel=\"stylesheet\""))
-        {
+        // A block of structured data is a script element that loads nothing and that no
+        // browser runs.
+        for tag in html.split('<').filter(|tag| {
+            (tag.starts_with("script") && !tag.starts_with("script type=\"application/ld+json\""))
+                || tag.starts_with("link rel=\"stylesheet\"")
+        }) {
             assert!(
                 tag.contains(" src=\"/") || tag.contains(" href=\"/"),
                 "{path} loads <{tag} from another site"
@@ -863,9 +927,9 @@ async fn station_page_asks_only_the_site_for_its_pistes() {
     );
 }
 
-/// The page keeps what it says while the pistes load, which the script replaces on success and
-/// on failure alike, and what the script needs to draw the map. Without Wikipedia, here, it says
-/// that the description is unavailable.
+/// The page holds the kilometres of its domain, which the server writes from the catalogue
+/// (issue #127), and what the script needs to draw the map and to link to the piste maps.
+/// Without Wikipedia, here, it says that the description is unavailable.
 #[tokio::test]
 async fn station_page_credits_its_sources_and_holds_what_its_script_needs() {
     let base = serve().await;
@@ -873,7 +937,7 @@ async fn station_page_credits_its_sources_and_holds_what_its_script_needs() {
     let html = page(&format!("{base}/fr/resort/gourette")).await;
 
     for text in [
-        "Chargement du domaine…",
+        "<li><span class=\"point novice\"></span><span>Vertes</span><b>4,5 km</b></li>",
         "<a href=\"https://openskimap.org/\">OpenSkiMap.org</a>",
         // Issue #55: hidden, and without an address, until the script knows the ski area. The
         // page holds the address of a ski area at Skimap.org, which the identifier ends.

@@ -32,8 +32,8 @@ mod worker;
 mod router_tests;
 
 use crate::assets::{
-    common_script, country_script, favicon, logo, map_script, maplibre_script, maplibre_style,
-    maplibre_worker, police, station_script, style,
+    PREVIEW_IMAGE_PATH, common_script, country_script, favicon, logo, map_script, maplibre_script,
+    maplibre_style, maplibre_worker, police, preview_image, station_script, style,
 };
 use crate::cache::no_store_by_default;
 pub use crate::domain::DomainFiles;
@@ -43,7 +43,7 @@ use crate::forecast::{api, api_country, meteo};
 use crate::map::{map_style, pistes};
 use crate::pages::{
     about, accueil, fiche, full_map, full_map_day, full_map_measure, language_root, pays,
-    pays_jour, pays_mesure, root, search,
+    pays_jour, pays_mesure, root, search, sitemap,
 };
 use crate::security::security_headers;
 use crate::summary::{summary, summary_in};
@@ -126,6 +126,10 @@ fn router_with(upstream: Upstream) -> Router {
         .route("/maplibre-gl-5.24.2.css", get(maplibre_style))
         .route("/logo.svg", get(logo))
         .route("/favicon.svg", get(favicon))
+        .route(PREVIEW_IMAGE_PATH, get(preview_image))
+        // For search engines. /robots.txt is left to Cloudflare, which answers it with its
+        // Content Signals Policy while the site serves none: see docs/reference/routes.md.
+        .route("/sitemap.xml", get(sitemap))
         .route("/fonts/{fichier}", get(police))
         .route("/api/stations", get(api))
         .route("/api/stations/{code}", get(api_country))
