@@ -668,6 +668,20 @@ pub(crate) mod tests_support {
     pub(crate) const BOTTOM_TOP: &str =
         include_str!("../../ubac-forecast/tests/fixtures/open-meteo-station-bottom-top.json");
 
+    /// The bottom and the top of the pistes of Val Thorens in the catalogue of the dump of
+    /// 2026-12-21: the altitudes of [`VAL_THORENS`].
+    pub(crate) const VAL_THORENS_ENDS: Altitudes = Altitudes::BottomAndTop {
+        bottom: 1727,
+        top: 3181,
+    };
+
+    /// Real answer for Val Thorens to the station query for two locations, the bottom (1 727 m)
+    /// and the top (3 181 m) of its pistes, recorded on 2026-12-23 at 11:16 UTC: the snow on the
+    /// ground jumps where the model `best_match` picks changes, without any snowfall (issue
+    /// #122).
+    pub(crate) const VAL_THORENS: &str =
+        include_str!("../../ubac-forecast/tests/fixtures/open-meteo-station-val-thorens.json");
+
     /// La Pierre Saint-Martin, Gourette and Baqueira Beret: the stations of the recorded answers,
     /// in the order of the request.
     pub(crate) fn three_stations() -> Vec<&'static Station> {
@@ -747,6 +761,13 @@ pub(crate) mod tests_support {
             include_str!("../../ubac-forecast/tests/fixtures/open-meteo-station-bottom-top.json");
         let forecasts = parse_forecasts(text, 2).expect("should read the answer");
         StationBulletin::from_forecasts(&forecasts[1], 2455, Some((&forecasts[0], 1353)))
+            .expect("should build the bulletin")
+    }
+
+    /// The bulletin of Val Thorens from [`VAL_THORENS`], the top with the bottom beside it.
+    pub(crate) fn val_thorens_bulletin() -> StationBulletin {
+        let forecasts = parse_forecasts(VAL_THORENS, 2).expect("should read the answer");
+        StationBulletin::from_forecasts(&forecasts[1], 3181, Some((&forecasts[0], 1727)))
             .expect("should build the bulletin")
     }
 

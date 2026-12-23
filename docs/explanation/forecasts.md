@@ -2,7 +2,8 @@
 
 The forecasts come from [Open-Meteo](https://open-meteo.com/). This page explains why the site fetches them on a
 schedule, why the small resorts are asked once a day, why one request serves both the resort pages and the bulletins,
-why a resort is asked at two altitudes, and how the map of every resort stays cheap.
+why a resort is asked at two altitudes, why a resort page shows the snow on the ground of today only, and how the map
+of every resort stays cheap.
 
 ## Fetched on a schedule, never on a page view
 
@@ -116,8 +117,9 @@ figures of the last day of the week. It is not asked again at 11:00.
 
 A resort is asked once a pass: the snow on the ground, the snowfall, the wind, the temperatures and the weather of
 each day, plus the temperature and the gusts of the moment, the gusts of each day and the altitude of the 0 °C level
-of each hour, over 14 days. Its page shows all of it; the days past the first seven are shown apart, as less
-certain. The card of the moment shows the temperature and the gusts of the moment, the sky of the day and the 0 °C
+of each hour, over 14 days. Its page shows all of it but the snow on the ground past today (see
+[Snow on the ground, today only](#snow-on-the-ground-today-only)); the days past the first seven are shown apart, as
+less certain. The card of the moment shows the temperature and the gusts of the moment, the sky of the day and the 0 °C
 level of the hour of the answer: since issue #120 the query no longer asks the weather code, the wind speed and the
 0 °C level of the moment, with which it held 13 variables, 1.3 calls a location. The days whose gusts go above 60 km/h
 are marked as strong wind (`STRONG_GUST_KMH`): the lifts at the top may stop. That threshold is a first value, to
@@ -174,6 +176,42 @@ wind, gusts and, on the first eight days, the 0 °C level.
 
 The page therefore assumes nothing and decides from each answer: a measure that reads the same at both ends on
 every day of a table is shown once, and a note names it.
+
+## Snow on the ground, today only
+
+A resort page shows the snow on the ground of today only, in a tile of the card of the day, whose note says that it
+is a model forecast and not a reading. Its tables of the week and of the days after show the new snow of each day
+(`snowfall_sum`), and the sentence of the week, "7 cm en 7 jours…", reads that too (issue #122).
+
+The query names no model, so Open-Meteo answers with `best_match`, which "automatically combines the most suitable
+weather models for the requested coordinates": "For each weather variable and forecast hour, the highest-resolution
+model takes precedence" (open-meteo.com/en/docs, read on 2026-12-23). At Val Thorens, below, these are the DWD ICON
+models of `icon_seamless`: ICON-D2 over "48 hours", ICON Europe over "5 days" and the global ICON over "7.5 days",
+and "ICON directly predicts" the snow depth (open-meteo.com/en/docs/dwd-api, read on 2026-12-23). Each model gives
+its own depth, and the series jumps when the next one takes over: the jump is not weather.
+
+The answer recorded on 2026-12-23 for Val Thorens
+(`crates/ubac-forecast/tests/fixtures/open-meteo-station-val-thorens.json`) shows it:
+
+- **At the bottom of the pistes** (1 727 m) the depth at noon is 37, 36, 5, 4, 3, 78 and 77 cm from 23 to 29
+  December, without a centimetre of snowfall on any of these days.
+- **At the top** (3 181 m) it goes from 113 cm on the 29th to 101 cm on the 30th, the first day of the later table,
+  under 2.6 cm of new snow and at −9.8 °C at most.
+- **Asked the same day with `models=best_match,icon_seamless`**, the two series are the same at both ends up to the
+  29th. On the 30th, the last day `icon_seamless` covers, they differ.
+
+Another model does not fix it. Asked the same day at both ends of Val Thorens, `meteofrance_seamless` gives no
+`snow_depth` (`null` every hour), and `gfs_seamless` gives 30 cm at both ends on the first day, where `best_match`
+gives 37 cm at the bottom and 141 cm at the top. A second model for this one variable would also cost at least one
+call more a location, where a location is now one call (see [The quota](#the-quota)). Issue #122 also left aside
+showing the first two days only: the day of the first changeover depends on the models `best_match` combines, which
+change from a region to another.
+
+The snow on the ground of the days after today is still in the bulletins: `neige_cm` of each of the seven days of
+`/api/stations`, which the country pages and the map of every resort show for each day, in their view of the snow on
+the ground and on the cards of their view of the new snow. `/api/forecast/{slug}` still sends the hourly
+`snow_depth` of 14 days. The home page reads the snow on the ground of today only. A measured depth could replace the
+modelled one of the day card: issue #123.
 
 ## A time without a time zone database
 

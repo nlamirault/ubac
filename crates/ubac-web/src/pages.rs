@@ -1172,7 +1172,6 @@ mod tests {
              <td role=\"cell\" data-label=\"Maxi\">8 °C</td>\
              <td role=\"cell\" data-label=\"Mini\">0 °C</td>\
              <td role=\"cell\" data-label=\"Neige fraîche\">+0 cm</td>\
-             <td role=\"cell\" data-label=\"Neige au sol\">21 cm</td>\
              <td role=\"cell\" data-label=\"Vent\">32 km/h</td>\
              <td role=\"cell\" data-label=\"Rafales\">68 km/h <strong class=\"alerte\">Vent fort</strong></td>\
              <td role=\"cell\" data-label=\"Isotherme 0 °C\">3\u{202f}080 m</td></tr>",
@@ -1195,6 +1194,10 @@ mod tests {
             "closed at first"
         );
         assert!(!page.contains('–'), "no dash stands for a measure");
+        assert!(
+            !page.contains("data-label=\"Neige au sol\""),
+            "the snow on the ground is today's alone, in the day card (issue #122)"
+        );
         assert_finished(&page);
     }
 
