@@ -9,6 +9,7 @@ members = [
   "crates/ubac-avalanche",
   "crates/ubac-core",
   "crates/ubac-forecast",
+  "crates/ubac-measures",
   "crates/ubac-openskidata",
   "crates/ubac-web",
 ]

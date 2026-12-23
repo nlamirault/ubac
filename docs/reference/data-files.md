@@ -11,6 +11,7 @@ The files of `data/`, which are committed, and of `.cache/`, which git ignores.
 | `data/pays.json`                                   | from the Unicode CLDR    | `ubac-core`                                    | French names of the countries                   |
 | `data/countries-en.json`, `data/countries-es.json` | from the Unicode CLDR    | `ubac-core`                                    | English and Spanish names of the countries      |
 | `data/regions-{lang}.json`                         | from the Unicode CLDR    | `ubac-core`                                    | names of the regions, in `fr`, `en` and `es`    |
+| `data/snow-sensors.json`                           | `make snow-sensors`      | `ubac-measures`                                | the sensors near each station                   |
 | `.cache/openskidata/`                              | the generator            | no                                             | the OpenSkiData dump and its markers            |
 | `.cache/domains/{slug}.json`                       | `make domains-catalogue` | no                                             | the domain of every station of the catalogue    |
 | `data/avalanche-areas.json`                        | `make avalanche-areas`   | `ubac-avalanche`                               | the EAWS micro-region of each station           |
@@ -171,6 +172,52 @@ change of the catalogue. [Avalanche danger](../explanation/avalanche.md) explain
 }
 ```
 
+## Snow sensors
+
+`data/snow-sensors.json` holds the sensors of the networks whose measures a resort page shows, and the sensors of
+each resort: those within 15 km of it, at an altitude of its pistes, the nearest first (see
+[Measured snow](../explanation/measured-snow.md)). `make snow-sensors` downloads the lists of the networks and writes
+it; `cargo run --package ubac-measures -- links` writes it again from the sensors it lists, without the network. An
+unknown member is refused.
+
+| Member     | Type   | Content                                                                           |
+| ---------- | ------ | --------------------------------------------------------------------------------- |
+| `sensors`  | array  | every sensor the networks listed, linked or not, in the order of their identifier |
+| `stations` | object | for the slug of each resort that has a sensor, its links, the nearest first       |
+
+A sensor:
+
+| Member    | Type   | Content                                                                                                                                                     |
+| --------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `network` | string | `meteo-france`, the nivo-meteorological network, `slf`, the IMIS network, or `arpa-lombardia`                                                               |
+| `code`    | string | its code in the network: the five digits of a post, `07950`, the code of an IMIS station, `SLF2`, or the `idsensore` of a sensor of ARPA Lombardia, `14252` |
+| `name`    | string | its name, as the network writes it                                                                                                                          |
+| `lat`     | number | latitude, in degrees                                                                                                                                        |
+| `lon`     | number | longitude, in degrees                                                                                                                                       |
+| `alt`     | number | altitude, in metres                                                                                                                                         |
+
+A link:
+
+| Member       | Type   | Content                                                                      |
+| ------------ | ------ | ---------------------------------------------------------------------------- |
+| `sensor`     | string | the identifier of the sensor, its network and its code: `meteo-france:07950` |
+| `distance_m` | number | its distance to the resort, from the coordinates of the catalogue, in metres |
+
+The posts are read from `liste_postes_nivo.csv` of Météo-France, under the
+[Licence Ouverte 2.0](https://www.data.gouv.fr/pages/legal/licences/etalab-2-0), credit "Météo-France"; the IMIS
+stations of type `SNOW_FLAT` from `https://measurement-api.slf.ch/public/api/imis/stations` of SLF, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), credit "WSL Institute for Snow and Avalanche Research SLF"
+with a link to `www.slf.ch`; the snow sensors that still measure from
+`https://www.dati.lombardia.it/resource/nf78-nj6b.json` of ARPA Lombardia, under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), attribution "ARPA - Regione Lombardia" (see
+[Snow measurement sources](snow-measurement-sources.md)).
+
+The measures are not in `data/`: a measure pass stores them under `snow-depths.json` in the R2 bucket
+`ubac-forecasts`, and `make snow-depths` in `.cache/forecasts/snow-depths.json`. That object holds a `version`, and
+for each network that answered a pass, `fetched_at`, when the pass received the answer, in milliseconds since the
+epoch, and `readings`, the latest measure of each linked sensor by its code: `depth_cm`, the depth in centimetres,
+and `measured_at`, the time of the measure in milliseconds since the epoch, UTC.
+
 ## Generator cache
 
 `.cache/openskidata/` holds the three files of the dump (ski areas, runs, lifts) and two markers:
@@ -191,6 +238,7 @@ The dump is read at `https://tiles.openskimap.org/geojson`, and its build time i
 | `data/domains/`, `data/stations/`, `data/slugs.json`             | [Open Database License](https://opendatacommons.org/licenses/odbl/) | © OpenStreetMap contributors, OpenSkiMap.org, Skimap.org |
 | `data/pays.json`, `data/countries-*.json`, `data/regions-*.json` | [Unicode License v3](https://www.unicode.org/license.txt)           | © Unicode, Inc.                                          |
 | `data/avalanche-areas.json`: the micro-regions and their names   | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)       | none asked; the site names EAWS on its About page        |
+| `data/snow-sensors.json`                                         | Licence Ouverte 2.0, CC BY 4.0, CC0 1.0                             | the networks: see [Snow sensors](#snow-sensors)          |
 | the rest of the repository                                       | Apache License 2.0                                                  |                                                          |
 
 ## Related
@@ -198,3 +246,4 @@ The dump is read at `https://tiles.openskimap.org/geojson`, and its build time i
 - [Refresh the ski domains](../how-to/refresh-ski-domains.md)
 - [Ski domains](../explanation/ski-domains.md)
 - [Avalanche danger](../explanation/avalanche.md)
+- [Measured snow](../explanation/measured-snow.md)

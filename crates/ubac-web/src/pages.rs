@@ -19,6 +19,7 @@ mod country;
 mod frame;
 mod full_map;
 mod home;
+mod measured;
 mod search;
 mod sitemap;
 mod station;
@@ -36,7 +37,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
-use futures_util::future::join3;
+use futures_util::future::join4;
 use ubac_core::stations::{STATIONS, Station, station_par_slug, stations_in_country};
 
 pub(crate) use country::Choice;
@@ -281,12 +282,14 @@ pub(crate) fn page_station(
     summary: Option<&Summary>,
 ) -> Result<String, PageError> {
     let station = station_par_slug(slug).ok_or(PageError::NotFound)?;
-    station_html(lang, station, origin, bulletin, summary, None)
+    station_html(lang, station, origin, bulletin, summary, None, None)
 }
 
 /// HTML of the page of `station`. Every value written into it is escaped, in the head (title,
 /// description, Open Graph tags, canonical URL) as in the body. The key figures of its domain
-/// are those the station holds: no domain file is read.
+/// are those the station holds: no domain file is read. `danger` is the avalanche danger of the
+/// day in its area, when a valid rating is stored, and `measured` the snow measured near it, when
+/// one of its sensors has a measure young enough.
 fn station_html(
     lang: Lang,
     station: &Station,
@@ -294,16 +297,17 @@ fn station_html(
     bulletin: Option<&StationBulletin>,
     summary: Option<&Summary>,
     danger: Option<&Danger>,
+    measured: Option<measured::MeasuredSnow>,
 ) -> Result<String, PageError> {
     // The times of the avalanche bulletin are written on the clock of the forecast.
     let utc_offset =
         bulletin.and_then(|bulletin| bulletin.fetched.map(|fetched| fetched.utc_offset_seconds));
     let avalanche = AvalancheView::new(lang, station, danger, utc_offset);
-    Ok(
-        station::StationPage::new(lang, station, origin, bulletin, summary)
-            .with_avalanche(avalanche)
-            .render()?,
-    )
+    let page = station::StationPage::new(lang, station, origin, bulletin, summary);
+    Ok(page
+        .with_measured(measured)
+        .with_avalanche(avalanche)
+        .render()?)
 }
 
 /// The view of a country page a path names: its language, its country, and the measure and the
@@ -517,9 +521,9 @@ pub(crate) async fn full_map_day(
 }
 
 /// The page of a station: /{lang}/resort/{slug}.
-/// The stored forecast is read and the summary is asked at the same time, and the page is
-/// written with what answered. The forecast is the same in every language; the summary is the
-/// one of the language of the page.
+/// The stored forecast and the stored measures are read and the summary is asked at the same
+/// time, and the page is written with what answered. The forecast and the measures are the same
+/// in every language; the summary is the one of the language of the page.
 #[cfg_attr(target_arch = "wasm32", worker::send)]
 pub(crate) async fn fiche(
     State(upstream): State<Upstream>,
@@ -534,7 +538,7 @@ pub(crate) async fn fiche(
     // no domain file, so it shows them when the bucket of the domain files does not answer.
     let summary_key = route_key(&uri, &summary_path(&slug, lang));
     let now = crate::avalanche::now();
-    let (bulletins, summary, danger) = join3(
+    let (bulletins, summary, danger, measures) = join4(
         page_station_bulletin(&upstream.forecasts, station),
         page_summary(
             &upstream.wikipedia_endpoint,
@@ -543,6 +547,7 @@ pub(crate) async fn fiche(
             station,
         ),
         page_danger(&upstream.forecasts, station, now),
+        measured::page_measures(&upstream.forecasts),
     )
     .await;
     let bulletins = bulletins
@@ -562,6 +567,10 @@ pub(crate) async fn fiche(
     let rated = danger.is_some();
     let danger = danger.flatten();
     let lasting = danger.is_none_or(|danger| danger.outlasts_the_cache(now));
+    // The measures are not needed to keep the page: a station without one is shown as before.
+    let measured = measures.and_then(|stored| {
+        measured::station_measured_snow(lang, &station.slug, &stored, measured::now())
+    });
     let origin = origin(&uri, &headers).unwrap_or_default();
     page_response(
         station_html(
@@ -571,6 +580,7 @@ pub(crate) async fn fiche(
             bulletins.as_ref(),
             summary.as_ref(),
             danger.as_ref(),
+            measured,
         ),
         bulletins.is_some() && answered && rated && lasting,
     )
@@ -914,6 +924,9 @@ mod tests {
             entry_names(sources),
             [
                 "Open-Meteo",
+                "Météo-France",
+                "SLF",
+                "ARPA Lombardia",
                 "OpenSkiData",
                 "OpenStreetMap",
                 "Skimap.org",
@@ -1389,8 +1402,16 @@ mod tests {
         let station = hostile_station();
         let escaped = HOSTILE_ESCAPED;
 
-        let page = station_html(Lang::Fr, &station, "https://ubac.example", None, None, None)
-            .expect("should write the page");
+        let page = station_html(
+            Lang::Fr,
+            &station,
+            "https://ubac.example",
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("should write the page");
 
         assert_harmless(&page);
         // The name is too long for any sentence: the title is the name and the brand.

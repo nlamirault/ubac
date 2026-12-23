@@ -97,6 +97,14 @@ avalanche-areas: ## Write data/avalanche-areas.json, the EAWS micro-region of ea
 avalanche: ## Write .cache/forecasts/avalanche, the avalanche danger levels of the SLF and Lauegi (not in git)
 	@cargo run --release --package ubac-avalanche -- ratings
 
+.PHONY: snow-sensors
+snow-sensors: ## Write data/snow-sensors.json, the sensors near each station, from the lists of the networks
+	@cargo run --release --package ubac-measures -- sensors
+
+.PHONY: snow-depths
+snow-depths: ## Write .cache/forecasts/snow-depths.json, the snow measured near the stations (not in git)
+	@cargo run --release --package ubac-measures
+
 .PHONY: domains-publish
 domains-publish: ## Send .cache/domains to the R2 bucket ubac-domains with the Cloudflare CLI (needs `cf auth login` or CLOUDFLARE_API_TOKEN)
 	@ls .cache/domains | xargs -P $(PUBLISH_JOBS) -I{} cf r2 buckets objects upload {} \

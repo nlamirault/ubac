@@ -6,6 +6,7 @@
 //! data for search engines. The map, the link to the official piste maps and the ways of the map
 //! are left to the script of the page, which reads where the station is in the page.
 use super::frame::{Frame, fitting_title, localized};
+use super::measured::MeasuredSnow;
 use super::milliers;
 use crate::avalanche::AvalancheView;
 use crate::forecast::{
@@ -1023,6 +1024,10 @@ pub(super) struct StationPage<'a> {
     area_rows: Vec<AreaRow>,
     /// The JSON-LD documents of the head, for search engines.
     structured_data: Vec<JsonLd>,
+    /// The snow measured near the station (issue #123), under the forecast of the day. `None`
+    /// for a station without a sensor or without a measure young enough: the page is then as
+    /// before.
+    measured: Option<MeasuredSnow>,
     /// The texts the script of the page writes, as a JSON object.
     script_messages: String,
     /// The avalanche danger of the day in the area of the station and the link to its full
@@ -1120,6 +1125,7 @@ impl<'a> StationPage<'a> {
             piste_bar: domain.and_then(|domain| PisteBar::new(lang, &domain.km)),
             area_rows: domain.map_or_else(Vec::new, |domain| area_rows(lang, &domain.km)),
             structured_data,
+            measured: None,
             // The keys of `runs` are the categories of the ways in the answer of
             // /api/domain/{slug}: a way without a name shows the label of its category.
             script_messages: serde_json::json!({
@@ -1155,6 +1161,11 @@ impl<'a> StationPage<'a> {
     pub(super) fn with_avalanche(mut self, avalanche: AvalancheView) -> Self {
         self.avalanche = avalanche;
         self
+    }
+
+    /// The page with `measured`, the snow measured near the station.
+    pub(super) fn with_measured(self, measured: Option<MeasuredSnow>) -> Self {
+        Self { measured, ..self }
     }
 }
 

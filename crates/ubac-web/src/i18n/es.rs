@@ -276,7 +276,7 @@ pub(super) const MESSAGES: Messages = Messages {
     about_maptiler_logo: "y el logotipo de MapTiler, mostrados en el mapa junto con las imágenes.",
     about_maptoolkit: "El mapa base de invierno del botón «Mapa de invierno» de los mapas: el estilo «Winter» y sus teselas, dibujados a partir de OpenStreetMap, que el navegador carga desde Maptoolkit. La elección del mapa base se guarda en el navegador, sin cookies, y no se envía a ningún servidor.",
     about_maptoolkit_logo: "y el logotipo de Maptoolkit, mostrados en el mapa junto con este mapa base.",
-    about_slf: "El boletín de aludes de Suiza. Tres veces al día, Ubac lee el grado de peligro de la zona de cada estación suiza, en la escala europea de 1 a 5, y lo muestra en su ficha mientras el boletín es válido.",
+    about_slf_bulletin: "El boletín de aludes de Suiza. Tres veces al día, Ubac lee el grado de peligro de la zona de cada estación suiza, en la escala europea de 1 a 5, y lo muestra en su ficha mientras el boletín es válido.",
     about_lauegi: "El boletín de aludes del Valle de Arán. Tres veces al día, Ubac lee el grado de peligro de la zona de cada estación del Valle de Arán, en la escala europea de 1 a 5, y lo muestra en su ficha mientras el boletín es válido.",
     about_eaws_regions: "Los contornos de las zonas de aludes de los servicios europeos de predicción (EAWS) y sus nombres. Al construir el sitio, Ubac sitúa cada estación en ellos por sus coordenadas, para encontrar la zona de su boletín.",
 
@@ -309,4 +309,18 @@ pub(super) const MESSAGES: Messages = Messages {
     search_found_other: "{count} estaciones para «{query}»",
     search_first: "{total} estaciones para «{query}»: estas son las {count} primeras. Escribe más del nombre para ver menos.",
     search_results: "Resultados",
+    // Snow measured near a station (issue #123), and its sources on the About page.
+    measured_overline: "Medido cerca de la estación",
+    measured_snow: "Espesor de nieve medido",
+    measured_where: "{name}, {altitude}, a {distance} de la estación.",
+    measured_when: "Medición del {date} (UTC).",
+    measured_source: "Fuente:",
+    measured_post_note: "Nieve natural medida en un puesto de observación cerca de la estación, no en las pistas.",
+    measured_flat_field_note: "Nieve natural medida en terreno llano cerca de la estación, no en las pistas.",
+    measured_field_sensor_note: "Nieve natural medida por un sensor de campo cerca de la estación, no en las pistas.",
+    about_meteo_france: "La red nivometeorológica: los puestos de observación de las estaciones de esquí francesas, leídos una o dos veces al día y publicados como datos abiertos al día siguiente. La ficha de una estación muestra el espesor de nieve del puesto más cercano, a menos de 15 km y a la altitud de sus pistas, mientras su medición tenga menos de tres días.",
+    about_meteo_france_credit: " y la fecha del dato, que la ficha de una estación escribe junto a cada medición.",
+    about_slf: "La red IMIS del Instituto WSL para el Estudio de la Nieve y los Aludes SLF: estaciones automáticas de los Alpes suizos, que miden cada 30 minutos. La ficha de una estación muestra el espesor de nieve de la estación en terreno llano más cercana, a menos de 15 km y a la altitud de sus pistas, mientras su medición tenga menos de un día.",
+    about_slf_credit: ", con un enlace a www.slf.ch, en cada ficha que muestra una de sus mediciones.",
+    about_arpa_lombardia: "Los sensores de la agencia regional de medio ambiente de Lombardía, que miden cada 10 minutos y se publican cada 6 horas. La ficha de una estación suiza cercana a la frontera muestra el espesor de nieve del sensor más cercano, a menos de 15 km y a la altitud de sus pistas, mientras su medición tenga menos de un día.",
 };

@@ -152,6 +152,11 @@ impl Services for WorkerServices {
 ///
 /// A failure is logged and nothing is thrown: what the pass could not write keeps the
 /// forecast of the pass before, and the next trigger tries again.
+///
+/// The same invocation then runs a measure pass (issue #123, [`crate::measure_pass`]): one
+/// request to SLF, one to ARPA Lombardia and one to Météo-France, two during the first three
+/// days of January, and one R2 write, with one read more when a network did not answer. Its
+/// costs are counted in `docs/explanation/measured-snow.md`.
 #[worker::event(scheduled)]
 async fn scheduled(event: worker::ScheduledEvent, env: worker::Env, _ctx: worker::ScheduleContext) {
     let cron = event.cron();
@@ -189,4 +194,5 @@ async fn scheduled(event: worker::ScheduledEvent, env: worker::Env, _ctx: worker
         journal(&format!("forecast pass ({cron}): {failure}"));
     }
     worker::console_log!("{report} ({cron})");
+    crate::measure_pass::run(&env, &cron).await;
 }

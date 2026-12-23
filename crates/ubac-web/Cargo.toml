@@ -41,6 +41,10 @@ ubac-core = { path = "../ubac-core" }
 # The stored format of the forecasts, which the routes read, and the pass that fetches them,
 # which the scheduled handler of the Worker runs. No I/O either.
 ubac-forecast = { path = "../ubac-forecast" }
+# The sensors of each station and the stored format of the measured snow, which the station
+# pages read, and the pass that fetches them, which the scheduled handler of the Worker runs.
+# No I/O either.
+ubac-measures = { path = "../ubac-measures" }
 
 # Serveur local.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

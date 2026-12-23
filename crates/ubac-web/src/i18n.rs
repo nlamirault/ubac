@@ -103,7 +103,7 @@ catalogue! {
     about_open_meteo, about_openskidata_before, about_openskidata_after, about_openstreetmap,
     about_skimap, about_skimap_credit, about_opensnowmap, about_carto, about_mapterhorn,
     about_mapterhorn_link_before, about_mapterhorn_link, about_maptiler, about_maptiler_logo,
-    about_maptoolkit, about_maptoolkit_logo, about_slf, about_lauegi, about_eaws_regions,
+    about_maptoolkit, about_maptoolkit_logo, about_slf_bulletin, about_lauegi, about_eaws_regions,
     // Full map.
     nav_all_map, open_full_map, full_map_title, full_map_description, full_map_heading,
     full_map_note, full_map_lead, near_me, near_me_failed, your_position, close,
@@ -111,6 +111,11 @@ catalogue! {
     // Search page.
     search_button, search_title, search_description, search_heading, search_prompt,
     search_none, search_found_one, search_found_other, search_first, search_results,
+    // Snow measured near a station (issue #123): its block on a station page, and its two
+    // sources on the About page.
+    measured_overline, measured_snow, measured_where, measured_when, measured_source,
+    measured_post_note, measured_flat_field_note, measured_field_sensor_note, about_meteo_france,
+    about_meteo_france_credit, about_slf, about_slf_credit, about_arpa_lombardia,
 }
 
 /// The catalogue of `lang`.
@@ -256,7 +261,7 @@ mod tests {
     }
 
     /// The files of `web/` a visitor reads: the templates and the scripts.
-    const TEMPLATES: [(&str, &str); 14] = [
+    const TEMPLATES: [(&str, &str); 15] = [
         ("switch.html", include_str!("../../../web/switch.html")),
         ("index.html", include_str!("../../../web/index.html")),
         ("country.html", include_str!("../../../web/country.html")),
@@ -272,6 +277,7 @@ mod tests {
             include_str!("../../../web/avalanche.html"),
         ),
         ("tile.html", include_str!("../../../web/tile.html")),
+        ("measure.html", include_str!("../../../web/measure.html")),
         ("icons.html", include_str!("../../../web/icons.html")),
         ("sitemap.xml", include_str!("../../../web/sitemap.xml")),
     ];
@@ -284,7 +290,7 @@ mod tests {
 
     /// The words a template may hold itself: the name of the site, units, the names of the
     /// sources and of their licences, and the credits their owners ask for word for word.
-    const NAMES: [&str; 48] = [
+    const NAMES: [&str; 55] = [
         "ubac",
         "cm",
         "km",
@@ -317,10 +323,12 @@ mod tests {
         "website",
         "viewport",
         "device",
-        // The credits of the avalanche sources, and the name of the shapes of their areas.
+        // The sources of the snow measured near a station, their licences and their credits.
+        "Météo",
+        "France",
+        "Licence",
+        "Ouverte",
         "SLF",
-        "slf",
-        "ch",
         "WSL",
         "Institute",
         "for",
@@ -328,6 +336,12 @@ mod tests {
         "and",
         "Avalanche",
         "Research",
+        "ARPA",
+        "Regione",
+        "Lombardia",
+        // The credits of the avalanche sources, and the name of the shapes of their areas.
+        "slf",
+        "ch",
         "Lauegi",
         "Centre",
         "de",

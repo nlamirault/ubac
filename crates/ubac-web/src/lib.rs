@@ -19,6 +19,9 @@ mod format;
 mod i18n;
 mod legacy;
 mod map;
+// The measure pass the scheduled handler of the Worker runs after the forecast pass.
+#[cfg(target_arch = "wasm32")]
+mod measure_pass;
 mod pages;
 mod security;
 mod summary;

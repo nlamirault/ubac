@@ -35,9 +35,10 @@ times in a day.
     A new figure changes many lines of `data/stations/`. A station or a slug that appears, disappears or is renamed
     is a change of the catalogue: check it before keeping it.
 
-3. Run the tests:
+3. Link the stations to their snow sensors again, without the network, and run the tests:
 
     ```sh
+    cargo run --package ubac-measures -- links
     make test
     ```
 

@@ -33,13 +33,15 @@ committed and compiled into the binary.
 4. Add the slug to `DOMAINS` in `crates/ubac-web/src/domain.rs`.
 
 5. Run the tests. `every_station_has_a_domain_file` fails while a station of `data/stations.json` has no embedded
-   file.
+   file, and `generated_file_holds_the_links_of_the_catalogue` while `data/snow-sensors.json` does not link the
+   stations to their snow sensors: `cargo run --package ubac-measures -- links` writes it again, without the network.
 
     ```sh
     make test
     ```
 
-6. Commit `data/stations.json`, `data/domains/<slug>.json` and `crates/ubac-web/src/domain.rs`.
+6. Commit `data/stations.json`, `data/domains/<slug>.json`, `data/snow-sensors.json` and
+   `crates/ubac-web/src/domain.rs`.
 
 If a catalogue already holds a station with the same slug or the same `ski_area`, the station written by hand
 replaces it.
@@ -83,17 +85,18 @@ the repository.
     changes listed in [Data files](../reference/data-files.md#region-names). A country page groups its stations
     under these names, and a test fails while a region of a station has none.
 
-4. Run the tests:
+4. Link the stations to their snow sensors again, without the network, and run the tests:
 
     ```sh
+    cargo run --package ubac-measures -- links
     make test
     ```
 
 5. Write and publish the domain files of the catalogue: see
    [Refresh the ski domains](refresh-ski-domains.md#refresh-the-files-of-the-bucket).
 
-6. Commit `data/stations/`, `data/slugs.json`, `data/regions-*.json` and `crates/ubac-core/src/stations.rs`, then
-   [deploy](deploy-the-worker.md).
+6. Commit `data/stations/`, `data/slugs.json`, `data/regions-*.json`, `data/snow-sensors.json` and
+   `crates/ubac-core/src/stations.rs`, then [deploy](deploy-the-worker.md).
 
 ## Related
 

@@ -273,7 +273,7 @@ pub(super) const MESSAGES: Messages = Messages {
     about_maptiler_logo: "and the MapTiler logo, both shown on the map with the imagery.",
     about_maptoolkit: "The winter base map of the “Winter basemap” button on the maps: the “Winter” style and its tiles, drawn from OpenStreetMap, which the browser loads from Maptoolkit. The choice of base map is kept in the browser, without a cookie, and is sent to no server.",
     about_maptoolkit_logo: "and the Maptoolkit logo, both shown on the map with this base map.",
-    about_slf: "The avalanche bulletin of Switzerland. Three times a day, Ubac reads the danger level of the area of each Swiss resort, on the European scale from 1 to 5, and shows it on the resort page while the bulletin is valid.",
+    about_slf_bulletin: "The avalanche bulletin of Switzerland. Three times a day, Ubac reads the danger level of the area of each Swiss resort, on the European scale from 1 to 5, and shows it on the resort page while the bulletin is valid.",
     about_lauegi: "The avalanche bulletin of the Val d’Aran. Three times a day, Ubac reads the danger level of the area of each resort of the Val d’Aran, on the European scale from 1 to 5, and shows it on the resort page while the bulletin is valid.",
     about_eaws_regions: "The outlines of the avalanche areas of the European avalanche warning services (EAWS) and their names. When the site is built, Ubac places each resort in them by its coordinates, to find the area of its bulletin.",
 
@@ -306,4 +306,18 @@ pub(super) const MESSAGES: Messages = Messages {
     search_found_other: "{count} resorts for “{query}”",
     search_first: "{total} resorts for “{query}”: here are the first {count}. Type more of the name to see fewer.",
     search_results: "Results",
+    // Snow measured near a station (issue #123), and its sources on the About page.
+    measured_overline: "Measured near the ski area",
+    measured_snow: "Measured snow depth",
+    measured_where: "{name}, {altitude}, {distance} from the resort.",
+    measured_when: "Measured on {date} (UTC).",
+    measured_source: "Source:",
+    measured_post_note: "Natural snow read at an observation site near the ski area, not on the pistes.",
+    measured_flat_field_note: "Natural snow measured on flat ground near the ski area, not on the pistes.",
+    measured_field_sensor_note: "Natural snow measured by a field sensor near the ski area, not on the pistes.",
+    about_meteo_france: "The nivo-meteorological network: the observation sites of the French ski areas, read once or twice a day and published as open data the next day. A station page shows the snow depth of the nearest site, within 15 km and at the altitude of its pistes, as long as its measure is less than three days old.",
+    about_meteo_france_credit: " and the date of the data, which a station page writes beside each measure.",
+    about_slf: "The IMIS network of the WSL Institute for Snow and Avalanche Research SLF: automatic stations of the Swiss Alps, measuring every 30 minutes. A station page shows the snow depth of the nearest station on flat ground, within 15 km and at the altitude of its pistes, as long as its measure is less than a day old.",
+    about_slf_credit: ", with a link to www.slf.ch, on every page that shows one of its measures.",
+    about_arpa_lombardia: "The sensors of the regional environmental agency of Lombardy, measuring every 10 minutes and published every 6 hours. The page of a Swiss station near the border shows the snow depth of the nearest sensor, within 15 km and at the altitude of its pistes, as long as its measure is less than a day old.",
 };

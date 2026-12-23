@@ -42,6 +42,7 @@
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-rafales"/></svg>{{ t.max_gust }}</span><b>– km/h</b></div>
 </div>
 {% include "error.html" %}{% endif %}
+{% if let Some(measured) = measured %}{% include "measure.html" %}{% endif %}
 </div>
 </div>
 </div></header>

@@ -9,6 +9,8 @@ weighed against what. They hold no steps to follow.
 - [Ski domains](ski-domains.md): why the pistes are built offline from OpenSkiData, and what their figures mean.
 - [Forecasts](forecasts.md): why a resort is asked at two altitudes, and what the map of every resort costs.
 - [Avalanche danger](avalanche.md): why only two sources, how a resort finds its area, and what a pass costs.
+- [Measured snow](measured-snow.md): which sensors a resort shows the snow of, how old a measure may be, and what a
+  pass costs.
 - [Caching](caching.md): why each answer lives as long as it does, and why the cache sits around the router.
 - [Languages and addresses](languages-and-addresses.md): why the language is in the path and the texts in the binary.
 - [Maps, keys and the browser](maps-and-keys.md): why one key is secret and the other public, and what the policy

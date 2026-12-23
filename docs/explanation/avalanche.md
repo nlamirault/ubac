@@ -65,9 +65,10 @@ it; it is not added, since every trigger also runs a forecast pass.
 
 - **A pass**, three times a day: one request to each source and one object written for each, `avalanche/slf.json` and
   `avalanche/lauegi.json` in the R2 bucket `ubac-forecasts`. That is 2 subrequests to other hosts and 2 writes on R2
-  more per invocation: the pass of 03:00 sends 11 requests and makes 572 operations on R2, those of 11:00 and 17:00
-  send 9 requests and make 361 operations, under the 50 subrequests to other hosts and the 1 000 to Cloudflare
-  services of the Free plan, and the 10 000 of the Paid plan (developers.cloudflare.com/workers/platform/limits/,
+  more per invocation. With the forecast pass and the measure pass of the same invocation
+  ([Measured snow](measured-snow.md)), the invocation of 03:00 sends 14 requests, 15 in early January, and makes 573
+  or 574 operations on R2, those of 11:00 and 17:00 send 12 requests, 13 in early January, and make 362 or 363
+  operations, under the 50 subrequests to other hosts and the 1 000 to Cloudflare services of the Free plan, and the 10 000 of the Paid plan (developers.cloudflare.com/workers/platform/limits/,
   read on 2026-12-21). A pass reads nothing back.
 - **The CPU** of a pass is the reading of the answer of the SLF, about 2.1 MB of JSON for 135 bulletins on
   2026-12-23: 1.7 ms natively on a developer machine in release, a native estimate; WebAssembly is slower. The answer of

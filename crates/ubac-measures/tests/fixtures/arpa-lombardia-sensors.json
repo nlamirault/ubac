@@ -1,0 +1,69 @@
+[
+  {
+    "idsensore": "32384",
+    "tipologia": "Altezza Neve",
+    "unit_dimisura": "cm",
+    "idstazione": "1382",
+    "nomestazione": "Veddasca Monte Cadrigna",
+    "quota": "1302",
+    "provincia": "VA",
+    "datastart": "2017-11-07T00:00:00.000",
+    "storico": "N",
+    "cgb_nord": "5102054",
+    "cgb_est": "482122",
+    "lng": "8.76881513",
+    "lat": "46.07182708",
+    "location": {
+      "type": "Point",
+      "coordinates": [
+        8.76881513,
+        46.07182708
+      ]
+    }
+  },
+  {
+    "idsensore": "9039",
+    "tipologia": "Altezza Neve",
+    "unit_dimisura": "cm",
+    "idstazione": "1215",
+    "nomestazione": "Taleggio",
+    "quota": "763",
+    "provincia": "BG",
+    "datastart": "2004-01-01T00:00:00.000",
+    "datastop": "2012-11-10T00:00:00.000",
+    "storico": "S",
+    "cgb_nord": "5082304",
+    "cgb_est": "543960",
+    "lng": "9.56663314",
+    "lat": "45.89290225",
+    "location": {
+      "type": "Point",
+      "coordinates": [
+        9.56663314,
+        45.89290225
+      ]
+    }
+  },
+  {
+    "idsensore": "14252",
+    "tipologia": "Altezza Neve",
+    "unit_dimisura": "cm",
+    "idstazione": "1346",
+    "nomestazione": "Campodolcino Alpe Motta",
+    "quota": "1880",
+    "provincia": "SO",
+    "datastart": "2012-10-17T00:00:00.000",
+    "storico": "N",
+    "cgb_nord": "5141127",
+    "cgb_est": "528341",
+    "lng": "9.36883561",
+    "lat": "46.42312151",
+    "location": {
+      "type": "Point",
+      "coordinates": [
+        9.36883561,
+        46.42312151
+      ]
+    }
+  }
+]

@@ -51,8 +51,9 @@
 			"bucket_name": "ubac-domains",
 			"binding": "ubac_domains"
 		},
-		// What the forecast pass stores: bulletins.json and stations/{slug}.json, and the avalanche
-		// pass: avalanche/{source}.json. The bucket is created once, by hand:
+		// What the forecast pass stores: bulletins.json and stations/{slug}.json, the measure pass
+		// snow-depths.json and the avalanche pass avalanche/{source}.json. The bucket is created once,
+		// by hand:
 		// `npx wrangler r2 bucket create ubac-forecasts`.
 		{
 			"bucket_name": "ubac-forecasts",
