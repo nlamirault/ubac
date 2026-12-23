@@ -7,6 +7,7 @@
 //! `toLocaleDateString('fr-FR')`. These functions give the same texts, character for character:
 //! the tests below hold what Node.js 26 answered on 2026-12-15 for French, and on 2026-12-17 for
 //! `en-GB` and `es-ES`. Every function that writes a text takes the language of the page.
+use crate::forecast::{SNOWY_DAY_CM, StationDay, WeekSnow};
 use crate::i18n::{Lang, Messages, fill, messages, plural};
 use core::cmp::Ordering;
 use ubac_core::status::Timestamp;
@@ -117,28 +118,85 @@ pub(crate) fn with_unit(lang: Lang, value: Option<f64>, unit: &str) -> Option<St
 }
 
 /// The new snow of the coming days, as the headline of a week: a large figure and the sentence
-/// that follows it.
+/// that follows it. The sentence goes on with what else the week holds (issue #126): its days of
+/// strong wind, its clear days and the snow of the days after it.
 #[derive(Debug, PartialEq)]
 pub(crate) struct SnowHeadline {
-    /// The total, such as `132 cm`. `None` when no snow is expected: the sentence says so alone.
+    /// The total, such as `132 cm`. `None` when no snow is expected, or when no day has a
+    /// snowfall figure: the sentence speaks alone.
     pub(crate) figure: Option<String>,
     pub(crate) sentence: String,
 }
 
-/// Headline of `total_cm` of new snow over `days` days. `peak` is the snowfall of the day with
+/// Some days of a station in a row, each with its date written `YYYY-MM-DD`, as the sentence of
+/// the week reads them: for a station forecast at both ends of its pistes, the days of the top.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Days<'a> {
+    pub(crate) dates: &'a [String],
+    pub(crate) days: &'a [StationDay],
+}
+
+impl<'a> Days<'a> {
+    /// Each day with its date, as many as both hold.
+    fn dated(self) -> impl Iterator<Item = (&'a str, &'a StationDay)> {
+        self.dates.iter().map(String::as_str).zip(self.days)
+    }
+}
+
+/// WMO weather code of a day the sentence of the week calls clear: 0, "Clear sky" in the table of
+/// the codes of open-meteo.com/en/docs (read on 2026-12-23). The daily code is "The most severe
+/// weather condition on a given day" there, so a day of code 0 is clear from morning to night.
+/// Code 1, "Mainly clear", is left out: the tables write it "Nuages", with the icon of the
+/// clouds, and the sentence would call clear a row that reads cloudy (issue #125).
+pub(crate) const CLEAR_SKY_CODE: u64 = 0;
+
+/// Most days of strong wind the sentence names one by one (issue #126). More are counted:
+/// naming some of them would call calm the other days the gusts column marks.
+const NAMED_WINDY_DAYS: usize = 3;
+
+/// Most clear days the sentence names one by one (issue #126). More are counted.
+const NAMED_CLEAR_DAYS: usize = 2;
+
+// The catalogues hold a list of two and of three weekdays: no more can be named.
+const _: () = assert!(NAMED_WINDY_DAYS <= 3 && NAMED_CLEAR_DAYS <= 3);
+
+/// `count` days written in `lang`, such as `7 jours` or `1 day`.
+fn span(lang: Lang, count: usize) -> String {
+    let t = messages(lang);
+    fill(
+        plural(lang, count, t.days_one, t.days_other),
+        &[("count", &count.to_string())],
+    )
+}
+
+/// The weekdays of `dates` as a list of `lang`, such as `jeudi et vendredi`. `None` when there
+/// are none or more than `most`: the caller then gives their count.
+fn named_days(lang: Lang, dates: &[&str], most: usize) -> Option<String> {
+    let t = messages(lang);
+    if dates.len() > most {
+        return None;
+    }
+    let names: Vec<&str> = dates.iter().map(|date| weekday(lang, date)).collect();
+    match names.as_slice() {
+        [only] => Some((*only).to_owned()),
+        [first, second] => Some(fill(
+            t.weekdays_two,
+            &[("first", first), ("second", second)],
+        )),
+        [first, second, third] => Some(fill(
+            t.weekdays_three,
+            &[("first", first), ("second", second), ("third", third)],
+        )),
+        _ => None,
+    }
+}
+
+/// The new snow of a week: `total_cm` over `days` days. `peak` is the snowfall of the day with
 /// the most snow and its date (`YYYY-MM-DD`): it is named when it rounds to a centimetre at
 /// least. A total that rounds to zero is said in words, never as `0 cm`.
-pub(crate) fn snow_headline(
-    lang: Lang,
-    total_cm: f64,
-    days: usize,
-    peak: Option<(f64, &str)>,
-) -> SnowHeadline {
+fn snowfall(lang: Lang, total_cm: f64, days: usize, peak: Option<(f64, &str)>) -> SnowHeadline {
     let t = messages(lang);
-    let span = fill(
-        plural(lang, days, t.days_one, t.days_other),
-        &[("count", &days.to_string())],
-    );
+    let span = span(lang, days);
     if rounded(total_cm) <= 0 {
         return SnowHeadline {
             figure: None,
@@ -160,6 +218,99 @@ pub(crate) fn snow_headline(
         figure: Some(format!("{} cm", grouped(lang, rounded(total_cm)))),
         sentence,
     }
+}
+
+/// The clause of the days of `week` the gusts column marks as days of strong wind
+/// ([`StationDay::strong_wind`], gusts above
+/// [`STRONG_GUST_KMH`](crate::forecast::STRONG_GUST_KMH)), with the strongest of their gusts
+/// rounded as that column writes it. `None` without such a day.
+fn strong_wind(lang: Lang, week: Days<'_>) -> Option<String> {
+    let t = messages(lang);
+    let windy: Vec<(&str, &StationDay)> =
+        week.dated().filter(|(_, day)| day.strong_wind()).collect();
+    let gust = highest(windy.iter().map(|(_, day)| day.gusts_kmh))?;
+    let speed = grouped(lang, rounded(gust));
+    let dates: Vec<&str> = windy.iter().map(|(date, _)| *date).collect();
+    Some(match named_days(lang, &dates, NAMED_WINDY_DAYS) {
+        Some(days) => fill(t.week_strong_wind, &[("days", &days), ("speed", &speed)]),
+        None => fill(
+            t.week_strong_wind_span,
+            &[("span", &span(lang, dates.len())), ("speed", &speed)],
+        ),
+    })
+}
+
+/// The clause of the clear days of `week`, those of weather code [`CLEAR_SKY_CODE`]. `None`
+/// without one.
+fn clear_sky(lang: Lang, week: Days<'_>) -> Option<String> {
+    let t = messages(lang);
+    let dates: Vec<&str> = week
+        .dated()
+        .filter(|(_, day)| day.jour.code == Some(CLEAR_SKY_CODE))
+        .map(|(date, _)| date)
+        .collect();
+    if dates.is_empty() {
+        return None;
+    }
+    Some(match named_days(lang, &dates, NAMED_CLEAR_DAYS) {
+        Some(days) => fill(t.week_clear, &[("days", &days)]),
+        None => fill(t.week_clear_span, &[("span", &span(lang, dates.len()))]),
+    })
+}
+
+/// The clause of the first day of `later` with snow, the first row its table sets apart (from
+/// [`SNOWY_DAY_CM`]), which says it is a trend. The day is named by its weekday and its day of
+/// the month: the later days take again the weekdays of the week. `None` without such a day.
+fn coming_snow(lang: Lang, later: Days<'_>) -> Option<String> {
+    let (date, _) = later
+        .dated()
+        .find(|(_, day)| day.jour.fraiche_cm >= Some(SNOWY_DAY_CM))?;
+    let (_, day) = weekday_and_day(date)?;
+    let t = messages(lang);
+    Some(fill(
+        t.week_coming_snow,
+        &[
+            ("weekday", weekday(lang, date)),
+            ("day", &day_of_month(t, day)),
+        ],
+    ))
+}
+
+/// The headline of a week: the new snow of `snow` over the days of `week`, then one clause for
+/// each other thing to say, in this order: the days of strong wind and the clear days of
+/// `week`, then the first day with snow of `later`, the days after the week. A clause with
+/// nothing to say is left out, so a week with nothing to say but its snow reads as it did
+/// before issue #126. `None` when there is nothing to say at all: no day has a snowfall figure
+/// and no clause has anything to say.
+pub(crate) fn snow_headline(
+    lang: Lang,
+    snow: Option<WeekSnow>,
+    week: Days<'_>,
+    later: Days<'_>,
+) -> Option<SnowHeadline> {
+    let (figure, opening) = match snow {
+        Some(snow) => {
+            let peak = snow
+                .peak
+                .and_then(|(position, fall)| Some((fall, week.dates.get(position)?.as_str())));
+            let headline = snowfall(lang, snow.total_cm, snow.days, peak);
+            (headline.figure, Some(headline.sentence))
+        }
+        None => (None, None),
+    };
+    let clauses = [
+        strong_wind(lang, week),
+        clear_sky(lang, week),
+        coming_snow(lang, later),
+    ];
+    let parts: Vec<String> = opening
+        .into_iter()
+        .chain(clauses.into_iter().flatten())
+        .collect();
+    (!parts.is_empty()).then(|| SnowHeadline {
+        figure,
+        sentence: parts.join(" "),
+    })
 }
 
 /// Rank of a value in a sort or a comparison: a missing value comes after every figure.
@@ -291,17 +442,24 @@ const fn months(t: &Messages) -> [&'static str; 12] {
     ]
 }
 
+/// A day of the month as the language of `t` writes it in a sentence: `1er` in French, `16`.
+fn day_of_month(t: &Messages, day: i64) -> String {
+    if day == 1 {
+        t.first_day_of_month.to_owned()
+    } else {
+        day.to_string()
+    }
+}
+
 /// A day and its month as `lang` writes them in a sentence: `16 décembre` and `1er décembre`,
 /// `16 December`, `16 de diciembre`. `None` for a month that is not 1 to 12.
 fn day_and_month(lang: Lang, month: i64, day: i64) -> Option<String> {
     let t = messages(lang);
     let name = *months(t).get(usize::try_from(month.checked_sub(1)?).ok()?)?;
-    let day = if day == 1 {
-        t.first_day_of_month.to_owned()
-    } else {
-        day.to_string()
-    };
-    Some(fill(t.date_day_month, &[("day", &day), ("month", name)]))
+    Some(fill(
+        t.date_day_month,
+        &[("day", &day_of_month(t, day)), ("month", name)],
+    ))
 }
 
 /// A day with its year, such as `16 décembre 2026`, `16 December 2026` or `16 de diciembre de
@@ -391,11 +549,14 @@ pub(crate) fn date_time(lang: Lang, instant: Timestamp, utc_offset_seconds: i32)
 #[cfg(test)]
 mod tests {
     use super::{
-        SnowHeadline, grouped, highest, highest_first, known_sky, leads, long_day, number,
-        short_day, signed, sky, sky_icon, snow_headline, temperatures, tenths, weekday, with_unit,
+        CLEAR_SKY_CODE, Days, SnowHeadline, clear_sky, coming_snow, grouped, highest,
+        highest_first, known_sky, leads, long_day, number, short_day, signed, sky, sky_icon,
+        snow_headline, snowfall, strong_wind, temperatures, tenths, weekday, with_unit,
     };
     use super::{civil_from_days, date_time, long_date};
-    use crate::i18n::Lang;
+    use crate::forecast::tests_support::day;
+    use crate::forecast::{STRONG_GUST_KMH, StationDay, WeekSnow};
+    use crate::i18n::{Lang, messages};
     use core::cmp::Ordering;
     use ubac_core::status::Timestamp;
 
@@ -548,34 +709,34 @@ mod tests {
     }
 
     #[test]
-    fn snow_headline_gives_the_total_and_names_the_peak_day() {
+    fn snowfall_gives_the_total_and_names_the_peak_day() {
         assert_eq!(
-            snow_headline(FR, 132.09, 7, Some((47.46, "2026-12-21"))),
+            snowfall(FR, 132.09, 7, Some((47.46, "2026-12-21"))),
             SnowHeadline {
                 figure: Some("132 cm".to_owned()),
                 sentence: "en 7 jours, dont 47 cm lundi.".to_owned(),
             }
         );
         assert_eq!(
-            snow_headline(FR, 1200.0, 1, Some((1200.0, "2026-12-15"))),
+            snowfall(FR, 1200.0, 1, Some((1200.0, "2026-12-15"))),
             SnowHeadline {
                 figure: Some("1\u{202f}200 cm".to_owned()),
                 sentence: "en 1 jour, dont 1\u{202f}200 cm mardi.".to_owned(),
             }
         );
         assert_eq!(
-            snow_headline(FR, 0.9, 6, Some((0.3, "2026-12-15"))).sentence,
+            snowfall(FR, 0.9, 6, Some((0.3, "2026-12-15"))).sentence,
             "en 6 jours.",
             "a peak that rounds to zero is not named"
         );
-        assert_eq!(snow_headline(FR, 3.0, 7, None).sentence, "en 7 jours.");
+        assert_eq!(snowfall(FR, 3.0, 7, None).sentence, "en 7 jours.");
     }
 
     #[test]
-    fn snow_headline_without_snow_is_a_sentence_and_never_a_zero() {
+    fn snowfall_without_snow_is_a_sentence_and_never_a_zero() {
         for total in [0.0, 0.49] {
             assert_eq!(
-                snow_headline(FR, total, 7, Some((total, "2026-12-15"))),
+                snowfall(FR, total, 7, Some((total, "2026-12-15"))),
                 SnowHeadline {
                     figure: None,
                     sentence: "Aucune chute de neige prévue sur 7 jours.".to_owned(),
@@ -584,7 +745,7 @@ mod tests {
             );
         }
         assert_eq!(
-            snow_headline(FR, 0.0, 1, None).sentence,
+            snowfall(FR, 0.0, 1, None).sentence,
             "Aucune chute de neige prévue sur 1 jour."
         );
     }
@@ -686,27 +847,441 @@ mod tests {
     }
 
     #[test]
-    fn snow_headline_is_a_sentence_of_the_language() {
+    fn snowfall_is_a_sentence_of_the_language() {
         assert_eq!(
-            snow_headline(EN, 1320.0, 7, Some((47.46, "2026-12-21"))),
+            snowfall(EN, 1320.0, 7, Some((47.46, "2026-12-21"))),
             SnowHeadline {
                 figure: Some("1,320 cm".to_owned()),
                 sentence: "in 7 days, including 47 cm on Monday.".to_owned(),
             }
         );
         assert_eq!(
-            snow_headline(ES, 132.0, 7, Some((47.46, "2026-12-21"))).sentence,
+            snowfall(ES, 132.0, 7, Some((47.46, "2026-12-21"))).sentence,
             "en 7 días, de ellos 47 cm el lunes."
         );
         assert_eq!(
-            snow_headline(EN, 0.0, 1, None).sentence,
+            snowfall(EN, 0.0, 1, None).sentence,
             "No snowfall forecast over 1 day."
         );
         assert_eq!(
-            snow_headline(ES, 0.0, 7, None).sentence,
+            snowfall(ES, 0.0, 7, None).sentence,
             "No se prevén nevadas en 7 días."
         );
-        assert_eq!(snow_headline(ES, 3.0, 1, None).sentence, "en 1 día.");
+        assert_eq!(snowfall(ES, 3.0, 1, None).sentence, "en 1 día.");
+    }
+
+    /// The week of the forecast recorded for Val Thorens, from Wednesday 23 December 2026.
+    const WEEK: [&str; 7] = [
+        "2026-12-23",
+        "2026-12-24",
+        "2026-12-25",
+        "2026-12-26",
+        "2026-12-27",
+        "2026-12-28",
+        "2026-12-29",
+    ];
+
+    /// The days after that week, from Wednesday 30 December 2026 to Tuesday 5 January 2027.
+    const LATER: [&str; 7] = [
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-01",
+        "2027-01-02",
+        "2027-01-03",
+        "2027-01-04",
+        "2027-01-05",
+    ];
+
+    /// `dates` as the bulletin holds them.
+    fn owned(dates: &[&str]) -> Vec<String> {
+        dates.iter().map(|date| (*date).to_owned()).collect()
+    }
+
+    /// A cloudy day (code 3) without new snow, whose gusts reach 30 km/h.
+    fn calm() -> StationDay {
+        StationDay {
+            jour: day(Some(84.6), Some(0.0), Some(3)),
+            gusts_kmh: Some(30.0),
+            freezing_level_m: None,
+        }
+    }
+
+    /// A calm day whose gusts reach `gusts` km/h.
+    fn windy(gusts: f64) -> StationDay {
+        StationDay {
+            gusts_kmh: Some(gusts),
+            ..calm()
+        }
+    }
+
+    /// A calm day of weather code `code`.
+    fn sky_of(code: u64) -> StationDay {
+        let mut day = calm();
+        day.jour.code = Some(code);
+        day
+    }
+
+    /// A calm day with `fresh` cm of new snow.
+    fn snowy(fresh: f64) -> StationDay {
+        let mut day = calm();
+        day.jour.fraiche_cm = Some(fresh);
+        day
+    }
+
+    /// Seven calm days but those of `changes`, each at its position.
+    fn days_with(changes: Vec<(usize, StationDay)>) -> Vec<StationDay> {
+        let mut days = vec![calm(); 7];
+        for (position, changed) in changes {
+            days[position] = changed;
+        }
+        days
+    }
+
+    /// The clause `clause` writes for `days` over `dates` in `lang`.
+    fn clause(
+        clause: fn(Lang, Days<'_>) -> Option<String>,
+        lang: Lang,
+        dates: &[&str],
+        days: &[StationDay],
+    ) -> Option<String> {
+        let dates = owned(dates);
+        clause(
+            lang,
+            Days {
+                dates: &dates,
+                days,
+            },
+        )
+    }
+
+    // Issue #126. The gusts of the recorded week of Val Thorens at the top of the pistes: 74.9,
+    // 106.9 and 97.9 km/h on its first three days, then 46.4 km/h at most.
+    #[test]
+    fn strong_wind_names_up_to_three_days_with_their_strongest_gust() {
+        let week = days_with(vec![(0, windy(74.9)), (1, windy(106.9)), (2, windy(97.9))]);
+
+        let said = Lang::ALL.map(|lang| clause(strong_wind, lang, &WEEK, &week));
+
+        assert_eq!(
+            said.each_ref().map(Option::as_deref),
+            [
+                Some(
+                    "Vent fort en altitude mercredi, jeudi et vendredi (rafales jusqu’à 107 km/h)."
+                ),
+                Some(
+                    "Strong wind at altitude on Wednesday, Thursday and Friday (gusts up to \
+                     107 km/h)."
+                ),
+                Some(
+                    "Viento fuerte en altura el miércoles, el jueves y el viernes (rachas de \
+                     hasta 107 km/h)."
+                ),
+            ]
+        );
+        let two = days_with(vec![(1, windy(61.0)), (2, windy(111.4))]);
+        assert_eq!(
+            clause(strong_wind, Lang::Fr, &WEEK, &two).as_deref(),
+            Some("Vent fort en altitude jeudi et vendredi (rafales jusqu’à 111 km/h).")
+        );
+        assert_eq!(
+            clause(strong_wind, Lang::Es, &WEEK, &two).as_deref(),
+            Some("Viento fuerte en altura el jueves y el viernes (rachas de hasta 111 km/h).")
+        );
+        let one = days_with(vec![(6, windy(1234.0))]);
+        assert_eq!(
+            clause(strong_wind, Lang::En, &WEEK, &one).as_deref(),
+            Some("Strong wind at altitude on Tuesday (gusts up to 1,234 km/h).")
+        );
+    }
+
+    // Naming three of four marked days would call the fourth calm.
+    #[test]
+    fn strong_wind_on_more_than_three_days_gives_their_count() {
+        let week = days_with(vec![
+            (0, windy(67.6)),
+            (2, windy(71.3)),
+            (3, windy(72.0)),
+            (5, windy(93.2)),
+        ]);
+
+        let said = Lang::ALL.map(|lang| clause(strong_wind, lang, &WEEK, &week));
+
+        assert_eq!(
+            said.each_ref().map(Option::as_deref),
+            [
+                Some("Vent fort en altitude sur 4 jours (rafales jusqu’à 93 km/h)."),
+                Some("Strong wind at altitude over 4 days (gusts up to 93 km/h)."),
+                Some("Viento fuerte en altura durante 4 días (rachas de hasta 93 km/h)."),
+            ]
+        );
+    }
+
+    // The days the gusts column marks, and no other: gusts above the threshold, a day without a
+    // gust figure never.
+    #[test]
+    fn strong_wind_names_the_days_the_gusts_column_marks() {
+        let at_threshold = days_with(vec![(0, windy(STRONG_GUST_KMH))]);
+        let mut unknown = calm();
+        unknown.gusts_kmh = None;
+        let without_figure = days_with(vec![(0, unknown)]);
+        let above = days_with(vec![(0, windy(60.1)), (1, windy(STRONG_GUST_KMH))]);
+
+        assert_eq!(clause(strong_wind, Lang::Fr, &WEEK, &at_threshold), None);
+        assert_eq!(clause(strong_wind, Lang::Fr, &WEEK, &without_figure), None);
+        assert_eq!(clause(strong_wind, Lang::Fr, &WEEK, &[]), None);
+        assert_eq!(
+            clause(strong_wind, Lang::Fr, &WEEK, &above).as_deref(),
+            Some("Vent fort en altitude mercredi (rafales jusqu’à 60 km/h)."),
+            "60.1 km/h is written as the gusts column writes it"
+        );
+    }
+
+    #[test]
+    fn clear_sky_names_up_to_two_days_and_counts_more() {
+        let weekend = days_with(vec![(3, sky_of(0)), (4, sky_of(0))]);
+        let three = days_with(vec![(0, sky_of(0)), (3, sky_of(0)), (6, sky_of(0))]);
+
+        let named = Lang::ALL.map(|lang| clause(clear_sky, lang, &WEEK, &weekend));
+        let counted = Lang::ALL.map(|lang| clause(clear_sky, lang, &WEEK, &three));
+
+        assert_eq!(
+            named.each_ref().map(Option::as_deref),
+            [
+                Some("Grand beau samedi et dimanche."),
+                Some("Clear skies on Saturday and Sunday."),
+                Some("Cielo despejado el sábado y el domingo."),
+            ]
+        );
+        assert_eq!(
+            counted.each_ref().map(Option::as_deref),
+            [
+                Some("Grand beau sur 3 jours."),
+                Some("Clear skies over 3 days."),
+                Some("Cielo despejado durante 3 días."),
+            ]
+        );
+        assert_eq!(
+            clause(clear_sky, Lang::Fr, &WEEK, &days_with(vec![(3, sky_of(0))])).as_deref(),
+            Some("Grand beau samedi.")
+        );
+    }
+
+    // Code 1, "Mainly clear", is a cloudy row of the table: the sentence never calls it clear.
+    #[test]
+    fn clear_sky_counts_only_the_days_the_table_calls_sunny() {
+        for code in [1, 2, 3, 45] {
+            let week = vec![sky_of(code); 7];
+            assert_eq!(
+                clause(clear_sky, Lang::Fr, &WEEK, &week),
+                None,
+                "code {code}"
+            );
+        }
+        let mut unknown = calm();
+        unknown.jour.code = None;
+        assert_eq!(clause(clear_sky, Lang::Fr, &WEEK, &[unknown]), None);
+        for lang in Lang::ALL {
+            assert_eq!(
+                sky(lang, Some(CLEAR_SKY_CODE)),
+                messages(lang).sky_sun,
+                "{lang}: a clear day reads sunny in its row"
+            );
+        }
+    }
+
+    // Issue #126. The new snow of the recorded later days of Val Thorens at the top of the
+    // pistes: 2.59 cm on Wednesday 30, which its table writes `+3 cm` and sets apart.
+    #[test]
+    fn coming_snow_names_the_first_later_day_with_snow_as_a_trend() {
+        let later = days_with(vec![(0, snowy(2.59)), (1, snowy(4.48)), (2, snowy(15.82))]);
+
+        let said = Lang::ALL.map(|lang| clause(coming_snow, lang, &LATER, &later));
+
+        assert_eq!(
+            said.each_ref().map(Option::as_deref),
+            [
+                Some("Neige à partir du mercredi 30, en tendance."),
+                Some("Snow from Wednesday 30, as a trend."),
+                Some("Nieve a partir del miércoles 30, como tendencia."),
+            ]
+        );
+    }
+
+    // The first row the later table sets apart, from half a centimetre: a day it writes `+0 cm`
+    // is never named. The first of the month is written as a sentence writes it.
+    #[test]
+    fn coming_snow_starts_at_the_first_row_the_table_sets_apart() {
+        let later = days_with(vec![(0, snowy(0.49)), (1, snowy(0.3)), (2, snowy(0.5))]);
+
+        let said = Lang::ALL.map(|lang| clause(coming_snow, lang, &LATER, &later));
+
+        assert_eq!(
+            said.each_ref().map(Option::as_deref),
+            [
+                Some("Neige à partir du vendredi 1er, en tendance."),
+                Some("Snow from Friday 1, as a trend."),
+                Some("Nieve a partir del viernes 1, como tendencia."),
+            ]
+        );
+        let mut unknown = calm();
+        unknown.jour.fraiche_cm = None;
+        for dry in [vec![snowy(0.49); 7], vec![unknown; 7], Vec::new()] {
+            assert_eq!(clause(coming_snow, Lang::Fr, &LATER, &dry), None, "{dry:?}");
+        }
+    }
+
+    /// The headline in `lang` of a week whose snow is `snow`, over `week` and `later`.
+    fn headline(
+        lang: Lang,
+        snow: Option<WeekSnow>,
+        week: &[StationDay],
+        later: &[StationDay],
+    ) -> Option<SnowHeadline> {
+        let (week_dates, later_dates) = (owned(&WEEK), owned(&LATER));
+        snow_headline(
+            lang,
+            snow,
+            Days {
+                dates: &week_dates,
+                days: week,
+            },
+            Days {
+                dates: &later_dates,
+                days: later,
+            },
+        )
+    }
+
+    /// 132.09 cm of new snow over 7 days, 47.46 cm of them on the fifth, a Sunday.
+    const SNOWY_WEEK: WeekSnow = WeekSnow {
+        total_cm: 132.09,
+        days: 7,
+        peak: Some((4, 47.46)),
+    };
+
+    #[test]
+    fn headline_goes_on_with_one_clause_per_kind_in_order() {
+        let week = days_with(vec![
+            (1, windy(106.9)),
+            (2, windy(97.9)),
+            (3, sky_of(0)),
+            (
+                4,
+                StationDay {
+                    gusts_kmh: Some(75.0),
+                    ..sky_of(0)
+                },
+            ),
+        ]);
+        let later = days_with(vec![(1, snowy(4.48))]);
+
+        let said = Lang::ALL.map(|lang| headline(lang, Some(SNOWY_WEEK), &week, &later));
+
+        assert_eq!(
+            said.each_ref()
+                .map(|headline| headline.as_ref().map(|headline| headline.sentence.as_str())),
+            [
+                Some(
+                    "en 7 jours, dont 47 cm dimanche. Vent fort en altitude jeudi, vendredi et \
+                     dimanche (rafales jusqu’à 107 km/h). Grand beau samedi et dimanche. Neige à \
+                     partir du jeudi 31, en tendance."
+                ),
+                Some(
+                    "in 7 days, including 47 cm on Sunday. Strong wind at altitude on Thursday, \
+                     Friday and Sunday (gusts up to 107 km/h). Clear skies on Saturday and \
+                     Sunday. Snow from Thursday 31, as a trend."
+                ),
+                Some(
+                    "en 7 días, de ellos 47 cm el domingo. Viento fuerte en altura el jueves, el \
+                     viernes y el domingo (rachas de hasta 107 km/h). Cielo despejado el sábado y \
+                     el domingo. Nieve a partir del jueves 31, como tendencia."
+                ),
+            ]
+        );
+        assert!(said.iter().all(|headline| {
+            headline
+                .as_ref()
+                .and_then(|headline| headline.figure.as_deref())
+                == Some("132 cm")
+        }));
+    }
+
+    // A clause with nothing to say is left out: a week of snow alone reads as before issue #126,
+    // character for character.
+    #[test]
+    fn headline_of_a_week_with_nothing_but_snow_is_the_snowfall_alone() {
+        let quiet = vec![calm(); 7];
+
+        for lang in Lang::ALL {
+            let alone = snowfall(lang, 132.09, 7, Some((47.46, "2026-12-27")));
+            assert_eq!(
+                headline(lang, Some(SNOWY_WEEK), &quiet, &quiet),
+                Some(alone),
+                "{lang}"
+            );
+        }
+        assert_eq!(
+            headline(Lang::Fr, Some(SNOWY_WEEK), &quiet, &[]),
+            Some(SnowHeadline {
+                figure: Some("132 cm".to_owned()),
+                sentence: "en 7 jours, dont 47 cm dimanche.".to_owned(),
+            }),
+            "no later day"
+        );
+        let dry = WeekSnow {
+            total_cm: 0.28,
+            days: 7,
+            peak: Some((2, 0.28)),
+        };
+        assert_eq!(
+            headline(Lang::Fr, Some(dry), &quiet, &quiet),
+            Some(SnowHeadline {
+                figure: None,
+                sentence: "Aucune chute de neige prévue sur 7 jours.".to_owned(),
+            })
+        );
+    }
+
+    // The wind and the sky are read in the week only, the coming snow in the later days only.
+    #[test]
+    fn each_clause_reads_its_own_days() {
+        let stormy = days_with(vec![(0, snowy(30.0)), (1, windy(121.3)), (2, sky_of(0))]);
+        let quiet = vec![calm(); 7];
+
+        assert_eq!(
+            headline(Lang::Fr, None, &quiet, &stormy),
+            Some(SnowHeadline {
+                figure: None,
+                sentence: "Neige à partir du mercredi 30, en tendance.".to_owned(),
+            }),
+            "neither the gusts nor the clear sky of the later days"
+        );
+        assert_eq!(
+            headline(Lang::Fr, None, &stormy, &quiet).map(|headline| headline.sentence),
+            Some(
+                "Vent fort en altitude jeudi (rafales jusqu’à 121 km/h). Grand beau vendredi."
+                    .to_owned()
+            ),
+            "not the new snow of the week"
+        );
+    }
+
+    // Without a snowfall figure the other clauses still speak, without a total; with nothing to
+    // say at all there is no headline.
+    #[test]
+    fn headline_without_snowfall_figures_keeps_its_other_clauses() {
+        let quiet = vec![calm(); 7];
+        let windy_week = days_with(vec![(1, windy(72.0))]);
+
+        assert_eq!(
+            headline(Lang::En, None, &windy_week, &quiet),
+            Some(SnowHeadline {
+                figure: None,
+                sentence: "Strong wind at altitude on Thursday (gusts up to 72 km/h).".to_owned(),
+            })
+        );
+        assert_eq!(headline(Lang::Fr, None, &quiet, &quiet), None);
+        assert_eq!(headline(Lang::Fr, None, &[], &[]), None);
     }
 
     // What `toLocaleDateString('fr-FR', …)` answers for the week of the recorded forecasts.

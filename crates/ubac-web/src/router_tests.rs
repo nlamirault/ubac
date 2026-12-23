@@ -356,7 +356,8 @@ async fn station_page_shows_both_ends_of_its_pistes() {
         "<div><span>Température</span><p class=\"pair\"><b>-3 °C\
          <span class=\"cache\"> à 2\u{202f}455 m</span></b><span class=\"lower\">4 °C\
          <span class=\"cache\"> à 1\u{202f}353 m</span></span></p></div>",
-        "<p class=\"cumul\"><b>147 cm</b> en 7 jours, dont 46 cm lundi.</p>",
+        "<p class=\"cumul\"><b>147 cm</b> en 7 jours, dont 46 cm lundi. Vent fort en altitude sur \
+         6 jours (rafales jusqu’à 89 km/h). Neige à partir du mercredi 30, en tendance.</p>",
         "<div><span>Neige au sol</span><p class=\"pair\"><b>18 cm\
          <span class=\"cache\"> à 2\u{202f}455 m</span></b><span class=\"lower\">1 cm\
          <span class=\"cache\"> à 1\u{202f}353 m</span></span></p></div>",
@@ -411,8 +412,13 @@ async fn station_page_shows_the_snow_on_the_ground_of_today_alone() {
     );
     assert_eq!(page.matches("scope=\"row\"").count(), 14, "one row per day");
     assert!(
-        page.contains("<p class=\"cumul\">Aucune chute de neige prévue sur 7 jours.</p>"),
-        "the sentence of the week reads the snowfall"
+        page.contains(
+            "<p class=\"cumul\">Aucune chute de neige prévue sur 7 jours. Vent fort en altitude \
+             mercredi, jeudi et vendredi (rafales jusqu’à 107 km/h). Neige à partir du mercredi 30, \
+             en tendance.</p>"
+        ),
+        "the sentence of the week reads the snowfall, then the wind and the coming snow at the \
+         top (issue #126)"
     );
 }
 
@@ -514,7 +520,8 @@ async fn station_page_is_written_from_its_detailed_forecast() {
     for expected in [
         "<p class=\"surtitre\">En ce moment</p>",
         "<div><span>Isotherme 0\u{a0}°C</span><b>2\u{202f}790 m</b></div>",
-        "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
+        "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi. Vent fort en altitude sur \
+         6 jours (rafales jusqu’à 93 km/h). Neige à partir du mercredi 23, en tendance.</p>",
         "<summary>Jours 8 à 14, moins certains</summary>",
         "<strong class=\"alerte\">Vent fort</strong>",
     ] {
@@ -564,7 +571,10 @@ async fn station_file_stored_before_the_ten_variables_still_renders() {
                <div><span>Rafales</span><b>59 km/h</b></div></div>";
     assert!(page.contains(now), "the station page lacks: {now}");
     assert!(
-        page.contains("<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>"),
+        page.contains(
+            "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi. Vent fort en altitude \
+             sur 6 jours (rafales jusqu’à 93 km/h). Neige à partir du mercredi 23, en tendance.</p>"
+        ),
         "the days of the forecast"
     );
     assert!(!page.contains("2\u{202f}770 m"), "a measure no longer read");

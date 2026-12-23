@@ -74,6 +74,8 @@ rustup 1.28 or later.
 | `MIN_ALTITUDE_SPAN_M`       | 400   | `crates/ubac-forecast/src/altitudes.rs`  | span above which a resort is asked at its bottom and top         |
 | `SMALL_RESORT_KM`           | 5 km  | `crates/ubac-forecast/src/asked.rs`      | pistes under which a resort is asked by the pass of 03:00 only   |
 | `STRONG_GUST_KMH`           | 60    | `crates/ubac-web/src/forecast.rs`        | gusts above which a day is marked as strong wind                 |
+| `SNOWY_DAY_CM`              | 0.5   | `crates/ubac-web/src/forecast.rs`        | new snow from which a day is set apart and named as coming snow  |
+| `CLEAR_SKY_CODE`            | 0     | `crates/ubac-web/src/format.rs`          | weather code of a day the sentence of the week calls clear       |
 | `STATION_WEATHER_VERSION`   | 4     | `crates/ubac-forecast/src/station.rs`    | version of the answer of `/api/forecast/{slug}`                  |
 | `ZOOM_MAX`                  | 18    | `crates/ubac-web/src/map.rs`             | finest zoom of the piste tiles                                   |
 | `SATELLITE_MAX_ZOOM`        | 22    | `crates/ubac-web/src/map.rs`             | finest zoom of the satellite tiles                               |

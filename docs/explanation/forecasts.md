@@ -125,6 +125,15 @@ level of the hour of the answer: since issue #120 the query no longer asks the w
 are marked as strong wind (`STRONG_GUST_KMH`): the lifts at the top may stop. That threshold is a first value, to
 adjust with use.
 
+The sentence of the week sums the tables up from the same series, with no variable of its own (issue #126): the days
+of strong wind of the week with their strongest gust (`wind_gusts_10m_max`), its clear days (`weather_code` 0), and
+the first of the later days with new snow (`snowfall_sum`), said as a trend. Open-Meteo gives as the code of a day
+"The most severe weather condition on a given day", and names 0 "Clear sky" and 1 "Mainly clear"
+(open-meteo.com/en/docs, read on 2026-12-23): a day of code 0 is clear all day long. Code 1 is no clear day for the
+sentence, because the tables write it "Nuages". Each clause reads the days with the threshold and the rounding of the
+table under it, the strong wind mark, the "Soleil" of the sky column and the dark row of a day with snow from 0.5 cm
+(`SNOWY_DAY_CM`): a sentence that said what a row contradicts would bring back the disagreement issue #125 removed.
+
 The home page, the country pages, the map of every resort and `/api/stations` share the bulletins: every station
 over seven days, one stored object for them all. The pass reads them from the answer of each resort, its first seven
 days:
@@ -145,7 +154,7 @@ The weather at the bottom of a resort is not the weather at its top. When a stat
 its pistes more than 400 m apart (`MIN_ALTITUDE_SPAN_M`, `crates/ubac-forecast/src/altitudes.rs`), the pass asks it
 at two locations: the same point twice, at the two elevations
 (`latitude=42.958,42.958&longitude=-0.333,-0.333&elevation=1353,2455` for Gourette). The page shows the forecast of
-the top with the one of the bottom beside it; the new snow of the week, the strong wind mark and the 0 °C level are
+the top with the one of the bottom beside it; the sentence of the week, the strong wind mark and the 0 °C level are
 those of the top.
 
 Two ends 400 m apart or less differ little, and each location costs calls of [the quota](#the-quota). The standard
@@ -187,7 +196,8 @@ the `freezing_level_height` of both locations.
 
 A resort page shows the snow on the ground of today only, in a tile of the card of the day, whose note says that it
 is a model forecast and not a reading. Its tables of the week and of the days after show the new snow of each day
-(`snowfall_sum`), and the sentence of the week, "7 cm en 7 jours…", reads that too (issue #122).
+(`snowfall_sum`), and the sentence of the week, "7 cm en 7 jours…", reads that too (issue #122), as its coming snow
+of the later days does (issue #126).
 
 The query names no model, so Open-Meteo answers with `best_match`, which "automatically combines the most suitable
 weather models for the requested coordinates": "For each weather variable and forecast hour, the highest-resolution

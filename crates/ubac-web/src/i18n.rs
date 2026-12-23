@@ -89,6 +89,8 @@ catalogue! {
     day_header, sky, sky_today, max, min, gusts, freezing_level, temperature,
     caption_range, caption_day, caption_none, later_one, later_other,
     strong_wind, strong_wind_notice, days_one, days_other, no_snowfall, snowfall_peak, snowfall,
+    week_strong_wind, week_strong_wind_span, week_clear, week_clear_span, week_coming_snow,
+    weekdays_two, weekdays_three,
     no_runs, runs_unavailable, map3d_unsupported, terrain_credit, wikipedia_search,
     // About page.
     about_title, about_description, back_home, about_lead, sources_overline, sources_heading,

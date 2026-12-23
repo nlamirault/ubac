@@ -65,6 +65,12 @@ pub(crate) struct Reponse<'a> {
 /// the top may stop. A first value, to adjust with use.
 pub(crate) const STRONG_GUST_KMH: f64 = 60.0;
 
+/// New snow from which a day counts as a day with snow, in cm: its row of a table is set apart,
+/// and the sentence of the week names the first such day of the later days (issue #126). Half a
+/// centimetre is the least that the tables write as `+1 cm`: a day they set apart never reads
+/// `+0 cm`, and the sentence names no day before the first row they set apart.
+pub(crate) const SNOWY_DAY_CM: f64 = 0.5;
+
 /// Name of the R2 binding of the forecasts in `wrangler.jsonc`.
 #[cfg(target_arch = "wasm32")]
 pub(crate) const BUCKET_BINDING: &str = "ubac_forecasts";
