@@ -373,22 +373,28 @@ async fn station_page_shows_both_ends_of_its_pistes() {
     );
 }
 
+/// What a pass stores from the answer recorded on 2026-12-23 for Val Thorens, at the bottom
+/// (1 727 m) and at the top (3 181 m) of its pistes.
+fn val_thorens_files() -> ForecastFiles {
+    let forecasts = parse_forecasts(VAL_THORENS, 2).expect("should read the answer");
+    let station = station_par_slug("val-thorens").expect("should be a known station");
+    let stored = StationWeather::at(station, VAL_THORENS_ENDS, forecasts, FETCHED_AT);
+    ForecastFiles::Memory(Arc::new(HashMap::from([
+        (
+            BULLETINS_KEY.to_owned(),
+            stored_json(&bulletins_of_every_station()),
+        ),
+        (station_key("val-thorens"), stored_json(&stored)),
+    ])))
+}
+
 // Issue #122. What a pass stores from the answer recorded on 2026-12-23 for Val Thorens, whose
 // snow on the ground jumps where the model `best_match` picks changes: at the bottom, 37, 36, 5,
 // 4, 3, 78 and 77 cm over the week without any snowfall. The page served shows the snow on the
 // ground of today in its day card, and none of the days after.
 #[tokio::test]
 async fn station_page_shows_the_snow_on_the_ground_of_today_alone() {
-    let forecasts = parse_forecasts(VAL_THORENS, 2).expect("should read the answer");
-    let station = station_par_slug("val-thorens").expect("should be a known station");
-    let stored = StationWeather::at(station, VAL_THORENS_ENDS, forecasts, FETCHED_AT);
-    let files = ForecastFiles::Memory(Arc::new(HashMap::from([
-        (
-            BULLETINS_KEY.to_owned(),
-            stored_json(&bulletins_of_every_station()),
-        ),
-        (station_key("val-thorens"), stored_json(&stored)),
-    ])));
+    let files = val_thorens_files();
 
     let response = answer(forecasts_from(&files), "/fr/resort/val-thorens").await;
 
@@ -408,6 +414,42 @@ async fn station_page_shows_the_snow_on_the_ground_of_today_alone() {
         page.contains("<p class=\"cumul\">Aucune chute de neige prévue sur 7 jours.</p>"),
         "the sentence of the week reads the snowfall"
     );
+}
+
+// Issue #125. The page served from the same answer: its day card gives the strongest gust of the
+// day at both ends, 75 km/h at the top with the mark of a strong wind, as the first row of the
+// week does, and not the strongest wind of 19 km/h; the 0 °C level of the query of the top
+// once, 2 220 m at 12:00, in the card of the moment and in the first row of the week, where the
+// query of the bottom gives 1 760 m; and its +0 cm of new snow in the colour of the others.
+#[tokio::test]
+async fn station_page_day_card_agrees_with_its_week_table() {
+    let files = val_thorens_files();
+
+    let response = answer(forecasts_from(&files), "/fr/resort/val-thorens").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let page = without_icons(&text(response).await);
+    for expected in [
+        "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>\
+         <div><span>Rafale maximale</span><p class=\"pair\"><b>75 km/h\
+         <span class=\"cache\"> à 3\u{202f}181 m</span></b><span class=\"lower\">18 km/h\
+         <span class=\"cache\"> à 1\u{202f}727 m</span></span></p> \
+         <strong class=\"alerte\">Vent fort</strong></div></div>",
+        "<div><span>Isotherme 0\u{a0}°C</span><b>2\u{202f}220 m</b></div></div>",
+        "<td role=\"cell\" data-label=\"Rafales\"><span class=\"upper\">75 km/h\
+         <span class=\"cache\"> à 3\u{202f}181 m</span></span> \
+         <strong class=\"alerte\">Vent fort</strong> <span class=\"lower\">18 km/h\
+         <span class=\"cache\"> à 1\u{202f}727 m</span></span></td>\
+         <td role=\"cell\" data-label=\"Isotherme 0\u{a0}°C\">2\u{202f}220 m</td></tr>",
+    ] {
+        assert!(
+            page.contains(expected),
+            "the station page lacks: {expected}"
+        );
+    }
+    for absent in ["Vent maximal", "1\u{202f}760 m", "class=\"accent\""] {
+        assert!(!page.contains(absent), "the station page holds: {absent}");
+    }
 }
 
 // What is stored is not a forecast of the version of today, as between a deployment that
@@ -471,7 +513,7 @@ async fn station_page_is_written_from_its_detailed_forecast() {
 
     for expected in [
         "<p class=\"surtitre\">En ce moment</p>",
-        "<div><span>Isotherme 0 °C</span><b>2\u{202f}790 m</b></div>",
+        "<div><span>Isotherme 0\u{a0}°C</span><b>2\u{202f}790 m</b></div>",
         "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
         "<summary>Jours 8 à 14, moins certains</summary>",
         "<strong class=\"alerte\">Vent fort</strong>",
@@ -1107,7 +1149,7 @@ async fn home_page_is_written_with_the_forecast_of_every_station() {
             "<div><b>{}</b><span>Stations suivies</span></div>",
             STATIONS.len()
         ),
-        "<div><span>Températures</span><b>0 / 6 °C</b></div>".to_owned(),
+        "<div><span>Températures</span><b class=\"accent\">0 / 6 °C</b></div>".to_owned(),
         "Prévision de neige indisponible aujourd’hui.".to_owned(),
         format!("<span>{}<b>– cm</b></span>", STATIONS[0].nom),
     ] {
@@ -1560,7 +1602,6 @@ async fn station_page_is_written_with_its_forecast_and_its_summary() {
     for expected in [
         "<h1 class=\"mot\">Gourette</h1>",
         "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>",
-        "<div><span>Vent maximal</span><b>4 km/h</b></div>",
         "<th scope=\"row\" role=\"rowheader\">mar. 15</th>\
          <td role=\"cell\" data-label=\"Ciel\">Nuages</td>\
          <td role=\"cell\" data-label=\"Maxi\">6 °C</td>",
@@ -1597,7 +1638,7 @@ async fn station_without_an_article_has_a_whole_page_that_says_so() {
     let page = text(response).await;
     let page = without_icons(&page);
     assert!(page.contains("<p>Description indisponible.</p>"));
-    assert!(page.contains("<div><span>Vent maximal</span><b>4 km/h</b></div>"));
+    assert!(page.contains("<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>"));
 }
 
 // No forecast stored, before the first pass or in a format the site does not read: every page
@@ -1665,7 +1706,7 @@ async fn station_page_keeps_its_forecast_when_wikipedia_fails() {
         let page = text(response).await;
         let page = without_icons(&page);
         assert!(page.contains("<p>Description indisponible.</p>"));
-        assert!(page.contains("<div><span>Vent maximal</span><b>4 km/h</b></div>"));
+        assert!(page.contains("<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>"));
         assert!(!page.contains("role=\"alert\""), "the forecast is there");
     }
 }

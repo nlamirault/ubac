@@ -38,7 +38,7 @@
 {% endif %}<p class="note">{{ t.forecast_note }}{% if let Some(fetched) = forecast_fetched %} {{ fetched }}{% endif %}</p>{% else %}<div class="tuiles">
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-sol"/></svg>{{ t.snow_on_ground }}</span><b>– cm</b></div>
 <div><span><svg class="icone" aria-hidden="true"><use href="#i-flocon"/></svg>{{ t.fresh_today }}</span><b>– cm</b></div>
-<div><span><svg class="icone" aria-hidden="true"><use href="#i-vent"/></svg>{{ t.max_wind }}</span><b>– km/h</b></div>
+<div><span><svg class="icone" aria-hidden="true"><use href="#i-rafales"/></svg>{{ t.max_gust }}</span><b>– km/h</b></div>
 </div>
 {% include "error.html" %}{% endif %}
 </div>

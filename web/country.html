@@ -42,7 +42,7 @@
 <p class="jour">{{ figures.day }}</p>
 <div class="tuiles">
 <div><span>{{ measure }}</span><b aria-hidden="true">{{ figures.figure }}<small>cm</small></b></div>
-<div><span>{{ t.temperatures }}</span><b>{{ figures.temperatures }}</b></div>
+<div><span>{{ t.temperatures }}</span><b class="accent">{{ figures.temperatures }}</b></div>
 </div>
 <p id="detail">{{ figures.detail }}</p>
 <p class="note">{{ t.forecast_note }}</p>
@@ -65,7 +65,7 @@
 {% include "error.html" %}
 <div class="tuiles">
 <div><span>{{ measure }}</span><b aria-hidden="true">–<small>cm</small></b></div>
-<div><span>{{ t.temperatures }}</span><b>–</b></div>
+<div><span>{{ t.temperatures }}</span><b class="accent">–</b></div>
 </div>
 <p id="detail"></p>
 <p class="note">{{ t.forecast_note }}</p>

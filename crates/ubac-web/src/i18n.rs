@@ -75,7 +75,7 @@ catalogue! {
     region_other, region_count_one, region_count_other,
     // Resort page.
     resort_title, resort_description, resort_description_both, back_to_country, forecast_around,
-    forecast_at_both, at_altitude, same_at_both, fresh_today, max_wind,
+    forecast_at_both, at_altitude, same_at_both, fresh_today, max_gust,
     pistes_bottom, pistes_top, pistes_length, lift_count_one, lift_count_other,
     now_overline, piste_map_heading, satellite_view, map_view, view_3d, view_flat,
     basemap_winter, basemap_default, basemap_failed,

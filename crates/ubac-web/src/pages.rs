@@ -935,7 +935,7 @@ mod tests {
             "<div><b>2</b><span>Pays</span></div>",
             "<p class=\"jour\">Mardi · Nuages</p>",
             "<div><span>Neige au sol</span><b aria-hidden=\"true\">58<small>cm</small></b></div>",
-            "<div><span>Températures</span><b>1 / 10 °C</b></div>",
+            "<div><span>Températures</span><b class=\"accent\">1 / 10 °C</b></div>",
             "<p id=\"detail\">Aucune chute de neige attendue. Le plus de neige au sol : \
              Baqueira Beret (Espagne), vers 2\u{202f}600 m. \
              <a href=\"/fr/resort/baqueira-beret\">Voir la fiche ›</a></p>",
@@ -962,7 +962,7 @@ mod tests {
              <a class=\"bouton clair\" href=\"\">Réessayer</a></div>",
             "<div><b>–</b><span>Hauteur max au sol</span></div>",
             "<div><span>Neige au sol</span><b aria-hidden=\"true\">–<small>cm</small></b></div>",
-            "<div><span>Températures</span><b>–</b></div>",
+            "<div><span>Températures</span><b class=\"accent\">–</b></div>",
             "<p id=\"detail\"></p>",
             "<div class=\"defile\"></div>",
             "<li><a href=\"/fr/country/fr\"><b>France</b><span>Stations des Pyrénées</span>",
@@ -1100,8 +1100,7 @@ mod tests {
         let page = without_icons(&page);
 
         for text in [
-            "<div class=\"tuiles\"><div><span>Neige fraîche du jour</span><b>+0 cm</b></div>\
-             <div><span>Vent maximal</span><b>4 km/h</b></div></div>",
+            "<div class=\"tuiles\"><div><span>Neige fraîche du jour</span><b>+0 cm</b></div></div>",
             "<p class=\"note\">Prévision d’un modèle Open-Meteo, pas un relevé.</p>",
             "<caption>Prévisions jour par jour, du mar. 15 au lun. 21</caption>",
             "<thead role=\"rowgroup\"><tr role=\"row\"><th scope=\"col\" role=\"columnheader\">Jour</th>\
@@ -1134,8 +1133,9 @@ mod tests {
             "–",
             "Neige au sol",
             "En ce moment",
-            "Rafales",
-            "Isotherme 0 °C</th>",
+            "Rafale",
+            "Isotherme 0\u{a0}°C</th>",
+            "class=\"accent\"",
             "<details",
             "Vent fort",
             "role=\"alert\"",
@@ -1163,8 +1163,11 @@ mod tests {
              <div><span>Température</span><b>5 °C</b></div>\
              <div><span>Ciel du jour</span><b>Nuages</b></div>\
              <div><span>Rafales</span><b>59 km/h</b></div>\
-             <div><span>Isotherme 0 °C</span><b>2\u{202f}790 m</b></div></div>",
+             <div><span>Isotherme 0\u{a0}°C</span><b>2\u{202f}790 m</b></div></div>",
             "<div><span>Neige au sol</span><b>21 cm</b></div>",
+            "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>\
+             <div><span>Rafale maximale</span><b>68 km/h</b> \
+             <strong class=\"alerte\">Vent fort</strong></div></div>",
             "<p class=\"cumul\"><b>132 cm</b> en 7 jours, dont 47 cm lundi.</p>",
             "<caption>Prévisions jour par jour, du mer. 16 au mar. 22</caption>",
             "<tr role=\"row\"><th scope=\"row\" role=\"rowheader\">mer. 16</th>\
@@ -1174,7 +1177,7 @@ mod tests {
              <td role=\"cell\" data-label=\"Neige fraîche\">+0 cm</td>\
              <td role=\"cell\" data-label=\"Vent\">32 km/h</td>\
              <td role=\"cell\" data-label=\"Rafales\">68 km/h <strong class=\"alerte\">Vent fort</strong></td>\
-             <td role=\"cell\" data-label=\"Isotherme 0 °C\">3\u{202f}080 m</td></tr>",
+             <td role=\"cell\" data-label=\"Isotherme 0\u{a0}°C\">3\u{202f}080 m</td></tr>",
             "<tr role=\"row\" class=\"neige\"><th scope=\"row\" role=\"rowheader\">jeu. 17</th>",
             "<td role=\"cell\" data-label=\"Rafales\">47 km/h</td>",
             "<p class=\"note spaced\"><strong class=\"alerte\">Vent fort : rafales de plus de \
@@ -1245,7 +1248,7 @@ mod tests {
         for text in [
             "<p>Prévisions indisponibles</p>",
             "<div><span>Neige au sol</span><b>– cm</b></div>",
-            "<div><span>Vent maximal</span><b>– km/h</b></div>",
+            "<div><span>Rafale maximale</span><b>– km/h</b></div>",
             "<p>Prévisions indisponibles pour le moment.</p>",
             "Source : Wikipédia, « Gourette » (CC BY-SA)",
             "data-lat=\"42.958\"",
@@ -1254,7 +1257,7 @@ mod tests {
         }
         for text in [
             "<p>Description indisponible.</p>\n<p class=\"note\"></p>",
-            "<div><span>Vent maximal</span><b>4 km/h</b></div>",
+            "<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>",
             "<th scope=\"row\" role=\"rowheader\">mar. 15</th>",
         ] {
             assert!(without_summary.contains(text), "without summary: {text}");
