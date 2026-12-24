@@ -9,7 +9,7 @@
 //! 404, and never a redirect to an address that would.
 use crate::cache::{CACHE_DAY, cached};
 use crate::i18n::Lang;
-use crate::pages::{Choice, localized};
+use crate::pages::{Choice, country_path, localized};
 use crate::upstream::Upstream;
 use axum::{
     extract::Path,
@@ -33,11 +33,13 @@ async fn about() -> Response {
 }
 
 /// The address of today of the view of a country an old path named, where the measures had
-/// French names: /pays/FR/sol/0 leads at once to /fr/country/fr/ground.
+/// French names. A country page shows today only (issue #137): every view of a country leads at
+/// once to its page, /pays/FR/sol/2 to /fr/country/fr, and never through the redirect of
+/// /fr/country/fr/ground/2. A measure or a day the old path did not know is still not found.
 fn country_view(code: &str, measure: Option<&str>, day: Option<&str>) -> Response {
     let stations = stations_in_country(code);
     match (stations.first(), Choice::parse_legacy(measure, day)) {
-        (Some(first), Some(choice)) => moved(&choice.path(LANG, &first.pays.to_ascii_lowercase())),
+        (Some(first), Some(_)) => moved(&localized(LANG, &country_path(&first.pays))),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -47,13 +49,12 @@ async fn country(Path(code): Path<String>) -> Response {
     country_view(&code, None, None)
 }
 
-/// /pays/{code}/{measure}, now /fr/country/{code}/{measure} with the English name of the
-/// measure.
+/// /pays/{code}/{measure}, now /fr/country/{code}.
 async fn country_measure(Path((code, measure)): Path<(String, String)>) -> Response {
     country_view(&code, Some(&measure), None)
 }
 
-/// /pays/{code}/{measure}/{day}, now /fr/country/{code}/{measure}/{day}.
+/// /pays/{code}/{measure}/{day}, now /fr/country/{code}.
 async fn country_day(Path((code, measure, day)): Path<(String, String, String)>) -> Response {
     country_view(&code, Some(&measure), Some(&day))
 }

@@ -87,7 +87,7 @@ const CACHE_STATUS: &str = "x-ubac-cache";
 /// (/api/stations and /api/forecast/), which a scheduled pass fetched. A page is written from
 /// the stored summary ([`stored_text`]) and from the stored forecasts, which costs little more
 /// than reading a stored page would, and it holds the origin of its request; the day and the
-/// measure of a country page are in its path, never in a query string.
+/// measure of a view of the map are in its path, never in a query string.
 ///
 /// The key is the public address without its query string. No route reads a query string, so
 /// `?n=1`, `?n=2`… cannot be used to go around the cache and spend the patience of Wikipedia. The key holds the host, so two domains of the Worker never share an
@@ -395,6 +395,7 @@ mod cache_tests {
             "/fr",
             "/fr/country/fr/fresh",
             "/es/country/FR/ground/0",
+            "/en/country/fr/wind/7",
             "/station/1",
             "/station/gourette",
             "/pays/fr/sol",
@@ -417,7 +418,7 @@ mod cache_tests {
             "/fr/",
             "/en/",
             "/fr/country/fr",
-            "/fr/country/fr/ground/2",
+            "/fr/map/ground/2",
             "/fr/resort/gourette",
         ] {
             assert_eq!(
@@ -435,8 +436,7 @@ mod cache_tests {
             ("/unknown", StatusCode::NOT_FOUND),
             ("/fr/country/zz", StatusCode::NOT_FOUND),
             ("/fr/country/zz/ground", StatusCode::NOT_FOUND),
-            ("/fr/country/fr/wind", StatusCode::NOT_FOUND),
-            ("/fr/country/fr/ground/7", StatusCode::NOT_FOUND),
+            ("/de/country/fr/ground/2", StatusCode::NOT_FOUND),
             ("/fr/country/fr/ground/2/more", StatusCode::NOT_FOUND),
             ("/home.js", StatusCode::NOT_FOUND),
             ("/fr/resort/unknown", StatusCode::NOT_FOUND),
@@ -526,8 +526,8 @@ mod cache_tests {
         for path in [
             "/",
             "/fr/country/fr",
-            "/fr/country/fr/ground",
-            "/fr/country/fr/ground/2",
+            "/fr/map/ground",
+            "/fr/map/ground/2",
             "/fr/resort/gourette",
             "/api/domain/gourette",
             // The forecasts: a scheduled pass stored them in R2, and no route asks Open-Meteo.
@@ -588,7 +588,7 @@ mod cache_tests {
                 "/",
                 "/about",
                 "/country/fr",
-                "/country/fr/ground/2",
+                "/map/ground/2",
                 "/resort/gourette",
             ] {
                 let path = format!("/{lang}{suffix}");
@@ -653,7 +653,7 @@ mod cache_tests {
     // A page reads its data under the key the Worker gives to the answer of the /api/ route.
     #[test]
     fn page_names_the_stored_answer_of_a_route_by_the_key_of_that_route() {
-        let page: Uri = "https://ubac.example/fr/country/fr/ground/2?x=1"
+        let page: Uri = "https://ubac.example/fr/map/ground/2?x=1"
             .parse()
             .expect("should parse the URI");
         let local: Uri = "/fr/country/fr".parse().expect("should parse the URI");

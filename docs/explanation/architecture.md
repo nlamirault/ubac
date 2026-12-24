@@ -37,9 +37,9 @@ are the files of `web/`, compiled into the binary by [Askama](https://askama.rs)
 writes.
 
 A script does only what needs a browser: the map, its markers, the 3D view, the pistes of a resort. Without
-JavaScript every page still shows its forecast, and the measures and the days of a country are plain links. This is
-why each view of a bulletin has an address of its own: a view is something a link can name, a visitor can share and
-the back button can return to.
+JavaScript every page still shows its forecast, and the measures and the days of the map of every resort are plain
+links. This is why each view of the map has an address of its own: a view is something a link can name, a visitor can
+share and the back button can return to.
 
 The `/api/` routes are all kept, as a JSON form of the same data, but the pages call only `/api/domain/{slug}`: a
 page does not fetch its forecast and build itself.

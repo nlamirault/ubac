@@ -69,7 +69,7 @@ The forecasts are not in the Worker cache. A forecast pass stores them, and the 
 
 | Object                    | Read by                                                                                       |
 | ------------------------- | --------------------------------------------------------------------------------------------- |
-| `bulletins.json`          | `/{lang}/`, `/{lang}/country/{code}`, `/{lang}/map` and their views, `/api/stations[/{code}]` |
+| `bulletins.json`          | `/{lang}/`, `/{lang}/country/{code}`, `/{lang}/map` and its views, `/api/stations[/{code}]`   |
 | `stations/{slug}.json`    | `/{lang}/resort/{slug}`, `/api/forecast/{slug}`                                               |
 | `avalanche/{source}.json` | `/{lang}/resort/{slug}`, for a resort whose area the source rates                             |
 

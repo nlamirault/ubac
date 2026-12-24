@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (C) Nicolas Lamirault <nicolas.lamirault@gmail.com>
 // SPDX-License-Identifier: Apache-2.0
 
-//! The map of every station, whatever its country: one measure on one day, as on a country
-//! page, with the list of the stations the script of the page builds the markers from.
-use super::country::{Card, Choice, DayLink, Measure, leader};
+//! The map of every station, whatever its country: one measure on one day, with the list of the
+//! stations the script of the page builds the markers from.
+use super::country::{Card, Choice, Measure};
 use super::frame::{Frame, MAP_PATH, localized};
 use crate::forecast::{Bulletin, Jour, Reponse};
-use crate::format::{highest_first, rounded, short_day, sky_icon, weekday};
+use crate::format::{highest_first, leads, rounded, short_day, sky_icon, weekday};
 use crate::i18n::{Lang, Messages, fill, messages, plural};
 use askama::Template;
 use ubac_core::stations::Station;
@@ -65,6 +65,34 @@ fn scale(lang: Lang, measure: Measure) -> Vec<Step> {
     .enumerate()
     .map(|(level, label)| Step { level, label })
     .collect()
+}
+
+/// The station that leads on `day` for `measure`: the first of the highest values. A station
+/// without the value never leads one that has it.
+fn leader<'a, 'b>(
+    stations: &'a [Bulletin<'b>],
+    day: usize,
+    measure: Measure,
+) -> Option<&'a Bulletin<'b>> {
+    stations.iter().reduce(|leader, candidate| {
+        if leads(
+            measure.of(&candidate.jours[day]),
+            measure.of(&leader.jours[day]),
+        ) {
+            candidate
+        } else {
+            leader
+        }
+    })
+}
+
+/// The link to a day: its short name and the leading value of the measure on that day.
+#[derive(Debug, PartialEq)]
+struct DayLink {
+    href: String,
+    day: String,
+    value: String,
+    current: bool,
 }
 
 /// A link of the measure toggle, with the icon of its measure.
@@ -210,8 +238,8 @@ impl<'a> MapPage<'a> {
         })
     }
 
-    /// The views, the count and the stations of `choice`, sorted by its measure as on a country
-    /// page. `None` when `bulletins` does not hold the day of the choice.
+    /// The views, the count and the stations of `choice`, sorted by its measure. `None` when
+    /// `bulletins` does not hold the day of the choice.
     fn forecast(
         lang: Lang,
         bulletins: &Reponse<'a>,
@@ -298,6 +326,7 @@ impl<'a> MapPage<'a> {
 #[cfg(test)]
 mod tests {
     use super::{MapPage, level, scale};
+    use crate::forecast::Reponse;
     use crate::forecast::tests_support::{bulletins_of, day, three_bulletins, three_stations};
     use crate::i18n::Lang;
     use crate::pages::country::{Choice, Measure};
@@ -309,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn each_view_of_the_map_has_one_address_in_the_form_of_the_country_pages() {
+    fn each_view_of_the_map_has_one_address() {
         for (measure, day, path) in [
             (Measure::Fresh, 0, "/map"),
             (Measure::Ground, 0, "/map/ground"),
@@ -481,6 +510,45 @@ mod tests {
         assert_eq!(views.note, "Snow depth of each resort, Thursday.");
         assert_eq!(page.frame.url, "https://ubac.example/en/map");
         assert_eq!(page.frame.switch[0].href, "/fr/map/ground/2");
+    }
+
+    // Each day tab shows the leading value of its own day, not the one of the day shown.
+    #[test]
+    fn day_links_show_the_leading_value_of_their_own_day() {
+        let stations = three_stations();
+        let bulletins = Reponse {
+            dates: vec!["2026-12-17".to_owned(), "2026-12-18".to_owned()],
+            stations: bulletins_of(
+                &stations,
+                &["2026-12-17"],
+                &[
+                    day(Some(10.0), Some(1.0), None),
+                    day(Some(20.0), Some(8.0), None),
+                    day(Some(30.0), None, None),
+                ],
+            )
+            .stations
+            .into_iter()
+            .zip([Some(30.2), None, Some(2.0)])
+            .map(|(mut bulletin, fresh)| {
+                bulletin.jours.push(day(Some(50.0), fresh, None));
+                bulletin
+            })
+            .collect(),
+        };
+
+        let page = MapPage::new(
+            Lang::Fr,
+            &STATIONS,
+            "",
+            choice(Measure::Fresh, 0),
+            Some(&bulletins),
+        )
+        .expect("should hold the day");
+
+        let views = page.views.as_ref().expect("should have a forecast");
+        let values: Vec<&str> = views.days.iter().map(|link| link.value.as_str()).collect();
+        assert_eq!(values, ["+8 cm", "+30 cm"]);
     }
 
     #[test]

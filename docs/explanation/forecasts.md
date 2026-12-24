@@ -225,10 +225,10 @@ showing the first two days only: the day of the first changeover depends on the 
 change from a region to another.
 
 The snow on the ground of the days after today is still in the bulletins: `neige_cm` of each of the seven days of
-`/api/stations`, which the country pages and the map of every resort show for each day, in their view of the snow on
-the ground and on the cards of their view of the new snow. `/api/forecast/{slug}` still sends the hourly
-`snow_depth` of 14 days. The home page reads the snow on the ground of today only. A measured depth could replace the
-modelled one of the day card: issue #123.
+`/api/stations`, which the map of every resort shows for each day, in its view of the snow on the ground and on the
+cards of its view of the new snow. A country page shows today only (issue #137). `/api/forecast/{slug}` still sends
+the hourly `snow_depth` of 14 days. The home page reads the snow on the ground of today only. A measured depth could
+replace the modelled one of the day card: issue #123.
 
 ## A time without a time zone database
 
@@ -252,8 +252,8 @@ time or without an offset is shown with its source alone.
   a GeoJSON source with `cluster: true`, drawn by a layer nobody sees; the script reads the points and the groups
   of the source and gives each one a DOM marker, so that the value stays written as text, in the fonts of the site,
   on a button the keyboard reaches. No library was added.
-- **Views are addresses.** The measure and the day are in the path, as on a country page: a view works without a
-  script, can be shared, and the back button returns to the view before.
+- **Views are addresses.** The measure and the day are in the path: a view works without a script, can be shared,
+  and the back button returns to the view before.
 
 The colours of the markers are in [DESIGN.md](../../DESIGN.md), "Full map".
 

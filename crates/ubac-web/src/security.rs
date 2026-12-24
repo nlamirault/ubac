@@ -314,15 +314,11 @@ pub(crate) mod security_tests {
             ),
             (
                 "country.html",
-                page_pays(Lang::Fr, "fr", origin, Choice::default(), Some(&french)),
-            ),
-            (
-                "country.html, another view",
-                page_pays(Lang::Fr, "fr", origin, ground, Some(&french)),
+                page_pays(Lang::Fr, "fr", origin, Some(&french)),
             ),
             (
                 "country.html without forecast",
-                page_pays(Lang::Fr, "fr", origin, Choice::default(), None),
+                page_pays(Lang::Fr, "fr", origin, None),
             ),
             (
                 "resort.html",
@@ -389,15 +385,17 @@ pub(crate) mod security_tests {
             ("GET", "/fr/resort/gourette", ok),
             ("GET", "/style.css", ok),
             ("GET", "/common.js", ok),
-            ("GET", "/fr/country/fr/ground", ok),
-            ("GET", "/fr/country/fr/fresh/3", ok),
             (
                 "GET",
-                "/fr/country/fr/fresh",
+                "/fr/country/fr/ground",
                 StatusCode::PERMANENT_REDIRECT,
             ),
-            ("GET", "/fr/country/fr/wind", not_found),
-            ("GET", "/fr/country/fr/ground/7", not_found),
+            (
+                "GET",
+                "/fr/country/fr/fresh/3",
+                StatusCode::PERMANENT_REDIRECT,
+            ),
+            ("GET", "/fr/country/zz/ground", not_found),
             ("GET", "/home.js", not_found),
             ("GET", "/country.js", ok),
             ("GET", "/station.js", ok),

@@ -17,9 +17,9 @@ the Worker serve the same routes. Every route answers `GET`.
 | `/{lang}/`                               | home page                                               |
 | `/{lang}/about`                          | About page                                              |
 | `/{lang}/search?q={words}`               | stations whose name holds the words of `q`              |
-| `/{lang}/country/{code}`                 | bulletin of a country                                   |
-| `/{lang}/country/{code}/{measure}`       | view of the bulletin of a country                       |
-| `/{lang}/country/{code}/{measure}/{day}` | view of the bulletin of a country                       |
+| `/{lang}/country/{code}`                 | bulletin of a country, today                            |
+| `/{lang}/country/{code}/{measure}`       | `308` to `/{lang}/country/{code}`                       |
+| `/{lang}/country/{code}/{measure}/{day}` | `308` to `/{lang}/country/{code}`                       |
 | `/{lang}/resort/{slug}`                  | page of a resort                                        |
 | `/{lang}/map`                            | map of every resort                                     |
 | `/{lang}/map/{measure}`                  | view of the map                                         |
@@ -31,25 +31,31 @@ answer carries `Vary: Accept-Language`.
 `/{lang}/search` reads the first `q` of the query string, up to 64 characters. The comparison ignores case, accents
 and punctuation. The page lists at most 60 stations.
 
-### Views of a country and of the map
+### Views of the map
 
 `{measure}` is `fresh` (fresh snow) or `ground` (snow on the ground). `{day}` is a number from `1` to `6`, the days
 after today.
 
-| Address                                  | View                                        |
-| ---------------------------------------- | ------------------------------------------- |
-| `/{lang}/country/{code}`                 | fresh snow, today                           |
-| `/{lang}/country/{code}/ground`          | snow on the ground, today                   |
-| `/{lang}/country/{code}/{measure}/{day}` | `fresh` or `ground`, day 1 to 6 after today |
-| `/{lang}/map`                            | fresh snow, today                           |
-| `/{lang}/map/ground`                     | snow on the ground, today                   |
-| `/{lang}/map/{measure}/{day}`            | `fresh` or `ground`, day 1 to 6 after today |
+| Address                       | View                                        |
+| ----------------------------- | ------------------------------------------- |
+| `/{lang}/map`                 | fresh snow, today                           |
+| `/{lang}/map/ground`          | snow on the ground, today                   |
+| `/{lang}/map/{measure}/{day}` | `fresh` or `ground`, day 1 to 6 after today |
 
-- Each view has one address: `/{lang}/country/{code}/fresh`, `/{lang}/country/{code}/ground/0`, `/{lang}/map/fresh`
-  and `/{lang}/map/ground/0` answer a `308` to the short form.
+- Each view has one address: `/{lang}/map/fresh` and `/{lang}/map/ground/0` answer a `308` to the short form.
 - Another measure or day is a `404`.
-- The canonical URL of every view is `/{lang}/country/{code}` or `/{lang}/map`.
+- The canonical URL of every view is `/{lang}/map`.
 - The map keeps the place shown after the `#` of the address, as `#map=zoom/lat/lon`.
+
+### The country page shows today
+
+A country page answers at `/{lang}/country/{code}`, whatever the case of the code, and its canonical URL writes the
+code in lowercase. It shows the fresh snow of today: the figures of the band, the ribbon, the resorts grouped by
+region and sorted by their fresh snow, and the map.
+
+- `/{lang}/country/{code}/{measure}` and `/{lang}/country/{code}/{measure}/{day}` answer a `308` to
+  `/{lang}/country/{code}`, in the same language and with the code in lowercase, whatever the measure and the day.
+- An unknown language or a country without a station is a `404`.
 
 ### What every page declares
 
@@ -107,8 +113,9 @@ The files are compiled into the binary. A font the site does not hold is a `404`
 `/sitemap.xml` lists the home page, the About page, the map, the page of each country and the page of each resort of
 the catalogue, each in French, English and Spanish: the pages that answer `200` whatever forecast is stored. Each
 entry gives the alternates of the head of its page, `x-default` included. The URLs are whole, built from the
-address the sitemap was asked from; a request without a sound host is a `400`. The search page (`noindex`) and the
-views of a country or of the map, whose canonical URL is their page, are not listed.
+address the sitemap was asked from; a request without a sound host is a `400`. The search page (`noindex`), the
+views of the map, whose canonical URL is the map, and the addresses of a country that redirect to its page are not
+listed.
 
 The site serves no `/robots.txt`. On the Free plan, Cloudflare answers a domain that has none with its Content
 Signals Policy; a `robots.txt` of the site would take its place, and Cloudflare adds its signals to an existing file
@@ -143,15 +150,17 @@ The shape of each JSON answer is in [API answers](api.md).
 ## Addresses that redirect
 
 The addresses of before the languages answer a `308` to their address of today, in French for a page
-(`crates/ubac-web/src/legacy.rs`). One that named nothing is a `404`.
+(`crates/ubac-web/src/legacy.rs`). One that named nothing is a `404`, an old measure or day of a country included. An
+old view of a country leads at once to the page of the country, which shows today only.
 
 | Old address                         | Address of today                                  |
 | ----------------------------------- | ------------------------------------------------- |
 | `/a-propos`                         | `/fr/about`                                       |
 | `/pays/{code}`                      | `/fr/country/{code}`                              |
-| `/pays/{code}/sol`                  | `/fr/country/{code}/ground`                       |
-| `/pays/{code}/fraiche/{day}`        | `/fr/country/{code}/fresh/{day}`                  |
-| `/pays/{code}/sol/{day}`            | `/fr/country/{code}/ground/{day}`                 |
+| `/pays/{code}/fraiche`              | `/fr/country/{code}`                              |
+| `/pays/{code}/sol`                  | `/fr/country/{code}`                              |
+| `/pays/{code}/fraiche/{day}`        | `/fr/country/{code}`                              |
+| `/pays/{code}/sol/{day}`            | `/fr/country/{code}`                              |
 | `/station/{slug}`, `/station/{n}`   | `/fr/resort/{slug}`                               |
 | `/api/meteo/{slug}`                 | `/api/forecast/{slug}`                            |
 | `/api/pistes/{slug}`                | `/api/domain/{slug}`                              |

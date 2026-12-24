@@ -246,12 +246,10 @@ async fn static_routes_answer_with_their_content_type() {
         ("/en/", html),
         ("/es/", html),
         ("/en/about", html),
-        ("/es/country/es/ground/2", html),
+        ("/es/country/es", html),
         ("/en/resort/gourette", html),
         ("/fr/about", html),
         ("/fr/country/fr", html),
-        ("/fr/country/fr/ground", html),
-        ("/fr/country/fr/fresh/3", html),
         ("/fr/resort/gourette", html),
         ("/style.css", "text/css; charset=utf-8"),
         ("/common.js", "text/javascript; charset=utf-8"),
@@ -1391,10 +1389,7 @@ async fn country_page_is_written_with_the_forecast_of_its_stations_only() {
     for expected in [
         "<link rel=\"canonical\" href=\"http://ubac.example/fr/country/es\">",
         "<a href=\"/fr/country/es\" aria-current=\"page\">Espagne</a>",
-        "<p class=\"jour\">Mardi · Nuages</p>",
-        "<a href=\"/fr/country/es\" aria-current=\"true\">Neige fraîche</a>\
-         <a href=\"/fr/country/es/ground\">Neige au sol</a>",
-        "<a href=\"/fr/country/es/fresh/6\"><span>lun. 21</span><b>– cm</b></a>",
+        "data-sorted=\"neige fraîche, mardi\"",
         "<b>+0<small>cm attendus</small></b><span>Nuages</span>",
         "<div><span>Vent</span><b>4 km/h</b></div>",
     ] {
@@ -1643,36 +1638,123 @@ async fn excluded_and_replaced_swiss_slugs_have_no_page() {
     }
 }
 
+/// Classes and ids of the blocks a country page no longer has (issue #137): the card of the
+/// day, the measure toggle and the day tabs.
+const REMOVED_COUNTRY_BLOCKS: [&str; 6] = [
+    "class=\"fiche\"",
+    "class=\"jour\"",
+    "id=\"detail\"",
+    "class=\"reglages\"",
+    "class=\"filtres\"",
+    "class=\"onglets\"",
+];
+
+// Issue #137: in every language, with and without a stored forecast, a country page shows today
+// only: its figures, its ribbon, its resorts and its map, without the card of the day, the
+// measure toggle or the day tabs.
 #[tokio::test]
-async fn country_page_of_another_measure_and_day_is_a_page_of_its_own() {
+async fn country_page_shows_today_only_in_every_language_with_and_without_a_forecast() {
+    let stored = files_answering(ONE_STATION);
+    let french = stations_in_country("fr");
+
+    for (forecasts, with_forecast) in [(stored, true), (ForecastFiles::Nowhere, false)] {
+        for (lang, sorted, map) in [
+            ("fr", "neige fraîche, mardi", "Carte indisponible."),
+            ("en", "fresh snow, Tuesday", "Map unavailable."),
+            ("es", "nieve nueva, martes", "Mapa no disponible."),
+        ] {
+            let path = format!("/{lang}/country/fr");
+
+            let response = answer(forecasts_from(&forecasts), &path).await;
+
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let page = text(response).await;
+            for block in REMOVED_COUNTRY_BLOCKS {
+                assert!(!page.contains(block), "{path} still holds {block}");
+            }
+            assert!(
+                !page.contains(&format!("{path}/")),
+                "{path} links to a view of another measure or day"
+            );
+            assert!(page.contains("<div class=\"stats\">"), "{path}");
+            assert!(page.contains("<section id=\"map\""), "{path}");
+            assert_eq!(
+                page.matches("<div class=\"page ruban\">").count(),
+                1,
+                "{path}"
+            );
+            assert_eq!(
+                page.matches("<div").count(),
+                page.matches("</div>").count(),
+                "{path}: an element is left open"
+            );
+            if with_forecast {
+                assert_eq!(
+                    page.matches("<li data-lat=").count(),
+                    french.len(),
+                    "{path}: one card per resort"
+                );
+                assert!(
+                    page.contains("<span class=\"bis\" aria-hidden=\"true\">"),
+                    "{path}"
+                );
+                assert!(
+                    page.contains(&format!("data-sorted=\"{sorted}\"")),
+                    "{path}"
+                );
+                assert!(!page.contains("role=\"alert\""), "{path}");
+            } else {
+                assert!(page.contains("<div class=\"defile\"></div>"), "{path}");
+                assert!(page.contains("<div role=\"alert\">"), "{path}");
+                assert!(
+                    page.contains(&format!("<div class=\"carte\" id=\"carte\">{map}</div>")),
+                    "{path}"
+                );
+            }
+        }
+    }
+}
+
+// Issue #137: the views of a country of before lead for good to its page, in the language of
+// their path, whatever their measure and their day. The address is the one of the catalogue,
+// never a segment of the path.
+#[tokio::test]
+async fn country_views_redirect_for_good_to_the_page_of_the_country() {
     let endpoint = files_answering(ONE_STATION);
 
-    let default = text(answer(forecasts_from(&endpoint), "/fr/country/fr").await).await;
-    let response = answer(forecasts_from(&endpoint), "/fr/country/fr/ground/2").await;
-
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        header_value(&response, header::CACHE_CONTROL),
-        Some(CACHE_SITE)
-    );
-    let page = text(response).await;
-    for expected in [
-        "<link rel=\"canonical\" href=\"http://ubac.example/fr/country/fr\">",
-        "<meta property=\"og:url\" content=\"http://ubac.example/fr/country/fr\">",
-        "<p class=\"jour\">Jeudi · –</p>",
-        "<a href=\"/fr/country/fr/ground/2\" aria-current=\"true\">Neige au sol</a>",
-        "<a href=\"/fr/country/fr/ground/2\" aria-current=\"true\"><span>jeu. 17</span>",
-        "<a href=\"/fr/country/fr/ground\"><span>mar. 15</span>",
-        "<small>cm au sol</small>",
-        "data-sorted=\"neige au sol, jeudi\"",
+    for (path, address) in [
+        ("/fr/country/fr/fresh", "/fr/country/fr"),
+        ("/fr/country/fr/fresh/0", "/fr/country/fr"),
+        ("/fr/country/FR/fresh", "/fr/country/fr"),
+        ("/en/country/fr/ground", "/en/country/fr"),
+        ("/es/country/Es/ground/2", "/es/country/es"),
+        ("/fr/country/fr/ground/6", "/fr/country/fr"),
+        ("/fr/country/fr/wind", "/fr/country/fr"),
+        ("/fr/country/fr/Ground", "/fr/country/fr"),
+        ("/en/country/fr/sol", "/en/country/fr"),
+        ("/fr/country/fr/ground/7", "/fr/country/fr"),
+        ("/fr/country/fr/ground/01", "/fr/country/fr"),
+        ("/fr/country/fr/ground/demain", "/fr/country/fr"),
+        ("/en/country/ch/%3Cscript%3E/1", "/en/country/ch"),
     ] {
-        assert!(
-            page.contains(expected),
-            "the country page lacks: {expected}"
+        let response = answer(forecasts_from(&endpoint), path).await;
+
+        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{path}");
+        assert_eq!(
+            header_value(&response, header::LOCATION),
+            Some(address),
+            "{path}"
         );
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(CACHE_DAY),
+            "{path}"
+        );
+        assert_security_headers(response.headers(), path);
+        // The page it leads to is the one page of the country, which never redirects again.
+        let status = answer(forecasts_from(&endpoint), address).await.status();
+        assert_eq!(status, StatusCode::OK, "{path} leads to {address}");
     }
-    assert_ne!(page, default);
-    assert!(default.contains("<p class=\"jour\">Mardi · Nuages</p>"));
 }
 
 // A query string names no view: the page is the one of the path.
@@ -1694,45 +1776,16 @@ async fn query_string_does_not_change_a_country_page() {
 }
 
 #[tokio::test]
-async fn other_writing_of_a_country_view_redirects_to_its_one_address() {
-    let endpoint = files_answering(ONE_STATION);
-
-    for (path, address) in [
-        ("/fr/country/fr/fresh", "/fr/country/fr"),
-        ("/fr/country/fr/fresh/0", "/fr/country/fr"),
-        ("/fr/country/FR/fresh", "/fr/country/fr"),
-        ("/fr/country/fr/ground/0", "/fr/country/fr/ground"),
-    ] {
-        let response = answer(forecasts_from(&endpoint), path).await;
-
-        assert_eq!(response.status(), StatusCode::PERMANENT_REDIRECT, "{path}");
-        assert_eq!(
-            header_value(&response, header::LOCATION),
-            Some(address),
-            "{path}"
-        );
-        assert_eq!(
-            header_value(&response, header::CACHE_CONTROL),
-            Some(CACHE_DAY),
-            "{path}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn unknown_country_measure_or_day_gives_404() {
+async fn unknown_country_or_language_gives_404() {
     let endpoint = files_answering(ONE_STATION);
 
     for path in [
         "/fr/country/zz",
         "/fr/country/zz/ground",
+        "/fr/country/zz/ground/2",
         "/fr/country/france",
-        "/fr/country/fr/wind",
-        "/fr/country/fr/Ground",
-        "/fr/country/fr/ground/7",
-        "/fr/country/fr/ground/01",
-        "/fr/country/fr/ground/-1",
-        "/fr/country/fr/ground/demain",
+        "/de/country/fr/ground",
+        "/de/country/fr/ground/2",
         "/fr/country/fr/ground/1/2",
         "/fr/resort/unknown",
     ] {
@@ -1971,7 +2024,7 @@ async fn pages_answer_with_their_frame_when_no_forecast_is_stored() {
                 "<h1 class=\"accroche\">France : le bulletin neige",
             ),
             (
-                "/fr/country/fr/ground/3",
+                "/fr/country/es",
                 "<div class=\"carte\" id=\"carte\">Carte indisponible.</div>",
             ),
             (
@@ -2211,15 +2264,11 @@ async fn carto_failure_gives_a_502_that_is_never_stored() {
 const OLD_ADDRESSES: [(&str, &str, &str); 9] = [
     ("/a-propos", "/a-propos", "/fr/about"),
     ("/pays/{code}", "/pays/fr", "/fr/country/fr"),
-    (
-        "/pays/{code}/{measure}",
-        "/pays/fr/sol",
-        "/fr/country/fr/ground",
-    ),
+    ("/pays/{code}/{measure}", "/pays/fr/sol", "/fr/country/fr"),
     (
         "/pays/{code}/{measure}/{day}",
         "/pays/es/fraiche/3",
-        "/fr/country/es/fresh/3",
+        "/fr/country/es",
     ),
     (
         "/station/{slug}",
@@ -2289,15 +2338,16 @@ async fn every_old_address_redirects_for_good_to_its_address_of_today() {
     }
 }
 
-// An old address leads at once to the one address of its view: never through a second redirect.
+// An old address leads at once to the one address of its page: never through a second redirect.
+// A country page shows today only (issue #137): every old view of a country leads to its page.
 #[tokio::test]
-async fn old_address_in_another_writing_leads_to_the_one_address_of_its_view() {
+async fn old_address_in_another_writing_leads_to_the_one_address_of_its_page() {
     for (path, address) in [
         ("/pays/FR", "/fr/country/fr"),
         ("/pays/fr/fraiche", "/fr/country/fr"),
         ("/pays/fr/fraiche/0", "/fr/country/fr"),
-        ("/pays/FR/sol/0", "/fr/country/fr/ground"),
-        ("/pays/fr/sol/6", "/fr/country/fr/ground/6"),
+        ("/pays/FR/sol/0", "/fr/country/fr"),
+        ("/pays/fr/sol/6", "/fr/country/fr"),
         ("/station/1", "/fr/resort/gourette"),
     ] {
         assert_moved(path, address).await;
@@ -2453,7 +2503,6 @@ async fn language_without_its_slash_redirects_and_an_unknown_one_is_not_found() 
         "/fr/pays/fr",
         "/fr/station/gourette",
         "/fr/a-propos",
-        "/en/country/fr/sol",
         "/about",
         "/country/fr",
         "/resort/gourette",
@@ -2483,7 +2532,6 @@ async fn every_page_names_its_language_and_the_same_page_in_the_others() {
         ("/", "/", "/"),
         ("/about", "/about", "/fr/about"),
         ("/country/fr", "/country/fr", "/fr/country/fr"),
-        ("/country/es/ground/2", "/country/es", "/fr/country/es"),
         ("/map", "/map", "/fr/map"),
         ("/map/ground/2", "/map", "/fr/map"),
         (
@@ -2601,21 +2649,21 @@ async fn pages_are_written_in_the_language_of_their_path() {
             "/en/country/fr",
             vec![
                 "<title>France: snow report of the ski resorts · Ubac</title>",
-                "<a href=\"/en/country/fr/ground\">",
+                "<a href=\"/en/country/fr\" aria-current=\"page\">France</a>",
                 "<a class=\"station\" href=\"/en/resort/gourette\">",
-                "Tue 15",
+                "data-sorted=\"fresh snow, Tuesday\"",
             ],
-            vec!["mar. 15", "Neige fraîche", "stations, triées"],
+            vec!["neige fraîche", "Neige fraîche", "stations, triées"],
         ),
         (
-            "/es/country/fr/ground",
+            "/es/country/fr",
             vec![
                 "<title>Francia: parte de nieve de las estaciones de esquí · Ubac</title>",
-                "<a href=\"/es/country/fr\">",
+                "<a href=\"/es/country/fr\" aria-current=\"page\">Francia</a>",
                 "<a class=\"station\" href=\"/es/resort/gourette\">",
-                "mar 15",
+                "data-sorted=\"nieve nueva, martes\"",
             ],
-            vec!["mar. 15", "Neige fraîche", "Tue 15"],
+            vec!["neige fraîche", "Neige fraîche", "Fresh snow"],
         ),
         (
             "/en/resort/gourette",
@@ -2961,8 +3009,8 @@ async fn map_page_is_written_with_the_forecast_of_every_station() {
     );
 }
 
-// The measure and the day are in the path, in the form of the country pages: a view is a page
-// of its own, with the one canonical URL of the map, and a query string names no view.
+// The measure and the day are in the path: a view is a page of its own, with the one canonical
+// URL of the map, and a query string names no view.
 #[tokio::test]
 async fn map_page_of_another_measure_and_day_is_a_page_of_its_own() {
     let endpoint = files_answering(ONE_STATION);
@@ -3081,7 +3129,7 @@ async fn map_page_lists_every_station_when_no_forecast_is_stored() {
 }
 
 // The map is one click away from the home page, a country page and a resort page, in the
-// language of each; a country page leads to the view it shows.
+// language of each.
 #[tokio::test]
 async fn home_country_and_resort_pages_link_to_the_map() {
     const ICON: &str = "<svg class=\"icone\" aria-hidden=\"true\"><use href=\"#i-carte\"/></svg>";
@@ -3107,11 +3155,11 @@ async fn home_country_and_resort_pages_link_to_the_map() {
             ],
         ),
         (
-            "/es/country/es/ground/2",
+            "/es/country/es",
             vec![
-                format!("<a href=\"/es/map/ground/2\">{ICON}Mapa de estaciones</a>"),
+                format!("<a href=\"/es/map\">{ICON}Mapa de estaciones</a>"),
                 format!(
-                    "<a class=\"bouton\" href=\"/es/map/ground/2\">{ICON}\
+                    "<a class=\"bouton\" href=\"/es/map\">{ICON}\
                      Ver todas las estaciones en el mapa ›</a>"
                 ),
             ],

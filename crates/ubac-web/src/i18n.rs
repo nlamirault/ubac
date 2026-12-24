@@ -73,8 +73,7 @@ catalogue! {
     country_title, country_description, country_headline, country_headline_em, country_lead,
     search_label, search_placeholder, see_resorts, measure_label, day_label, resorts_heading,
     temperatures_short, wind, see_resort_and_runs, map_heading, map_click_note, map_unavailable,
-    country_place, country_weather, detail_unavailable, detail_no_fresh, detail_fresh,
-    detail_no_ground, detail_ground, unit_expected, unit_on_ground, ground_short, fresh_short,
+    unit_expected, unit_on_ground, ground_short, fresh_short,
     card_overline, count_one, count_other, sorted_by, no_match, map_note, map_unsupported,
     region_other, region_count_one, region_count_other,
     // Resort page.
