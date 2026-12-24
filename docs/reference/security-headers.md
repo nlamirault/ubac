@@ -33,7 +33,7 @@ Built by `content_security_policy`. The same value goes with every answer.
 | `default-src`     | `'self'`                                                              |
 | `script-src`      | `'self'`                                                              |
 | `style-src`       | `'self'`                                                              |
-| `img-src`         | `'self' data: blob:`, the map sources, the two logos                  |
+| `img-src`         | `'self' data: blob:`, the map sources, the two logos, the photos      |
 | `connect-src`     | `'self'`, the map sources, the map documents                          |
 | `font-src`        | `'self'`                                                              |
 | `worker-src`      | `'self'`                                                              |
@@ -72,6 +72,17 @@ Allowed in `img-src` only, each as one address:
 | `MAPTILER_LOGO`   | `https://api.maptiler.com/resources/logo.svg`                  |
 | `MAPTOOLKIT_LOGO` | `https://www.maptoolkit.org/assets/maptoolkit-attribution.png` |
 
+### Photos
+
+Allowed in `img-src` only, as one path: `PHOTO_THUMBNAILS`,
+`https://upload.wikimedia.org/wikipedia/commons/thumb/`, the thumbnails of the files of Wikimedia Commons. A resort
+page shows there the photo of its Wikipedia article (issue #128), 500 px wide. No other address of Wikimedia is
+allowed, and `connect-src` names none: the server asks Wikipedia and Commons, the browser only loads the image.
+
+On 2026-12-23 the answer of Commons named the thumbnails on `thumb.wikimedia.org`, with a `utm_…` query;
+`upload.wikimedia.org` served the same bytes at the same path, without a redirect. The server writes the address on
+`upload.wikimedia.org`, without the query, so the policy names one host.
+
 ## What the pages hold
 
 - No `<script>` block, no `style` attribute and no `on…` attribute. The one exception is the structured data of a
@@ -90,6 +101,7 @@ The tests of `crates/ubac-web/src/security.rs` check, among others:
 | `every_answer_of_the_router_carries_the_security_headers`    | the headers of every kind of answer                      |
 | `scripts_and_styles_only_come_from_the_site`                 | `script-src` and `style-src`                             |
 | `every_address_a_script_calls_is_allowed_by_connect_src`     | the addresses the scripts of `web/` name                 |
+| `photo_is_allowed_from_the_thumbnails_of_commons_only`       | `img-src` for the photo, and the photo of a resort page  |
 | `pages_hold_no_inline_script_style_or_handler`               | the HTML of the pages, the blocks of structured data     |
 
 ## Related

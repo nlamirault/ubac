@@ -6,9 +6,9 @@
 //!
 //! They are computed once, from the latitude, the longitude and the altitudes of the catalogue,
 //! by `make snow-sensors`, which writes `data/snow-sensors.json`; the crate embeds the file
-//! ([`SENSOR_LINKS`]). No page and no pass computes a distance. A test computes the links again
-//! from the sensors of the file and the stations of the catalogue: a station added to the
-//! catalogue, or one that moved, fails it until the file is written again.
+//! ([`SENSOR_LINKS`]). No page and no pass computes the distance of a sensor. A test computes
+//! the links again from the sensors of the file and the stations of the catalogue: a station
+//! added to the catalogue, or one that moved, fails it until the file is written again.
 use crate::sensor::{Network, Sensor, SensorId, rounded};
 use core::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
@@ -167,8 +167,9 @@ pub fn altitude_range(station: &Station) -> RangeInclusive<i64> {
 
 /// The great-circle distance between two `[lon, lat]` points in degrees, in metres: the
 /// haversine formula of `ubac-openskidata`, with the functions of `libm`, so the distances of
-/// the generated file are the same on every machine.
-fn distance_metres(from: [f64; 2], to: [f64; 2]) -> f64 {
+/// the generated file are the same on every machine. The list of the nearby stations of a
+/// station page measures its distances with it too (issue #128).
+pub fn distance_metres(from: [f64; 2], to: [f64; 2]) -> f64 {
     let [from_lon, from_lat] = from.map(f64::to_radians);
     let [to_lon, to_lat] = to.map(f64::to_radians);
     let half_lat = libm::sin((to_lat - from_lat) / 2.0);

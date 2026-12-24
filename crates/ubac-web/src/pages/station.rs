@@ -8,6 +8,7 @@
 use super::frame::{Frame, fitting_title, localized};
 use super::measured::MeasuredSnow;
 use super::milliers;
+use super::nearby::{Neighbour, left_out, neighbours};
 use crate::avalanche::AvalancheView;
 use crate::forecast::{
     Altitudes, Conditions, FORECAST_DAYS, SNOWY_DAY_CM, STRONG_GUST_KMH, StationBulletin,
@@ -18,13 +19,13 @@ use crate::format::{
     sky_icon, snow_headline, tenths, with_unit,
 };
 use crate::i18n::{Lang, Messages, fill, language_in, messages, plural};
-use crate::summary::Summary;
+use crate::summary::{Licence, Photo, Summary};
 use askama::Template;
 use core::fmt;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use ubac_core::domain::{DomainFigures, WayCategory};
-use ubac_core::stations::{Station, country_name, region_name};
+use ubac_core::stations::{STATIONS, Station, country_name, region_name};
 
 /// Icon of the bottom of the pistes: the one of its key figure.
 const BOTTOM_ICON: &str = "bas";
@@ -803,8 +804,9 @@ struct AreaRow {
 
 /// A length in kilometres written in `lang` with one decimal at most, such as `12,3 km`: the
 /// writing of `toLocaleString(lang, {maximumFractionDigits: 1})`, which the script of the page
-/// used before the server wrote the table.
-fn kilometres(lang: Lang, km: f64) -> String {
+/// used before the server wrote the table. The distance to a nearby station is written the
+/// same way.
+pub(super) fn kilometres(lang: Lang, km: f64) -> String {
     // A length of a domain is positive and far below the largest `u32` in tenths: a value out
     // of range could only come from a broken file, and is written as a zero.
     let in_tenths = u32::try_from(rounded(km * 10.0)).unwrap_or(0);
@@ -946,6 +948,42 @@ fn domain_dated(lang: Lang, domain: Option<&DomainFigures>) -> Option<String> {
     Some(fill(messages(lang).area_dump_date, &[("date", &date)]))
 }
 
+/// The photo of the article of a summary as the page shows it (issue #128): the thumbnail with
+/// its size, so the page keeps its place before it loads, a text for those who cannot see it,
+/// and its credit, the author, the licence and the page of the file on Commons.
+#[derive(Debug, PartialEq)]
+struct PhotoView<'a> {
+    src: &'a str,
+    width: u32,
+    height: u32,
+    /// The text of `alt`, in the language of the page: the photo illustrates an article, whose
+    /// title it names, and the server knows nothing more of what it shows.
+    alt: String,
+    author: Option<&'a str>,
+    /// The name of the licence in the language of the page: `CC BY-SA 3.0`, `domaine public`.
+    licence: String,
+    licence_url: Option<&'a str>,
+    /// The page of the file on Commons.
+    page: &'a str,
+}
+
+impl<'a> PhotoView<'a> {
+    /// `photo` of the article `title` on a page written in `lang`; `None` when its licence has
+    /// no name, which a sound photo always has.
+    fn new(lang: Lang, title: &str, photo: &'a Photo) -> Option<Self> {
+        Some(Self {
+            src: &photo.src,
+            width: photo.width,
+            height: photo.height,
+            alt: fill(messages(lang).photo_alt, &[("title", title)]),
+            author: photo.author.as_deref(),
+            licence: Licence::name(&photo.licence, lang)?,
+            licence_url: photo.licence_url.as_deref(),
+            page: &photo.page,
+        })
+    }
+}
+
 /// The summary of a station as its page shows it: the text, and the credit Wikipedia asks for.
 #[derive(Debug, PartialEq)]
 struct SummaryView<'a> {
@@ -958,6 +996,8 @@ struct SummaryView<'a> {
     source: String,
     /// What says that the text is in another language than the page, when it is.
     other_language: Option<String>,
+    /// The photo of the article, above its text. `None` when it has none a page may show.
+    photo: Option<PhotoView<'a>>,
 }
 
 impl<'a> SummaryView<'a> {
@@ -975,7 +1015,45 @@ impl<'a> SummaryView<'a> {
                     &[("language", language_in(t, summary.lang))],
                 )
             }),
+            photo: summary
+                .photo
+                .as_ref()
+                .and_then(|photo| PhotoView::new(lang, &summary.title, photo)),
         }
+    }
+}
+
+/// The note under the nearby stations of `station`: the distances are as the crow flies, and,
+/// when the list leaves out parts of its own ski area, their names. No sentence says that
+/// parts are left out when none is: the rule finds the parts that share a source of
+/// OpenSkiData, not every part of a ski area.
+fn nearby_note(t: &Messages, station: &Station) -> String {
+    let names = left_out(station, &STATIONS);
+    if names.is_empty() {
+        return t.nearby_note.to_owned();
+    }
+    let left_out = fill(t.nearby_left_out, &[("names", &names.join(", "))]);
+    format!("{} {left_out}", t.nearby_note)
+}
+
+/// The region of a station under its name, after its country (issue #128): its name in the
+/// language of the page, and a link to its group on the page of the country.
+#[derive(Debug, PartialEq)]
+struct RegionLink<'a> {
+    name: &'a str,
+    /// The group of the region on the page of the country: `/fr/country/fr#region-fr-73`.
+    href: String,
+}
+
+impl<'a> RegionLink<'a> {
+    /// The region of `station` on its page in `lang`, whose country page is at `country_href`;
+    /// `None` for a station without a region, whose country then stands alone.
+    fn new(lang: Lang, station: &'a Station, country_href: &str) -> Option<Self> {
+        let code = station.region.as_deref()?;
+        Some(Self {
+            name: region_name(lang, code),
+            href: format!("{country_href}#region-{}", code.to_ascii_lowercase()),
+        })
     }
 }
 
@@ -995,6 +1073,14 @@ pub(super) struct StationPage<'a> {
     description: String,
     /// The link back to the country, such as `France : toutes les stations`.
     back: String,
+    /// The region of the station, written after the country under its name: `France ·
+    /// Savoie`. `None` for a station without a region.
+    region: Option<RegionLink<'a>>,
+    /// The stations nearest to this one, the nearer first (issue #128).
+    nearby: Vec<Neighbour<'static>>,
+    /// The note under them: as the crow flies, then the names of the parts of the ski area of
+    /// the station the list leaves out, when there are some.
+    nearby_note: String,
     /// The key figures of the ski domain, under the name. Empty for a station without figures:
     /// the strip is then left out.
     key_figures: Vec<Tile>,
@@ -1088,6 +1174,7 @@ impl<'a> StationPage<'a> {
             &format!("/country/{}", station.pays.to_ascii_lowercase()),
         );
         let description = either(t.resort_description_both, t.resort_description);
+        let region = RegionLink::new(lang, station, &country_href);
         let structured_data = StructuredData {
             station,
             lang,
@@ -1113,6 +1200,9 @@ impl<'a> StationPage<'a> {
             country_href,
             description,
             back: fill(t.back_to_country, &named),
+            region,
+            nearby: neighbours(lang, station, &STATIONS),
+            nearby_note: nearby_note(t, station),
             key_figures: key_figures(lang, domain),
             forecast_around: either(t.forecast_at_both, t.forecast_around),
             week_note: either(t.week_note_both, t.week_note),
@@ -1873,6 +1963,99 @@ mod tests {
                 described(&key_figures(lang, Some(&domain))),
                 [("remontee", legend, "1")]
             );
+        }
+    }
+
+    // Issue #128: under its name, the country and the region of the station, the region linked
+    // to its group on the page of the country; a station without a region names its country
+    // alone. Every station of the catalogue has a region: this one is written here.
+    #[test]
+    fn page_names_the_country_and_the_region_of_the_station_under_its_name() {
+        let gourette = station_par_slug("gourette").expect("should know the station");
+        let without_region = lire_stations(
+            r#"[{"slug": "malbun", "nom": "Malbun", "pays": "LI", "lat": 47.1, "lon": 9.6,
+                "alt": 1600}]"#,
+        )
+        .expect("should read the station");
+
+        for (lang, station, line) in [
+            (
+                Lang::Fr,
+                gourette,
+                "<p class=\"lieu\">France · <a href=\"/fr/country/fr#region-fr-64\">\
+                 Pyrénées-Atlantiques</a></p>",
+            ),
+            (
+                Lang::Es,
+                gourette,
+                "<p class=\"lieu\">Francia · <a href=\"/es/country/fr#region-fr-64\">\
+                 Pirineos Atlánticos</a></p>",
+            ),
+            (
+                Lang::Fr,
+                &without_region[0],
+                "<p class=\"lieu\">Liechtenstein</p>",
+            ),
+        ] {
+            let html = StationPage::new(lang, station, "", None, None)
+                .render()
+                .expect("should write the page");
+
+            assert!(without_icons(&html).contains(line), "{lang}: {line}");
+            assert!(icon_names(&html).iter().any(|name| name == "region"));
+        }
+    }
+
+    // The nearby resorts, with their distance in the format of the language of the page.
+    #[test]
+    fn page_lists_the_five_nearest_resorts_with_their_distance() {
+        let station = station_par_slug("gourette").expect("should know the station");
+
+        for (lang, distances) in [
+            (
+                Lang::Fr,
+                ["8 km", "17,7 km", "18,8 km", "21,3 km", "21,8 km"],
+            ),
+            (
+                Lang::En,
+                ["8 km", "17.7 km", "18.8 km", "21.3 km", "21.8 km"],
+            ),
+            (
+                Lang::Es,
+                ["8 km", "17,7 km", "18,8 km", "21,3 km", "21,8 km"],
+            ),
+        ] {
+            let page = StationPage::new(lang, station, "", None, None);
+            let listed: Vec<(&str, &str, &str)> = page
+                .nearby
+                .iter()
+                .map(|neighbour| {
+                    (
+                        neighbour.name,
+                        neighbour.href.as_str(),
+                        neighbour.distance.as_str(),
+                    )
+                })
+                .collect();
+
+            // Over the border too: Formigal and Astun are in Spain.
+            let slugs = [
+                ("Artouste", "artouste"),
+                ("Cauterets", "cauterets"),
+                ("Cauterets Pont d'Espagne", "cauterets-pont-d-espagne"),
+                ("Formigal", "formigal"),
+                ("Astun", "astun"),
+            ];
+            let expected: Vec<(&str, String, &str)> = slugs
+                .iter()
+                .zip(distances)
+                .map(|((name, slug), distance)| (*name, format!("/{lang}/resort/{slug}"), distance))
+                .collect();
+            let expected: Vec<(&str, &str, &str)> = expected
+                .iter()
+                .map(|(name, href, distance)| (*name, href.as_str(), *distance))
+                .collect();
+            assert_eq!(listed, expected, "{lang}");
         }
     }
 

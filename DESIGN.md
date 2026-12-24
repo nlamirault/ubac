@@ -465,8 +465,18 @@ Every interactive element shows the same focus ring: `outline:3px solid #111315;
 
 The dark header of each page. Background `#111315`, text `#FFFFFF`, notes and secondary paragraphs `#D0D4D9`. It
 holds, in order: the navigation, an optional back link or country selector, the `h1`, then the answer of the page
-(giant figure, key figures, day tabs). On a station page the `h1` is followed by the key figures of the ski domain
-(see "Resort key figures"), and the dark card of the day sits next to them.
+(giant figure, key figures, day tabs). On a station page the `h1` is followed by the line that says where the resort
+is (see "Place line"), then the key figures of the ski domain (see "Resort key figures"), and the dark card of the day
+sits next to them.
+
+### Place line (`.lieu`)
+
+On a station page, right under the name: the `region` icon, the country, a middle dot, then the region, both in the
+language of the page ("France · Savoie", "Spain · Aragon"). 16px 600 `#D0D4D9`, the region in white; `margin-top:-8px`
+keeps the line close to the name. The region is a link to its group on the page of the country
+(`/fr/country/fr#region-fr-73`, see "Region groups"). A station without a region names its country alone, with no
+dot. The names are those of `data/regions-{fr,en,es}.json` and of the country names of `ubac-core`, never typed in
+the template.
 
 ### Navigation (`nav`)
 
@@ -621,6 +631,40 @@ the lifts, each length with one decimal in the language of the page ("12,8 km", 
 piste trouvée dans OpenSkiData."). The script of the page adds nothing to the table: it draws the ways on the map
 and shows the link to the official piste maps.
 
+### Resort photo (`.photo`)
+
+In the "La station." column, above the text of the Wikipedia article (issue #128): the page image of that same
+article, so the photo and the text always match. A `<figure>`: the image, then its credit in a `<figcaption
+class="note">`.
+
+- **Image**: the thumbnail of Commons at 500 px, one of the widths Wikimedia serves, with its `width` and `height`
+  attributes, so its place is kept before it loads, and `loading="lazy"`. It fills the width of its column
+  (`height:auto`), 12px radius, on a `#D3D6DA` ground while it loads. A tall photo is cut to 420px
+  (`object-fit:cover`), never stretched.
+- **Text alternative**: the `alt` names the article in the language of the page ("Image de l’article Wikipédia
+  « Gourette »"): the server knows what article the photo illustrates, not what it shows.
+- **Credit**: the `photo` icon, then "Photo :", the author, the licence linked to its deed, and "Wikimedia Commons"
+  linked to the page of the file ("Photo : Myrabella, CC BY-SA 3.0, Wikimedia Commons"). A photo in the public domain
+  or under CC0 may have no author; the public domain is named in the language of the page and has no link.
+- **No photo** when the article has none, or when its licence is not CC BY, CC BY-SA, CC0 or the public domain: the
+  column is then as before, the text alone. Nothing takes the place of a missing photo.
+
+### Nearby resorts (`.voisines`)
+
+At the end of the "La station." column: an `<h3 class="voisines-titre">` (18px 800, the `voisines` icon, "Stations
+voisines"), then the five nearest resorts in the ruled-list language of the ski area table: the name of each, a link
+to its page in the language of the page (500), and its distance in 800 on the right ("17,7 km", "17.7 km"), nearer
+first. A `.note` follows: the distances are as the crow flies ("Distances à vol d’oiseau."), then, only when the list
+leaves out parts of the ski area of the resort, their names ("Du même domaine skiable, hors de la liste :
+GrandValira."). A page whose list leaves nothing out never says that it does.
+
+- **Distance**: great-circle distance between the coordinates of the two resorts, with one decimal in the format of
+  the language, the decimal left out when it is zero ("8 km"), as in the ski area table.
+- **Left out**: the resort itself, and the parts of its own ski area: two resorts whose ski areas share a source of
+  OpenSkiData (`ski_area` or `other_sources`), as Canaro and GrandValira. The rule takes the resorts two by two:
+  Les Trois Vallées shares a source with Méribel only, so Val Thorens and Les Menuires stay in its list. Borders do
+  not count: Formigal is near Gourette.
+
 ### Piste share bar (`.shares`)
 
 A stacked horizontal bar above the ski area table: one segment per piste color, as wide as its share of the
@@ -649,23 +693,25 @@ the `<symbol>` elements of `web/icons.html`, written once at the top of the page
 `<svg class="icone" aria-hidden="true"><use href="#i-<name>"/></svg>`: no icon font, no library, no file from
 another site.
 
-| Name                                                        | Stands for                                        |
-| ----------------------------------------------------------- | ------------------------------------------------- |
-| `soleil`, `nuages`, `brouillard`, `pluie`, `neige`, `orage` | The sky, in the six words of the weather codes    |
-| `thermometre`, `chaud`, `froid`                             | Temperature now, maximum, minimum                 |
-| `flocon`, `sol`                                             | Fresh snow, snow on the ground                    |
-| `vent`, `rafales`                                           | Wind, gusts and the "Vent fort" mark              |
-| `isotherme`                                                 | Altitude of the 0 °C level                        |
-| `bas`, `sommet`                                             | Bottom and top of the pistes                      |
-| `piste`, `remontee`                                         | Kilometres of pistes, number of lifts             |
-| `langue`                                                    | The language switch of the footer (a globe)       |
-| `carte`                                                     | The link to the map of every station              |
-| `position`                                                  | The "Près de moi" button of that map              |
-| `region`                                                    | The heading of a region of a country page (a pin) |
-| `fermer`                                                    | The button that closes the card of a station      |
-| `relief`                                                    | The 3D view button of that map                    |
-| `layers`                                                    | The basemap toggle of every map                   |
-| `avalanche`                                                 | The avalanche danger level of a resort page       |
+| Name                                                        | Stands for                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `soleil`, `nuages`, `brouillard`, `pluie`, `neige`, `orage` | The sky, in the six words of the weather codes                              |
+| `thermometre`, `chaud`, `froid`                             | Temperature now, maximum, minimum                                           |
+| `flocon`, `sol`                                             | Fresh snow, snow on the ground                                              |
+| `vent`, `rafales`                                           | Wind, gusts and the "Vent fort" mark                                        |
+| `isotherme`                                                 | Altitude of the 0 °C level                                                  |
+| `bas`, `sommet`                                             | Bottom and top of the pistes                                                |
+| `piste`, `remontee`                                         | Kilometres of pistes, number of lifts                                       |
+| `langue`                                                    | The language switch of the footer (a globe)                                 |
+| `carte`                                                     | The link to the map of every station                                        |
+| `position`                                                  | The "Près de moi" button of that map                                        |
+| `region`                                                    | A region heading of a country page, the place line of a resort page (a pin) |
+| `photo`                                                     | The credit of the photo of a resort page                                    |
+| `voisines`                                                  | The heading of the nearby resorts of that page                              |
+| `fermer`                                                    | The button that closes the card of a station                                |
+| `relief`                                                    | The 3D view button of that map                                              |
+| `layers`                                                    | The basemap toggle of every map                                             |
+| `avalanche`                                                 | The avalanche danger level of a resort page                                 |
 
 - **One style**: 24px grid, `fill:none`, `stroke:currentColor`, 2px stroke, round caps and joins. An icon takes the
   color of the text next to it, so it works on white, on the band and on a dark row without a rule of its own.
@@ -677,8 +723,9 @@ another site.
 - **Where**: the key figures of the ski domain, the tiles of the dark card, the column headers of the forecast table, the sky cell of each day, the figures of the bottom and of the top of the pistes
   (`bas`, `sommet`) and their key, the snow headline, the strong-wind mark, and the language switch of the footer of every page. The link to the map of every station carries `carte` wherever it stands
   (navigation, home page, country page). On that map, the measure toggle, the markers, the legend and the cards of the list carry the icon of their measure. The basemap toggle of every map carries
-  `layers`. The heading of each region of a country page carries `region`. The home page and the country pages have
-  no other icon yet.
+  `layers`. The heading of each region of a country page carries `region`, and so does the place line of a resort
+  page. The credit of the photo of a resort page carries `photo`, and the heading of its nearby resorts `voisines`.
+  The home page and the country pages have no other icon yet.
 
 ### Avalanche danger (`.danger`)
 

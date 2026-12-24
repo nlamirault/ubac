@@ -20,6 +20,7 @@ mod frame;
 mod full_map;
 mod home;
 mod measured;
+mod nearby;
 mod search;
 mod sitemap;
 mod station;
@@ -540,12 +541,7 @@ pub(crate) async fn fiche(
     let now = crate::avalanche::now();
     let (bulletins, summary, danger, measures) = join4(
         page_station_bulletin(&upstream.forecasts, station),
-        page_summary(
-            &upstream.wikipedia_endpoint,
-            summary_key.as_deref(),
-            lang,
-            station,
-        ),
+        page_summary(&upstream, summary_key.as_deref(), lang, station),
         page_danger(&upstream.forecasts, station, now),
         measured::page_measures(&upstream.forecasts),
     )
@@ -553,12 +549,16 @@ pub(crate) async fn fiche(
     let bulletins = bulletins
         .inspect_err(|e| journal(&format!("station page {slug}, forecast: {e:#}")))
         .ok();
-    // No article is an answer, not a failure: only a failure keeps the page out of the caches.
-    let answered = summary.is_ok();
+    // No article is an answer, not a failure: only a failure keeps the page out of the caches,
+    // a failure of Commons for the photo as one of Wikipedia for the text.
+    let answered = summary
+        .as_ref()
+        .is_ok_and(|fetched| fetched.as_ref().is_none_or(|fetched| fetched.whole));
     let summary = summary
         .inspect_err(|e| journal(&format!("station page {slug}, summary: {e:#}")))
         .ok()
-        .flatten();
+        .flatten()
+        .map(|fetched| fetched.summary);
     // A failed read of the avalanche ratings keeps the page out of the caches, as a missing
     // forecast does; so does a bulletin that ends before the page would leave them.
     let danger = danger
@@ -636,7 +636,7 @@ mod tests {
     };
     use crate::forecast::{Bulletin, Reponse};
     use crate::i18n::Lang;
-    use crate::summary::Summary;
+    use crate::summary::{Photo, Summary};
     use askama::Template as _;
     use axum::http::{HeaderMap, HeaderValue, Uri, header};
     use std::collections::BTreeMap;
@@ -662,6 +662,7 @@ mod tests {
             extract: "Gourette est une station de sports d'hiver des Pyrénées.".to_owned(),
             url: "https://fr.wikipedia.org/wiki/Gourette".to_owned(),
             lang: Lang::Fr,
+            photo: None,
         }
     }
 
@@ -930,6 +931,7 @@ mod tests {
                 "OpenSkiData",
                 "OpenStreetMap",
                 "Skimap.org",
+                "Wikipedia",
                 "OpenSnowMap",
                 "CARTO",
                 "Mapterhorn",
@@ -1372,6 +1374,7 @@ mod tests {
             lon: 0.0,
             alt: 1500,
             ski_area: None,
+            other_sources: Vec::new(),
             region: Some(HOSTILE.to_owned()),
             km: BTreeMap::new(),
             bottom_m: None,
@@ -1438,6 +1441,7 @@ mod tests {
             extract: "<img src=x onerror=alert(1)> & \"quoted\" ' onload='x".to_owned(),
             url: "https://fr.wikipedia.org/wiki/A\"><script>alert(1)</script>".to_owned(),
             lang: Lang::Fr,
+            photo: None,
         };
 
         let page =
@@ -1451,6 +1455,69 @@ mod tests {
             "<a href=\"https://fr.wikipedia.org/wiki/A&#34;&#62;&#60;script&#62;alert(1)\
              &#60;/script&#62;\" hreflang=\"fr\">Source : Wikipédia, « T » &#60;/a&#62;&#60;script&#62;"
         ));
+    }
+
+    /// A photo of the summary of Gourette under `licence`, by `author`, with the deed `deed`.
+    fn photo(licence: &str, author: Option<&str>, deed: Option<&str>) -> Photo {
+        Photo {
+            src: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/A.jpg/500px-A.jpg"
+                .to_owned(),
+            width: 500,
+            height: 375,
+            page: "https://commons.wikimedia.org/wiki/File:A.jpg".to_owned(),
+            author: author.map(str::to_owned),
+            licence: licence.to_owned(),
+            licence_url: deed.map(str::to_owned),
+        }
+    }
+
+    // Issue #128: the author comes from Commons as HTML, which the server reduces to plain
+    // text; the page escapes that text as every value, whatever it holds.
+    #[test]
+    fn author_of_a_photo_is_escaped() {
+        let mut with_photo = summary();
+        with_photo.photo = Some(photo(
+            "cc-by-4.0",
+            Some("<script>alert(1)</script> & \"Ann\""),
+            Some("https://creativecommons.org/licenses/by/4.0"),
+        ));
+
+        let page =
+            page_station(Lang::Fr, "gourette", "", None, Some(&with_photo)).expect("known station");
+
+        assert_harmless(&page);
+        assert!(page.contains(
+            "Photo : &#60;script&#62;alert(1)&#60;/script&#62; &#38; &#34;Ann&#34;, \
+             <a href=\"https://creativecommons.org/licenses/by/4.0\">CC BY 4.0</a>"
+        ));
+    }
+
+    // A photo in the public domain has no deed and may have no author: the credit names the
+    // licence in the language of the page, without a link, and the page of the file.
+    #[test]
+    fn photo_in_the_public_domain_is_credited_without_an_author_or_a_deed() {
+        let mut with_photo = summary();
+        with_photo.photo = Some(photo("pd", None, None));
+
+        for (lang, credit) in [
+            (Lang::Fr, "Photo : domaine public, "),
+            (Lang::En, "Photo: public domain, "),
+            (Lang::Es, "Foto: dominio público, "),
+        ] {
+            let page =
+                page_station(lang, "gourette", "", None, Some(&with_photo)).expect("known station");
+            let page = without_icons(&page);
+
+            assert!(
+                page.contains(&format!(
+                    "<figcaption class=\"note\">{credit}\
+                     <a href=\"https://commons.wikimedia.org/wiki/File:A.jpg\">Wikimedia Commons</a>\
+                     </figcaption>"
+                )),
+                "{lang}"
+            );
+            assert!(page.contains("width=\"500\" height=\"375\" loading=\"lazy\""));
+        }
     }
 
     #[test]

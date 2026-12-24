@@ -6,7 +6,7 @@
 use crate::domain::DomainFiles;
 use crate::forecast::ForecastFiles;
 use crate::map::CARTO_STYLE;
-use crate::summary::WIKIPEDIA_ENDPOINT;
+use crate::summary::{COMMONS_ENDPOINT, WIKIPEDIA_ENDPOINT};
 #[cfg(not(target_arch = "wasm32"))]
 use core::time::Duration;
 use std::sync::LazyLock;
@@ -15,7 +15,7 @@ use ubac_core::USER_AGENT;
 pub(crate) static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     let client = reqwest::Client::builder().user_agent(USER_AGENT);
     // Sur Workers, c'est la plateforme qui borne la durée des sous-requêtes.
-    // The Wikipedia requests set their own timeout, on both targets.
+    // The Wikipedia and Commons requests set their own timeout, on both targets.
     #[cfg(not(target_arch = "wasm32"))]
     let client = client.timeout(Duration::from_secs(15));
     client.build().expect("client HTTP")
@@ -52,6 +52,9 @@ pub(crate) struct Upstream {
     /// Address of the MediaWiki Action API of Wikipedia, where `{lang}` stands for the code of
     /// the language asked.
     pub(crate) wikipedia_endpoint: String,
+    /// Address of the MediaWiki Action API of Wikimedia Commons, where the photo of the article
+    /// of a summary is described.
+    pub(crate) commons_endpoint: String,
     /// Where the domain file of a station without an embedded file is read from.
     pub(crate) domains: DomainFiles,
     /// Where the forecasts a scheduled pass stored are read from.
@@ -70,6 +73,7 @@ impl Upstream {
             maptiler_key: String::new(),
             style_endpoint: NOWHERE.to_owned(),
             wikipedia_endpoint: NOWHERE.to_owned(),
+            commons_endpoint: NOWHERE.to_owned(),
             domains: DomainFiles::Embedded,
             forecasts: ForecastFiles::Nowhere,
         }
@@ -83,6 +87,7 @@ impl Upstream {
             maptiler_key: keys.maptiler.trim().to_owned(),
             style_endpoint: CARTO_STYLE.to_owned(),
             wikipedia_endpoint: WIKIPEDIA_ENDPOINT.to_owned(),
+            commons_endpoint: COMMONS_ENDPOINT.to_owned(),
             domains: DomainFiles::Embedded,
             forecasts: ForecastFiles::Nowhere,
         }

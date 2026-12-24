@@ -3,6 +3,7 @@
 
 //! The security headers of every answer and the Content-Security-Policy of the site.
 use crate::map::SATELLITE_TILES;
+use crate::summary::PHOTO_THUMBNAILS;
 use axum::{
     http::{HeaderMap, HeaderValue, header},
     response::Response,
@@ -70,6 +71,13 @@ const MAPTILER_LOGO: &str = "https://api.maptiler.com/resources/logo.svg";
 /// and nothing fetches it.
 const MAPTOOLKIT_LOGO: &str = "https://www.maptoolkit.org/assets/maptoolkit-attribution.png";
 
+// The photo of a station page (issue #128) is a thumbnail of a file of Wikimedia Commons, under
+// [`PHOTO_THUMBNAILS`]: `img-src` allows that path of upload.wikimedia.org and nothing else of
+// Wikimedia. The answer of Commons named another host for the same thumbnails on 2026-12-23,
+// thumb.wikimedia.org; upload.wikimedia.org served the same bytes at the same path that day, and
+// the server writes that address, so the policy names one host. An image, which nothing fetches:
+// `connect-src` stays without it.
+
 /// The Content-Security-Policy of the site, one directive per line below.
 ///
 /// Scripts and style sheets only come from the site: no inline script, no inline style, no
@@ -88,7 +96,10 @@ fn content_security_policy() -> String {
         "style-src 'self'".to_owned(),
         // `data:`: the icons of the MapLibre style sheet. `blob:`: MapLibre turns a fetched tile
         // into an image through a `blob:` URL where `createImageBitmap` is missing.
-        format!("img-src 'self' data: blob: {map} {MAPTILER_LOGO} {MAPTOOLKIT_LOGO}"),
+        // The last source is the photo of a station page.
+        format!(
+            "img-src 'self' data: blob: {map} {MAPTILER_LOGO} {MAPTOOLKIT_LOGO} {PHOTO_THUMBNAILS}"
+        ),
         // The forecasts, the pistes and the summary of a station come from the site, which reads
         // the stored forecasts and asks Wikipedia itself: the browser only fetches the map elsewhere.
         format!("connect-src 'self' {map} {documents}"),
@@ -195,7 +206,7 @@ pub(crate) mod security_tests {
     use crate::map::SATELLITE_TILES;
     use crate::pages::{Choice, page_about, page_accueil, page_map, page_pays, page_station};
     use crate::router_with;
-    use crate::summary::Summary;
+    use crate::summary::{PHOTO_THUMBNAILS, Photo, Summary};
     use crate::upstream::Upstream;
     use axum::body::Body;
     use axum::http::{HeaderMap, Request, StatusCode, header};
@@ -292,6 +303,7 @@ pub(crate) mod security_tests {
             extract: "Gourette est une station de sports d'hiver.".to_owned(),
             url: "https://fr.wikipedia.org/wiki/Gourette".to_owned(),
             lang: Lang::Fr,
+            photo: Some(gourette_photo()),
         };
         let (ground, _) = Choice::parse(Some("ground"), Some("3")).expect("should be a view");
         [
@@ -336,6 +348,23 @@ pub(crate) mod security_tests {
         .into_iter()
         .map(|(name, page)| (name, page.expect("should write the page")))
         .collect()
+    }
+
+    /// The photo of the article about Gourette, as the server stores it with its summary.
+    fn gourette_photo() -> Photo {
+        Photo {
+            src: format!(
+                "{PHOTO_THUMBNAILS}2/22/Cirque_de_Gourette_Pic_de_Ger.jpg/\
+                 500px-Cirque_de_Gourette_Pic_de_Ger.jpg"
+            ),
+            width: 500,
+            height: 338,
+            page: "https://commons.wikimedia.org/wiki/File:Cirque_de_Gourette_Pic_de_Ger.jpg"
+                .to_owned(),
+            author: Some("Myrabella".to_owned()),
+            licence: "cc-by-sa-3.0".to_owned(),
+            licence_url: Some("https://creativecommons.org/licenses/by-sa/3.0".to_owned()),
+        }
     }
 
     // The routes left out call another service: the forecasts, the pistes and the summary of a
@@ -714,6 +743,47 @@ pub(crate) mod security_tests {
         }
     }
 
+    // Issue #128: the photo of a station page is the one image of Wikimedia the policy allows,
+    // a thumbnail of Commons, and the page writes it at an address the policy allows.
+    #[test]
+    fn photo_is_allowed_from_the_thumbnails_of_commons_only() {
+        let policy = content_security_policy();
+        let images = sources(&policy, "img-src");
+
+        assert_eq!(
+            PHOTO_THUMBNAILS,
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/"
+        );
+        assert!(images.contains(&PHOTO_THUMBNAILS), "img-src: {images:?}");
+        for url in [
+            "https://upload.wikimedia.org/wikipedia/commons/2/22/A.jpg",
+            "https://upload.wikimedia.org/wikipedia/en/thumb/2/22/A.jpg/500px-A.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/A.jpg/500px-A.jpg",
+            "https://commons.wikimedia.org/wiki/File:A.jpg",
+            "https://upload.wikimedia.org.example.org/wikipedia/commons/thumb/A.jpg",
+        ] {
+            assert!(!allowed_by(&images, url), "img-src allows {url}");
+        }
+        let wikimedia: Vec<&str> = policy
+            .split([' ', ';'])
+            .filter(|word| word.contains("wikimedia") || word.contains("wikipedia"))
+            .collect();
+        assert_eq!(wikimedia, [PHOTO_THUMBNAILS], "img-src alone, one source");
+
+        let (_, page) = pages()
+            .into_iter()
+            .find(|(name, _)| *name == "resort.html")
+            .expect("should write the station page");
+        let photos: Vec<&str> = attribute_values(&page, "src")
+            .into_iter()
+            .filter(|address| address.contains("wikimedia"))
+            .collect();
+        assert_eq!(photos.len(), 1, "photos of the page: {photos:?}");
+        for photo in photos {
+            assert!(allowed_by(&images, photo), "img-src refuses {photo}");
+        }
+    }
+
     // Issue #16: the server asks Open-Meteo and Wikipedia, the browser asks the site.
     #[test]
     fn browser_is_allowed_its_own_origin_and_the_map_sources_only() {
@@ -732,7 +802,20 @@ pub(crate) mod security_tests {
                 MAPTOOLKIT_GLYPHS
             ]
         );
+        let connect = sources(&policy, "connect-src").join(" ");
         for host in ["overpass", "wikipedia", "wikimedia", "open-meteo"] {
+            assert!(
+                !connect.contains(host),
+                "connect-src names {host}: {connect}"
+            );
+        }
+        // The path of the thumbnails of Commons holds `/wikipedia/`: the hosts are checked.
+        for host in [
+            "overpass",
+            "wikipedia.org",
+            "open-meteo",
+            "commons.wikimedia",
+        ] {
             assert!(!policy.contains(host), "the policy names {host}: {policy}");
         }
     }

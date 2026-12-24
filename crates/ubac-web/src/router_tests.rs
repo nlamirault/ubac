@@ -17,7 +17,7 @@ use crate::forecast::tests_support::{
     stored_gourette,
 };
 use crate::forecast::{Altitudes, FetchTime, page_station_bulletin};
-use crate::pages::tests_support::without_icons;
+use crate::pages::tests_support::{icon_names, without_icons};
 use crate::router_with;
 use crate::security::security_tests::{
     assert_security_headers, assert_security_headers_with_position,
@@ -117,11 +117,36 @@ fn summaries_from(endpoint: &str) -> Router {
     })
 }
 
+/// The router with its forecasts read from `forecasts`, its summaries asked at `summaries` and
+/// the photos of their articles at `photos`: Commons.
+fn site_with_photos(forecasts: &ForecastFiles, summaries: &str, photos: &str) -> Router {
+    router_with(Upstream {
+        forecasts: forecasts.clone(),
+        wikipedia_endpoint: summaries.to_owned(),
+        commons_endpoint: photos.to_owned(),
+        ..offline()
+    })
+}
+
 /// Real answer of the French Wikipedia to the search for Gourette, recorded on 2026-12-15.
 const WIKIPEDIA_GOURETTE: &str = include_str!("../tests/fixtures/wikipedia-gourette.json");
 
 /// Whole answer of the French Wikipedia to a search without a result, recorded on 2026-12-15.
 const WIKIPEDIA_NO_RESULT: &str = r#"{"batchcomplete":true}"#;
+
+/// Real answer of the French Wikipedia to the search for Gourette, with the name of the page
+/// image of the article, recorded on 2026-12-23 (issue #128).
+const WIKIPEDIA_GOURETTE_PHOTO: &str =
+    include_str!("../tests/fixtures/wikipedia-gourette-photo.json");
+
+/// Real answer of Commons about that page image, `File:Cirque_de_Gourette_Pic_de_Ger.jpg`,
+/// recorded on 2026-12-23.
+const COMMONS_GOURETTE: &str = include_str!("../tests/fixtures/commons-gourette.json");
+
+/// Address of the thumbnail of that photo, as the page writes it: on upload.wikimedia.org,
+/// where the answer of Commons said thumb.wikimedia.org, and without its query.
+const GOURETTE_PHOTO: &str = "https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/\
+                              Cirque_de_Gourette_Pic_de_Ger.jpg/500px-Cirque_de_Gourette_Pic_de_Ger.jpg";
 
 /// What a stand-in received with one request: its `User-Agent` and its query string.
 #[derive(Clone, Debug)]
@@ -1013,6 +1038,7 @@ async fn summary_of_a_known_slug_is_the_introduction_of_its_article() {
             "extract": page["extract"],
             "url": "https://fr.wikipedia.org/wiki/Gourette",
             "lang": "fr",
+            "photo": null,
         })
     );
     let calls = calls_of(&calls);
@@ -1024,15 +1050,133 @@ async fn summary_of_a_known_slug_is_the_introduction_of_its_article() {
         ("generator", "search"),
         ("gsrsearch", "Gourette station de ski"),
         ("gsrlimit", "1"),
-        ("prop", "extracts|info"),
+        ("prop", "extracts|info|pageimages"),
         ("exintro", "1"),
         ("explaintext", "1"),
         ("inprop", "url"),
+        ("piprop", "name"),
+        ("pilicense", "free"),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect();
     assert_eq!(calls[0].fields, expected);
+}
+
+// Issue #128: the photo is the page image of the article the summary shows, read in the same
+// request, and its file is described by one request to Commons.
+#[tokio::test]
+async fn summary_carries_the_photo_of_its_article_with_its_credit() {
+    let (wikipedia, wikipedia_calls) =
+        wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE_PHOTO).await;
+    let (commons, commons_calls) = wikipedia_stand_in(StatusCode::OK, COMMONS_GOURETTE).await;
+    let router = router_with(Upstream {
+        wikipedia_endpoint: wikipedia,
+        commons_endpoint: commons,
+        ..offline()
+    });
+
+    let response = answer(router, "/api/summary/gourette/fr").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_WEEK)
+    );
+    let summary = json(response).await;
+    assert_eq!(
+        summary["photo"],
+        serde_json::json!({
+            "src": GOURETTE_PHOTO,
+            "width": 500,
+            "height": 338,
+            "page": "https://commons.wikimedia.org/wiki/File:Cirque_de_Gourette_Pic_de_Ger.jpg",
+            "author": "Myrabella",
+            "licence": "cc-by-sa-3.0",
+            "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+        })
+    );
+    assert_eq!(
+        calls_of(&wikipedia_calls).len(),
+        1,
+        "one request to Wikipedia"
+    );
+    let calls = calls_of(&commons_calls);
+    assert_eq!(calls.len(), 1, "one request to Commons");
+    let expected: BTreeMap<String, String> = [
+        ("action", "query"),
+        ("format", "json"),
+        ("formatversion", "2"),
+        ("titles", "File:Cirque_de_Gourette_Pic_de_Ger.jpg"),
+        ("prop", "imageinfo"),
+        ("iiprop", "url|extmetadata"),
+        ("iiurlwidth", "500"),
+        ("iiextmetadatafilter", "Artist|License|LicenseUrl"),
+        ("iiextmetadatalanguage", "en"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+    assert_eq!(calls[0].fields, expected);
+    // The User-Agent policy of Wikimedia covers Commons: the same one.
+    assert_eq!(calls[0].user_agent.as_deref(), Some(USER_AGENT));
+}
+
+// An article without a page image asks Commons nothing.
+#[tokio::test]
+async fn article_without_a_page_image_asks_commons_nothing() {
+    let (wikipedia, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE).await;
+    let (commons, commons_calls) = wikipedia_stand_in(StatusCode::OK, COMMONS_GOURETTE).await;
+    let router = router_with(Upstream {
+        wikipedia_endpoint: wikipedia,
+        commons_endpoint: commons,
+        ..offline()
+    });
+
+    let response = answer(router, "/api/summary/gourette/fr").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(json(response).await["photo"].is_null());
+    assert!(calls_of(&commons_calls).is_empty(), "Commons was asked");
+}
+
+// Commons down leaves the summary without its photo, and the answer is never stored, so the
+// photo shows at the next request. A file Commons does not hold is an answer: no photo, stored.
+#[tokio::test]
+async fn commons_failure_gives_the_summary_without_its_photo_and_never_stores_it() {
+    let (wikipedia, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE_PHOTO).await;
+    let (failing, _) = wikipedia_stand_in(StatusCode::SERVICE_UNAVAILABLE, "").await;
+    let (unreadable, _) = wikipedia_stand_in(StatusCode::OK, "<html>not JSON</html>").await;
+    let (missing, _) = wikipedia_stand_in(
+        StatusCode::OK,
+        r#"{"batchcomplete":true,"query":{"pages":[{"ns":6,"title":"File:A.jpg","missing":true}]}}"#,
+    )
+    .await;
+
+    for (commons, cache) in [
+        (failing, CACHE_NONE),
+        (unreadable, CACHE_NONE),
+        (NOWHERE.to_owned(), CACHE_NONE),
+        (missing, CACHE_WEEK),
+    ] {
+        let router = router_with(Upstream {
+            wikipedia_endpoint: wikipedia.clone(),
+            commons_endpoint: commons.clone(),
+            ..offline()
+        });
+
+        let response = answer(router, "/api/summary/gourette/fr").await;
+
+        assert_eq!(response.status(), StatusCode::OK, "{commons}");
+        assert_eq!(
+            header_value(&response, header::CACHE_CONTROL),
+            Some(cache),
+            "{commons}"
+        );
+        let summary = json(response).await;
+        assert!(summary["photo"].is_null(), "{commons}");
+        assert_eq!(summary["title"], "Gourette", "{commons}");
+    }
 }
 
 #[tokio::test]
@@ -1205,6 +1349,10 @@ async fn about_page_answers_without_a_call_to_another_service() {
         "<title>Ubac : à propos, les sources de données</title>",
         "<link rel=\"canonical\" href=\"http://ubac.example/fr/about\">",
         "<h2 class=\"grand\">Les sources de données.</h2>",
+        // Issue #128: the browser loads the photo of a resort page from Wikimedia.
+        "<h3><a href=\"https://www.wikipedia.org/\">Wikipedia</a> · \
+         <a href=\"https://commons.wikimedia.org/\">Wikimedia Commons</a></h3>",
+        "le navigateur la charge auprès de Wikimedia",
     ] {
         assert!(page.contains(expected), "the About page lacks: {expected}");
     }
@@ -1654,6 +1802,159 @@ async fn station_without_an_article_has_a_whole_page_that_says_so() {
     let page = without_icons(&page);
     assert!(page.contains("<p>Description indisponible.</p>"));
     assert!(page.contains("<div><span>Neige fraîche du jour</span><b>+0 cm</b></div>"));
+}
+
+// Issue #128: under its name, the page says where the resort is; next to its text, the photo
+// of its article with its credit; under them, the resorts nearest to it.
+#[tokio::test]
+async fn station_page_shows_its_region_its_photo_and_its_nearby_resorts() {
+    let forecasts = files_answering(ONE_STATION);
+    let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE_PHOTO).await;
+    let (photos, photo_calls) = wikipedia_stand_in(StatusCode::OK, COMMONS_GOURETTE).await;
+
+    let response = answer(
+        site_with_photos(&forecasts, &summaries, &photos),
+        "/fr/resort/gourette",
+    )
+    .await;
+
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_SITE)
+    );
+    let page = text(response).await;
+    assert_eq!(calls_of(&photo_calls).len(), 1, "one request to Commons");
+    let icons = icon_names(&page);
+    for icon in ["region", "photo", "voisines"] {
+        assert!(icons.iter().any(|name| name == icon), "no {icon} icon");
+    }
+    let page = without_icons(&page);
+    for expected in [
+        "<h1 class=\"mot\">Gourette</h1>\n<p class=\"lieu\">France · \
+         <a href=\"/fr/country/fr#region-fr-64\">Pyrénées-Atlantiques</a></p>"
+            .to_owned(),
+        format!(
+            "<figure class=\"photo\"><img src=\"{GOURETTE_PHOTO}\" width=\"500\" height=\"338\" \
+             loading=\"lazy\" alt=\"Image de l’article Wikipédia « Gourette »\">"
+        ),
+        "<figcaption class=\"note\">Photo : Myrabella, \
+         <a href=\"https://creativecommons.org/licenses/by-sa/3.0\">CC BY-SA 3.0</a>, \
+         <a href=\"https://commons.wikimedia.org/wiki/File:Cirque_de_Gourette_Pic_de_Ger.jpg\">\
+         Wikimedia Commons</a></figcaption></figure>"
+            .to_owned(),
+        "<h3 class=\"voisines-titre\">Stations voisines</h3>".to_owned(),
+        "<p class=\"note\">Distances à vol d’oiseau.</p>".to_owned(),
+    ] {
+        assert!(
+            page.contains(&expected),
+            "the station page lacks: {expected}"
+        );
+    }
+    assert!(
+        !page.contains("hors de la liste"),
+        "Gourette leaves out no part"
+    );
+    let nearby = page
+        .split_once("<ul class=\"voisines\">")
+        .and_then(|(_, rest)| rest.split_once("</ul>"))
+        .map(|(list, _)| list)
+        .expect("should list the nearby resorts");
+    assert_eq!(
+        nearby.matches("<li><a href=\"/fr/resort/").count(),
+        5,
+        "{nearby}"
+    );
+    assert_eq!(nearby.matches(" km</b></li>").count(), 5, "{nearby}");
+    assert!(!nearby.contains("/fr/resort/gourette\""), "{nearby}");
+    // The region links to its group on the page of the country.
+    let country = text(answer(forecasts_from(&forecasts), "/fr/country/fr").await).await;
+    assert!(country.contains("<section class=\"region\" id=\"region-fr-64\">"));
+}
+
+// The parts of its own ski area the list leaves out are named under it, in the language of the
+// page: GrandValira on the page of Canaro, Méribel on the page of Les Trois Vallées.
+#[tokio::test]
+async fn station_page_names_the_parts_of_its_ski_area_it_leaves_out() {
+    let forecasts = files_answering(ONE_STATION);
+    let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_NO_RESULT).await;
+
+    for (path, note) in [
+        (
+            "/fr/resort/canaro",
+            "<p class=\"note\">Distances à vol d’oiseau. \
+             Du même domaine skiable, hors de la liste : GrandValira.</p>",
+        ),
+        (
+            "/en/resort/les-trois-vallees",
+            "<p class=\"note\">Distances as the crow flies. \
+             Same ski area, left out of the list: Méribel.</p>",
+        ),
+        (
+            "/es/resort/grandvalira",
+            "<p class=\"note\">Distancias en línea recta. \
+             Del mismo dominio esquiable, fuera de la lista: Canaro.</p>",
+        ),
+    ] {
+        let page = text(answer(site_from(&forecasts, &summaries), path).await).await;
+
+        assert!(page.contains(note), "{path} lacks: {note}");
+    }
+}
+
+// The page in English names the country and the region in English, and its resorts link to
+// their pages in English.
+#[tokio::test]
+async fn station_page_writes_its_region_and_its_nearby_resorts_in_its_language() {
+    let forecasts = files_answering(ONE_STATION);
+    let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_NO_RESULT).await;
+
+    for (path, region, link) in [
+        (
+            "/en/resort/gourette",
+            "<p class=\"lieu\">France · <a href=\"/en/country/fr#region-fr-64\">\
+             Pyrénées-Atlantiques</a></p>",
+            "<li><a href=\"/en/resort/",
+        ),
+        (
+            "/es/resort/gourette",
+            "<p class=\"lieu\">Francia · <a href=\"/es/country/fr#region-fr-64\">\
+             Pirineos Atlánticos</a></p>",
+            "<li><a href=\"/es/resort/",
+        ),
+    ] {
+        let response = answer(site_from(&forecasts, &summaries), path).await;
+        let page = without_icons(&text(response).await);
+
+        assert!(page.contains(region), "{path} lacks: {region}");
+        assert_eq!(page.matches(link).count(), 5, "{path}");
+        assert!(!page.contains("class=\"photo\""), "{path} shows a photo");
+    }
+}
+
+// A failure of Commons leaves the page without the photo, and out of the caches, so the photo
+// shows at the next request.
+#[tokio::test]
+async fn station_page_without_its_photo_because_commons_failed_is_never_kept() {
+    let forecasts = files_answering(ONE_STATION);
+    let (summaries, _) = wikipedia_stand_in(StatusCode::OK, WIKIPEDIA_GOURETTE_PHOTO).await;
+
+    let response = answer(
+        site_with_photos(&forecasts, &summaries, NOWHERE),
+        "/fr/resort/gourette",
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_value(&response, header::CACHE_CONTROL),
+        Some(CACHE_NONE)
+    );
+    let page = text(response).await;
+    assert!(
+        page.contains("Gourette (en occitan béarnais"),
+        "the text is shown"
+    );
+    assert!(!page.contains("class=\"photo\""), "a photo is shown");
 }
 
 // No forecast stored, before the first pass or in a format the site does not read: every page

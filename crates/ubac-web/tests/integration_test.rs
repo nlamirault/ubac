@@ -117,6 +117,50 @@ async fn two_station_pages_have_different_titles_and_descriptions() {
     );
 }
 
+// Issue #128: the region under the name links to its group on the page of the country, and
+// each nearby resort links to its page in the language of the page: every link leads somewhere.
+#[tokio::test]
+async fn region_and_nearby_resorts_of_a_station_page_link_to_pages_that_answer() {
+    let base = serve().await;
+
+    for lang in ["fr", "en", "es"] {
+        let station = page(&format!("{base}/{lang}/resort/gourette")).await;
+
+        let region = station
+            .split_once("<p class=\"lieu\">")
+            .and_then(|(_, rest)| rest.split_once("</p>"))
+            .map(|(line, _)| line)
+            .expect("should say where the resort is");
+        let (country, anchor) = region
+            .split_once("<a href=\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(href, _)| href)
+            .and_then(|href| href.split_once('#'))
+            .expect("should link the region");
+        // The groups of the country page are written with its forecast, which this server
+        // has not: the router tests read the group there.
+        assert_eq!(country, format!("/{lang}/country/fr"));
+        assert_eq!(anchor, "region-fr-64");
+        page(&format!("{base}{country}")).await;
+
+        let nearby = station
+            .split_once("<ul class=\"voisines\">")
+            .and_then(|(_, rest)| rest.split_once("</ul>"))
+            .map(|(list, _)| list)
+            .expect("should list the nearby resorts");
+        let links: Vec<&str> = nearby
+            .split("<a href=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('"').map(|(href, _)| href))
+            .collect();
+        assert_eq!(links.len(), 5, "{lang}: {nearby}");
+        for link in links {
+            assert!(link.starts_with(&format!("/{lang}/resort/")), "{link}");
+            page(&format!("{base}{link}")).await;
+        }
+    }
+}
+
 // The server takes the origin from the Host header, which is the local address here.
 #[tokio::test]
 async fn station_and_country_pages_carry_an_absolute_canonical_url() {
@@ -710,7 +754,8 @@ const SECURITY_HEADERS: [(&str, &str); 6] = [
          https://api.maptiler.com/tiles/satellite-v2/ \
          https://tiles.maptoolkit.org https://icons.maptoolkit.org \
          https://api.maptiler.com/resources/logo.svg \
-         https://www.maptoolkit.org/assets/maptoolkit-attribution.png; \
+         https://www.maptoolkit.org/assets/maptoolkit-attribution.png \
+         https://upload.wikimedia.org/wikipedia/commons/thumb/; \
          connect-src 'self' https://tiles.basemaps.cartocdn.com \
          https://tiles.mapterhorn.com \
          https://api.maptiler.com/tiles/satellite-v2/ \

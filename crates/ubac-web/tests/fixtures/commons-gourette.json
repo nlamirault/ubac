@@ -1,0 +1,56 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "normalized": [
+      {
+        "fromencoded": false,
+        "from": "File:Cirque_de_Gourette_Pic_de_Ger.jpg",
+        "to": "File:Cirque de Gourette Pic de Ger.jpg"
+      }
+    ],
+    "pages": [
+      {
+        "pageid": 22523047,
+        "ns": 6,
+        "title": "File:Cirque de Gourette Pic de Ger.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Cirque_de_Gourette_Pic_de_Ger.jpg/500px-Cirque_de_Gourette_Pic_de_Ger.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 500,
+            "thumbheight": 338,
+            "responsiveUrls": {
+              "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Cirque_de_Gourette_Pic_de_Ger.jpg/1280px-Cirque_de_Gourette_Pic_de_Ger.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+            },
+            "thumbattribs": {
+              "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Cirque_de_Gourette_Pic_de_Ger.jpg/500px-Cirque_de_Gourette_Pic_de_Ger.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+              "decoding": "async",
+              "loading": "lazy",
+              "width": 500,
+              "height": 338,
+              "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Cirque_de_Gourette_Pic_de_Ger.jpg/1280px-Cirque_de_Gourette_Pic_de_Ger.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+            },
+            "url": "https://upload.wikimedia.org/wikipedia/commons/2/22/Cirque_de_Gourette_Pic_de_Ger.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Cirque_de_Gourette_Pic_de_Ger.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/22523047",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/wiki/User:Myrabella\" title=\"User:Myrabella\">Myrabella</a>",
+                "source": "commons-desc-page"
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/3.0",
+                "source": "commons-desc-page"
+              },
+              "License": {
+                "value": "cc-by-sa-3.0",
+                "source": "commons-templates",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

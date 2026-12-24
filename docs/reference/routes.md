@@ -125,8 +125,8 @@ console.
 | `/api/stations/{code}`       | bulletin of the stations of a country                               | the stored forecasts       |
 | `/api/forecast/{slug}`       | forecast of a station, 14 days                                      | the stored forecasts       |
 | `/api/domain/{slug}`         | pistes and lifts of a station                                       | nothing, or the R2 bucket  |
-| `/api/summary/{slug}`        | Wikipedia introduction of a station, in French                      | Wikipedia                  |
-| `/api/summary/{slug}/{lang}` | Wikipedia introduction of a station, in `{lang}`                    | Wikipedia                  |
+| `/api/summary/{slug}`        | Wikipedia introduction and photo of a station, in French            | Wikipedia, Commons         |
+| `/api/summary/{slug}/{lang}` | Wikipedia introduction and photo of a station, in `{lang}`          | Wikipedia, Commons         |
 | `/pistes/{z}/{x}/{y}`        | piste tile, PNG, zoom 0 to 18                                       | OpenSnowMap                |
 | `/map/style.json`            | map style                                                           | Carto                      |
 

@@ -174,6 +174,12 @@ pub struct CatalogueStation {
     pub alt: u32,
     /// The source that names the ski area: `openstreetmap:relation/4631854`.
     pub ski_area: String,
+    /// The other sources of the ski area in the dump, in the order of [`source_rank`]:
+    /// `skimap.org:1808`. A source another ski area of the dump has too tells the fragments of
+    /// one ski area apart, as Canaro and GrandValira (issue #128). Left out when the ski area
+    /// has no other source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_sources: Vec<String>,
     /// Kilometres of ways of each category of its domain. This member and the four after it
     /// are the figures of its domain file, in the order of that file, computed the same way
     /// ([`with_domain_figures`]): the station page and the forecast read them here and never
@@ -207,6 +213,7 @@ impl CatalogueStation {
             alt: self.alt,
             region: self.region.clone(),
             ski_area: Some(self.ski_area.clone()),
+            other_sources: self.other_sources.clone(),
             km: self.km.clone(),
             bottom_m: self.bottom_m,
             top_m: self.top_m,
@@ -565,6 +572,12 @@ pub(crate) fn catalogue(
             result.skipped.push((name, Skipped::NoPosition));
             continue;
         };
+        let references: Vec<String> = sources.iter().map(reference).collect();
+        let other_sources = references
+            .iter()
+            .filter(|reference| **reference != own)
+            .cloned()
+            .collect();
         candidates.push(Candidate {
             station: CatalogueStation {
                 slug: String::new(),
@@ -575,6 +588,7 @@ pub(crate) fn catalogue(
                 lon: three_decimals(lon),
                 alt,
                 ski_area: own,
+                other_sources,
                 // Written by `with_domain_figures`, which reads the runs and the lifts.
                 km: BTreeMap::new(),
                 bottom_m: None,
@@ -582,7 +596,7 @@ pub(crate) fn catalogue(
                 lifts: None,
                 dump_built_at: None,
             },
-            references: sources.iter().map(reference).collect(),
+            references,
             km: statistics.downhill_km(),
         });
     }
@@ -956,6 +970,78 @@ mod tests {
                 ("Two".to_owned(), Skipped::NoOwnSource)
             ]
         );
+    }
+
+    /// The ski area `area` gives, with `sources` in place of its one OpenStreetMap source.
+    fn with_sources(area: &str, own: &str, sources: &str) -> String {
+        let one = format!(r#""sources":[{{"type":"openstreetmap","id":"{own}"}}]"#);
+        assert!(
+            area.contains(&one),
+            "the ski area should have the source {own}"
+        );
+        area.replace(&one, &format!(r#""sources":[{sources}]"#))
+    }
+
+    // Issue #128: a station keeps the other sources of its ski area, which tell the fragments
+    // of one ski area apart. Canaro and GrandValira, two relations of the dump, both name the
+    // Skimap.org resort 1808, so it is the own source of neither.
+    #[test]
+    fn station_keeps_the_other_sources_of_its_ski_area() {
+        let canaro = with_sources(
+            &area("Canaro", "AD", "relation/5381952", 10.0, ""),
+            "relation/5381952",
+            r#"{"type":"skimap.org","id":"1808"},{"type":"openstreetmap","id":"relation/5381952"}"#,
+        );
+        let grandvalira = with_sources(
+            &area("GrandValira", "AD", "relation/3445954", 60.0, ""),
+            "relation/3445954",
+            r#"{"type":"openstreetmap","id":"relation/3445954"},{"type":"skimap.org","id":"1808"}"#,
+        );
+        let alone = area("Alone", "AD", "relation/1", 5.0, "");
+        let dump = format!(
+            r#"{{"type":"FeatureCollection","features":[{canaro},{grandvalira},{alone}]}}"#
+        );
+
+        let found = catalogue(dump.as_bytes(), &["AD"], &BTreeMap::new())
+            .expect("should read the ski areas");
+
+        let stations: Vec<(&str, &str, Vec<&str>)> = found.stations["AD"]
+            .iter()
+            .map(|station| {
+                (
+                    station.slug.as_str(),
+                    station.ski_area.as_str(),
+                    station.other_sources.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            stations,
+            [
+                ("alone", "openstreetmap:relation/1", vec![]),
+                (
+                    "canaro",
+                    "openstreetmap:relation/5381952",
+                    vec!["skimap.org:1808"]
+                ),
+                (
+                    "grandvalira",
+                    "openstreetmap:relation/3445954",
+                    vec!["skimap.org:1808"]
+                ),
+            ]
+        );
+        let text = catalogue_file(&found.stations["AD"]).expect("should write the file");
+        assert!(text.contains(
+            r#""ski_area":"openstreetmap:relation/5381952","other_sources":["skimap.org:1808"]"#
+        ));
+        assert!(
+            !text.contains(r#""other_sources":[]"#),
+            "an empty list is left out"
+        );
+        let station = found.stations["AD"][1].station();
+        assert!(station.shares_ski_area_with(&found.stations["AD"][2].station()));
+        assert!(!station.shares_ski_area_with(&found.stations["AD"][0].station()));
     }
 
     #[test]
