@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/nlamirault/ubac/compare/v0.7.0...v0.8.0) (2026-12-24)
+
+
+### 🚀 Features
+
+* **country:** show today only on the country page ([#138](https://github.com/nlamirault/ubac/issues/138)) ([c34e045](https://github.com/nlamirault/ubac/commit/c34e045e2e7ac47d833eddd95e2fde4763e49669)), closes [#137](https://github.com/nlamirault/ubac/issues/137)
+
 ## [0.7.0](https://github.com/nlamirault/ubac/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
