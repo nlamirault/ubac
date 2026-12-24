@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.0](https://github.com/nlamirault/ubac/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### 🚀 Features
+
+* **seo:** give the pages a preview image, structured data and a sitemap ([#133](https://github.com/nlamirault/ubac/issues/133)) ([fe26935](https://github.com/nlamirault/ubac/commit/fe269350b4ab4c4900ed7ed48ce6b73b6d74fb3b)), closes [#127](https://github.com/nlamirault/ubac/issues/127)
+* **station:** say the wind, the sun and the coming snow of the week ([#132](https://github.com/nlamirault/ubac/issues/132)) ([d9f99f3](https://github.com/nlamirault/ubac/commit/d9f99f3040f083ff8abafe0aebeffef38efe11e2)), closes [#126](https://github.com/nlamirault/ubac/issues/126)
+* **station:** show the avalanche danger of the day ([#135](https://github.com/nlamirault/ubac/issues/135)) ([553d039](https://github.com/nlamirault/ubac/commit/553d039b4d0c6617c5357ff3e7ace57f8d3bab08)), closes [#124](https://github.com/nlamirault/ubac/issues/124)
+* **station:** show the region, a photo and the nearby resorts ([#136](https://github.com/nlamirault/ubac/issues/136)) ([3633de4](https://github.com/nlamirault/ubac/commit/3633de408c8a2f5189e9e06e4dd13d79d82d6463)), closes [#128](https://github.com/nlamirault/ubac/issues/128)
+* **station:** show the snow measured near each station ([#134](https://github.com/nlamirault/ubac/issues/134)) ([588cf2a](https://github.com/nlamirault/ubac/commit/588cf2af9a3e4a7b84351a506fa53a1d31ebd101)), closes [#123](https://github.com/nlamirault/ubac/issues/123)
+
+
+### 🐛 Bug Fixes
+
+* **forecast:** stop showing the modelled snow on the ground past today ([#129](https://github.com/nlamirault/ubac/issues/129)) ([c9207cb](https://github.com/nlamirault/ubac/commit/c9207cb34e7cda240114424b142e6929c504f427)), closes [#122](https://github.com/nlamirault/ubac/issues/122) [#123](https://github.com/nlamirault/ubac/issues/123)
+* **station:** make the day card agree with the week table ([#131](https://github.com/nlamirault/ubac/issues/131)) ([000bb0a](https://github.com/nlamirault/ubac/commit/000bb0a2a9b152a798cf00ad0e9f749090a40f30)), closes [#125](https://github.com/nlamirault/ubac/issues/125)
+
 ## [0.6.0](https://github.com/nlamirault/ubac/compare/v0.5.0...v0.6.0) (2026-12-22)
 
 
