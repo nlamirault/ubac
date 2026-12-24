@@ -46,6 +46,9 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .mot{font-size:clamp(40px,6.5vw,76px);font-weight:800;letter-spacing:-.04em;line-height:1;overflow-wrap:anywhere}
 .chapeau{font-size:18px;line-height:1.6;color:var(--clair);max-width:56ch}
 .retour{color:var(--clair);font-size:14px;line-height:44px}
+/* Where the resort is (issue #128): its country, then its region, linked to its group on the page of the country. */
+.lieu{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:-8px;font-size:16px;font-weight:600;color:var(--clair)}
+.lieu a{color:#fff}
 .boite{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:640px;padding:8px;border-radius:16px;background:#fff;box-shadow:0 24px 48px #0007}
 .boite input{flex:1 1 240px;min-width:0;border:0;background:none;font:inherit;font-size:14px;font-weight:500;color:var(--nuit);padding:0 16px;height:48px}
 .boite :focus-visible{outline-color:var(--nuit)}
@@ -186,6 +189,16 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .domaine li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--trait)}
 .domaine span:nth-child(2){flex:1;font-weight:500}
 .domaine b{font-size:18px;font-weight:800}
+/* Photo of the article of the resort (issue #128), above its text: its width and height are attributes, so its place is kept before it loads. A tall photo is cut to 420px, never stretched. Its credit follows it. */
+.photo{margin:0;display:flex;flex-direction:column;gap:8px}
+.photo img{display:block;width:100%;height:auto;max-height:420px;object-fit:cover;border-radius:12px;background:var(--trait)}
+.photo .icone{margin-right:6px}
+/* The resorts nearest to this one (issue #128): the ruled list of the ski area table, a link and its distance. */
+.voisines-titre{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:18px;font-weight:800}
+.voisines{list-style:none;margin:0;padding:0;border-top:1px solid var(--trait)}
+.voisines li{display:flex;align-items:baseline;gap:14px;padding:12px 0;border-bottom:1px solid var(--trait)}
+.voisines a{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}
+.voisines b{font-weight:800;white-space:nowrap}
 /* Icons: line drawings of web/icons.html, in the colour of the text they sit next to. Decoration only: the words stay. */
 .icone{flex:none;width:18px;height:18px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* New snow of the week: the figure first, very large, then the sentence that finishes it. */

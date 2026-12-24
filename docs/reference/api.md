@@ -102,18 +102,41 @@ The domain file of the station, sent as it is: see [Data files](data-files.md#do
 
 ## `/api/summary/{slug}` and `/api/summary/{slug}/{lang}`
 
-The introduction of the Wikipedia article about a station. `/api/summary/{slug}` is the French one.
+The introduction of the Wikipedia article about a station, and the photo of that article. `/api/summary/{slug}` is
+the French one.
 
-| Member    | Type   | Content                                                        |
-| --------- | ------ | -------------------------------------------------------------- |
-| `title`   | string | title of the article                                           |
-| `extract` | string | plain text of its introduction, under CC BY-SA                 |
-| `url`     | string | address of the article                                         |
-| `lang`    | string | language the text is written in: `fr`, `en` or `es`            |
+| Member    | Type           | Content                                                                |
+| --------- | -------------- | ---------------------------------------------------------------------- |
+| `title`   | string         | title of the article                                                   |
+| `extract` | string         | plain text of its introduction, under CC BY-SA                         |
+| `url`     | string         | address of the article                                                 |
+| `lang`    | string         | language the text is written in: `fr`, `en` or `es`                    |
+| `photo`   | object or null | the page image of the article, see below; `null` when it has none      |
 
 `lang` is not always the language asked for. The Wikipedias are asked in this order: the one of `{lang}`, the one
 of the country of the station when it is a language of the site, then the others. Only "no article" leads to the
 next one.
+
+### `photo`
+
+The page image of the article whose text the summary holds (`prop=pageimages` in the same request), described by
+Wikimedia Commons (`prop=imageinfo`, `iiprop=url|extmetadata`).
+
+| Member        | Type           | Content                                                                               |
+| ------------- | -------------- | ------------------------------------------------------------------------------------- |
+| `src`         | string         | thumbnail, 500 px wide, under `https://upload.wikimedia.org/wikipedia/commons/thumb/` |
+| `width`       | number         | `500`                                                                                 |
+| `height`      | number         | height of the thumbnail, in pixels                                                    |
+| `page`        | string         | page of the file on Commons, `https://commons.wikimedia.org/wiki/File:…`              |
+| `author`      | string or null | the `Artist` of the file, as plain text, at most 120 characters                       |
+| `licence`     | string         | the `License` code of the file: `cc-by-sa-3.0`, `cc-by-2.0`, `cc0`, `pd`              |
+| `licence_url` | string or null | the deed of the licence, under `https://creativecommons.org/`; `null` for `pd`        |
+
+`photo` is `null` when the article has no free page image, when Commons does not hold the file, or when the file is
+not under one of these licences: `cc-by-<version>`, `cc-by-sa-<version>` (any version, ported ones included),
+`cc0` or `pd`. A file under CC BY or CC BY-SA without an author has no photo either, nor one whose `Artist`
+Commons could not read: it then starts with "No machine-readable author provided" and names an author it assumes. When Commons fails, the summary
+is answered with `photo: null` and `no-store`, and is not kept.
 
 ## `/map/style.json`
 
@@ -136,6 +159,7 @@ Every request the server sends carries `User-Agent: ubac/<version> (https://gith
 | ----------- | -------------------------------------------------------------- | -------------------------------- |
 | Open-Meteo  | `https://api.open-meteo.com/v1/forecast`                       | the forecast pass, never a route |
 | Wikipedia   | `https://{lang}.wikipedia.org/w/api.php`                       | summaries                        |
+| Commons     | `https://commons.wikimedia.org/w/api.php`                      | the photo of a summary           |
 | OpenSnowMap | `https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png`         | `/pistes/{z}/{x}/{y}`            |
 | Carto       | `https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json` | `/map/style.json`                |
 

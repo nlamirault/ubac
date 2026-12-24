@@ -35,6 +35,7 @@ A station of `data/stations.json` or of a catalogue file. An unknown member is r
 | `lon`           | number | longitude, in degrees                                                                      |
 | `alt`           | number | reference altitude, in metres                                                              |
 | `ski_area`      | string | a source of its OpenSkiData ski area: `openstreetmap:relation/4631854` or `skimap.org:863` |
+| `other_sources` | array  | the other sources of the same ski area, written as `ski_area`; catalogue files only        |
 | `km`            | object | kilometres of ways of each category of its domain; catalogue files only                    |
 | `bottom_m`      | number | altitude of the lowest point of the pistes, in metres; catalogue files only                |
 | `top_m`         | number | altitude of the highest point of the pistes, in metres; catalogue files only               |
@@ -47,17 +48,23 @@ its [domain file](#domain-file) with the same name, computed by the same code. T
 read them in place of the domain file. A figure the generator could not compute is left out, and a station whose ski
 area has no downhill piste or no lift in operation has none.
 
-`region`, `ski_area` and the figures are read and never written: the answers of `/api/stations` do not hold them.
+`region`, `ski_area`, `other_sources` and the figures are read and never written: the answers of `/api/stations` do
+not hold them.
+
+`other_sources` lists the sources of the ski area other than `ski_area`, in the order of the dump, and is left out
+when there are none. Two stations whose ski areas share a source are parts of one ski area: Canaro and GrandValira
+share `skimap.org:1808`. The list of the nearby resorts of a resort page leaves such parts out (issue #128).
 
 The list of the site, `STATIONS`, is the stations of `data/stations.json` followed by those of each catalogue. A
 station of a catalogue is left out when a station before it has its slug or its `ski_area`. A station of
 `data/stations.json` takes from the catalogue station of its `ski_area` the `region` it lacks, as a country page groups
-its stations by region, and the figures it lacks: this is how each station of `data/stations.json` gets its own.
+its stations by region, the `other_sources` it lacks, and the figures it lacks: this is how each station of
+`data/stations.json` gets its own.
 
 Example, the line of Gourette in `data/stations/fr.json`:
 
 ```json
-{"slug":"gourette","nom":"Gourette","pays":"FR","region":"FR-64","lat":42.946,"lon":-0.336,"alt":1904,"ski_area":"openstreetmap:relation/4631854","km":{"novice":4.499,"easy":9.921,"intermediate":12.817,"advanced":2.292,"autre":0.013,"remontee":8.276},"bottom_m":1353,"top_m":2455,"lifts":12,"dump_built_at":"2026-12-16T23:43:57.227Z"}
+{"slug":"gourette","nom":"Gourette","pays":"FR","region":"FR-64","lat":42.946,"lon":-0.336,"alt":1904,"ski_area":"openstreetmap:relation/4631854","other_sources":["skimap.org:863"],"km":{"novice":4.499,"easy":9.921,"intermediate":12.817,"advanced":2.292,"autre":0.013,"remontee":8.276},"bottom_m":1353,"top_m":2455,"lifts":12,"dump_built_at":"2026-12-21T06:20:22.716Z"}
 ```
 
 ## Slug lock

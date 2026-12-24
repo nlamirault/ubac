@@ -16,7 +16,8 @@ The `Cache-Control` header of every answer, and what the Worker stores. The valu
 | `/ubac-preview.png`, `/sitemap.xml`                           | `public, max-age=86400`               | `CACHE_DAY`       | no           |
 | `/fonts/{file}`, the three `/maplibre-gl-*` files             | `public, max-age=31536000, immutable` | `CACHE_YEAR`      | no           |
 | the pages, `/style.css`, the scripts                          | `public, max-age=300`                 | `CACHE_SITE`      | no           |
-| a page that lacks its forecast or its summary                 | `no-store`                            | `CACHE_NONE`      | no           |
+| a summary whose photo Commons did not give                    | `no-store`                            | `CACHE_NONE`      | no           |
+| a page that lacks its forecast, its summary or its photo      | `no-store`                            | `CACHE_NONE`      | no           |
 | a resort page whose avalanche bulletin ends within 5 minutes  | `no-store`                            | `CACHE_NONE`      | no           |
 | `/`, the redirect by `Accept-Language`                        | `no-store`, `Vary: Accept-Language`   | `CACHE_NONE`      | no           |
 | errors, unknown addresses                                     | `no-store`                            | `CACHE_NONE`      | no           |

@@ -27,6 +27,7 @@
 <div>
 <a class="retour" href="{{ country_href }}">← {{ back }}</a>
 <h1 class="mot">{{ name }}</h1>
+<p class="lieu"><svg class="icone" aria-hidden="true"><use href="#i-region"/></svg>{{ country }}{% if let Some(region) = region %} · <a href="{{ region.href }}">{{ region.name }}</a>{% endif %}</p>
 {% if !key_figures.is_empty() %}<dl class="reperes">{% for figure in key_figures %}<div><dt><svg class="icone" aria-hidden="true"><use href="#i-{{ figure.icon }}"/></svg>{{ figure.label }}</dt><dd>{{ figure.value }}</dd></div>{% endfor %}</dl>
 {% endif %}<p class="note">{{ forecast_around }}</p>
 </div>
@@ -74,10 +75,15 @@
 </div>
 <div class="panneau">
 <h2 class="moyen">{{ t.resort_heading }}</h2>
-{% if let Some(summary) = summary %}<p lang="{{ summary.lang }}">{{ summary.extract }}</p>
+{% if let Some(summary) = summary %}{% if let Some(photo) = summary.photo %}<figure class="photo"><img src="{{ photo.src }}" width="{{ photo.width }}" height="{{ photo.height }}" loading="lazy" alt="{{ photo.alt }}">
+<figcaption class="note"><svg class="icone" aria-hidden="true"><use href="#i-photo"/></svg>{{ t.photo_credit }} {% if let Some(author) = photo.author %}{{ author }}, {% endif %}{% if let Some(deed) = photo.licence_url %}<a href="{{ deed }}">{{ photo.licence }}</a>{% else %}{{ photo.licence }}{% endif %}, <a href="{{ photo.page }}">Wikimedia Commons</a></figcaption></figure>
+{% endif %}<p lang="{{ summary.lang }}">{{ summary.extract }}</p>
 <p class="note">{% if let Some(notice) = summary.other_language %}{{ notice }} {% endif %}<a href="{{ summary.url }}" hreflang="{{ summary.lang }}">{{ summary.source }}</a></p>{% else %}<p>{{ t.summary_unavailable }}</p>
 <p class="note"></p>{% endif %}
-</div>
+{% if !nearby.is_empty() %}<h3 class="voisines-titre"><svg class="icone" aria-hidden="true"><use href="#i-voisines"/></svg>{{ t.nearby_heading }}</h3>
+<ul class="voisines">{% for neighbour in nearby %}<li><a href="{{ neighbour.href }}">{{ neighbour.name }}</a><b>{{ neighbour.distance }}</b></li>{% endfor %}</ul>
+<p class="note">{{ nearby_note }}</p>
+{% endif %}</div>
 </section>
 
 <section id="week" class="page bloc">

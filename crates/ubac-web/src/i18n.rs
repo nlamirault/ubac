@@ -89,6 +89,8 @@ catalogue! {
     area_heading, official_map, on_skimap, area_note_lead, osm_contributors,
     area_dump_date,
     resort_heading, summary_source, summary_other_language, summary_unavailable,
+    // Where the resort is, its photo and the resorts near it (issue #128).
+    photo_alt, photo_credit, public_domain, nearby_heading, nearby_note, nearby_left_out,
     week_overline, week_heading, later_note, week_note, week_note_both, forecast_fetched,
     forecast_unavailable,
     day_header, sky, sky_today, max, min, gusts, freezing_level, temperature,
@@ -101,7 +103,7 @@ catalogue! {
     about_title, about_description, back_home, about_lead, sources_overline, sources_heading,
     sources_text, licence, tiles_licence, credit, credit_asked, quote_open, quote_close,
     about_open_meteo, about_openskidata_before, about_openskidata_after, about_openstreetmap,
-    about_skimap, about_skimap_credit, about_opensnowmap, about_carto, about_mapterhorn,
+    about_skimap, about_skimap_credit, about_wikipedia, about_wikipedia_credit, about_opensnowmap, about_carto, about_mapterhorn,
     about_mapterhorn_link_before, about_mapterhorn_link, about_maptiler, about_maptiler_logo,
     about_maptoolkit, about_maptoolkit_logo, about_slf_bulletin, about_lauegi, about_eaws_regions,
     // Full map.
@@ -290,7 +292,7 @@ mod tests {
 
     /// The words a template may hold itself: the name of the site, units, the names of the
     /// sources and of their licences, and the credits their owners ask for word for word.
-    const NAMES: [&str; 55] = [
+    const NAMES: [&str; 58] = [
         "ubac",
         "cm",
         "km",
@@ -348,6 +350,11 @@ mod tests {
         "d",
         "Aran",
         "EAWS",
+        // The host of the photo of a resort page, which its credit links to, and the source of
+        // its text.
+        "Wikimedia",
+        "Commons",
+        "Wikipedia",
     ];
 
     /// `text` without what stands between each `open` and the next `close`, a space in its

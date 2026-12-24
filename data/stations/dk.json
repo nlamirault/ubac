@@ -1,5 +1,5 @@
 [
   {"slug":"bornholms-ski-venner","nom":"Bornholms Ski Venner","pays":"DK","region":"DK-84","lat":55.185,"lon":14.953,"alt":93,"ski_area":"skimap.org:16670","km":{"easy":0.37,"remontee":0.549},"bottom_m":74,"top_m":112,"lifts":2,"dump_built_at":"2026-12-21T06:20:22.716Z"},
-  {"slug":"copenhill","nom":"CopenHill","pays":"DK","region":"DK-84","lat":55.685,"lon":12.621,"alt":4,"ski_area":"openstreetmap:way/662840172","km":{"easy":0.118,"intermediate":0.057,"advanced":0.165,"autre":0.067,"remontee":0.82},"bottom_m":2,"top_m":7,"lifts":5,"dump_built_at":"2026-12-21T06:20:22.716Z"},
+  {"slug":"copenhill","nom":"CopenHill","pays":"DK","region":"DK-84","lat":55.685,"lon":12.621,"alt":4,"ski_area":"openstreetmap:way/662840172","other_sources":["skimap.org:15894"],"km":{"easy":0.118,"intermediate":0.057,"advanced":0.165,"autre":0.067,"remontee":0.82},"bottom_m":2,"top_m":7,"lifts":5,"dump_built_at":"2026-12-21T06:20:22.716Z"},
   {"slug":"hedeland-skicenter","nom":"Hedeland Skicenter","pays":"DK","region":"DK-84","lat":55.627,"lon":12.174,"alt":58,"ski_area":"skimap.org:4925","km":{"easy":0.075,"intermediate":0.369,"advanced":0.081,"remontee":0.659},"bottom_m":37,"top_m":80,"lifts":3,"dump_built_at":"2026-12-21T06:20:22.716Z"}
 ]

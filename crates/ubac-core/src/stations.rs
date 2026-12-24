@@ -38,6 +38,15 @@ pub struct Station {
     /// /api/stations, which keep their shape.
     #[serde(default, skip_serializing)]
     pub ski_area: Option<String>,
+    /// The other sources of the same ski area in the OpenSkiData dump, written as `ski_area`:
+    /// `skimap.org:1808`. Two stations whose ski areas share a source are fragments of one ski
+    /// area ([`Station::shares_ski_area_with`]): Canaro and GrandValira, two OpenStreetMap
+    /// relations of the slopes of Grandvalira, both name the Skimap.org resort 1808. `make
+    /// stations` writes them into each station of the catalogue; a station of `stations.json`
+    /// takes those of its station of the catalogue (see [`STATIONS`]). Empty for a ski area with
+    /// one source. Never written, as `ski_area`.
+    #[serde(default, skip_serializing)]
+    pub other_sources: Vec<String>,
     /// Kilometres of ways of each category of the domain of the station, the lifts among them:
     /// the `km` of its domain file. This member and the four after it are the figures of the
     /// domain a station page shows and a forecast pass reads ([`DomainFigures`]), so neither
@@ -82,6 +91,23 @@ impl Station {
             || self.top_m.is_some()
             || self.lifts.is_some()
             || self.dump_built_at.is_some()
+    }
+
+    /// Every source of the ski area of the station: `ski_area`, then the others.
+    pub fn sources(&self) -> impl Iterator<Item = &str> {
+        self.ski_area
+            .iter()
+            .chain(&self.other_sources)
+            .map(String::as_str)
+    }
+
+    /// Whether `self` and `other` are fragments of one ski area: their ski areas in the
+    /// OpenSkiData dump share a source, an OpenStreetMap relation or a Skimap.org resort. The
+    /// rule compares two stations and nothing more: two stations that each share a source with a
+    /// third one, and none between them, are not fragments of each other.
+    pub fn shares_ski_area_with(&self, other: &Self) -> bool {
+        self.sources()
+            .any(|source| other.sources().any(|theirs| theirs == source))
     }
 
     /// Takes the figures of the domain of `twin`, a station of the same ski area, when `self`
@@ -139,11 +165,12 @@ const CATALOGUES: &[&str] = &[
 ///
 /// A station before it with the same ski area, its twin, takes the figures of its domain when
 /// it has none of its own: the stations of `stations.json` hold none, and each has a twin in a
-/// catalogue, whose figures `make stations` writes (issue #101).
+/// catalogue, whose figures `make stations` writes (issue #101). It takes the other sources of
+/// its ski area the same way, which tell its fragments apart (issue #128).
 fn with_catalogues(first: Vec<Station>, catalogues: &[&str]) -> serde_json::Result<Vec<Station>> {
     let mut stations = first;
     for catalogue in catalogues {
-        for station in lire_stations(catalogue)? {
+        for mut station in lire_stations(catalogue)? {
             let twin = station.ski_area.as_ref().and_then(|ski_area| {
                 stations
                     .iter_mut()
@@ -152,6 +179,9 @@ fn with_catalogues(first: Vec<Station>, catalogues: &[&str]) -> serde_json::Resu
             if let Some(twin) = twin {
                 if twin.region.is_none() {
                     twin.region.clone_from(&station.region);
+                }
+                if twin.other_sources.is_empty() {
+                    twin.other_sources = core::mem::take(&mut station.other_sources);
                 }
                 twin.inherit_domain_figures(station);
             } else if !stations.iter().any(|other| other.slug == station.slug) {
@@ -596,6 +626,77 @@ mod tests {
         );
     }
 
+    #[test]
+    fn hand_written_station_takes_the_other_sources_of_its_twin() {
+        let first = lire_stations(
+            r#"[
+                {"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "ski_area": "openstreetmap:relation/1"}
+            ]"#,
+        )
+        .expect("should read the first stations");
+        let catalogue = r#"[
+            {"slug": "gourette-catalogue", "nom": "Gourette", "pays": "FR", "lat": 1.0, "lon": 1.0, "alt": 1, "ski_area": "openstreetmap:relation/1", "other_sources": ["skimap.org:863"]},
+            {"slug": "alone", "nom": "Alone", "pays": "FR", "lat": 2.0, "lon": 2.0, "alt": 2, "ski_area": "openstreetmap:relation/2"}
+        ]"#;
+
+        let stations = with_catalogues(first, &[catalogue]).expect("should read the catalogue");
+
+        let found: Vec<(&str, Vec<&str>)> = stations
+            .iter()
+            .map(|s| (s.slug.as_str(), s.sources().collect()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (
+                    "gourette",
+                    vec!["openstreetmap:relation/1", "skimap.org:863"]
+                ),
+                ("alone", vec!["openstreetmap:relation/2"]),
+            ]
+        );
+    }
+
+    // Issue #128: two stations are fragments of one ski area when their ski areas share a
+    // source. Canaro and GrandValira are two OpenStreetMap relations of the slopes of
+    // Grandvalira, and both name the Skimap.org resort 1808.
+    #[test]
+    fn canaro_and_grandvalira_are_fragments_of_one_ski_area() {
+        let station = |slug| station_par_slug(slug).expect("should know the station");
+        let canaro = station("canaro");
+        let grandvalira = station("grandvalira");
+
+        assert_eq!(canaro.other_sources, ["skimap.org:1808"]);
+        assert!(canaro.shares_ski_area_with(grandvalira));
+        assert!(grandvalira.shares_ski_area_with(canaro));
+        assert!(canaro.shares_ski_area_with(canaro), "a station with itself");
+        for (one, other) in [
+            ("canaro", "pal-arinsal"),
+            ("grandvalira", "ordino-arcalis"),
+            ("val-thorens", "les-menuires"),
+            ("gourette", "cauterets"),
+        ] {
+            assert!(
+                !station(one).shares_ski_area_with(station(other)),
+                "{one} and {other}"
+            );
+        }
+    }
+
+    #[test]
+    fn stations_without_a_ski_area_share_none() {
+        let stations = lire_stations(
+            r#"[
+                {"slug": "a", "nom": "A", "pays": "FR", "lat": 1.0, "lon": 1.0, "alt": 1},
+                {"slug": "b", "nom": "B", "pays": "FR", "lat": 2.0, "lon": 2.0, "alt": 2}
+            ]"#,
+        )
+        .expect("should read the stations");
+
+        assert!(!stations[0].shares_ski_area_with(&stations[1]));
+        assert!(!stations[0].shares_ski_area_with(&stations[0]));
+    }
+
     // Issue #93: the Andorran catalogue is embedded whole, each station with the slug the lock
     // `data/slugs.json` keeps for its ski area.
     #[test]
@@ -1038,13 +1139,14 @@ mod tests {
     #[test]
     fn domain_figures_are_read_and_never_written() {
         let stations = lire_stations(
-            r#"[{"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "km": {"easy": 9.921}, "bottom_m": 1353, "top_m": 2455, "lifts": 12, "dump_built_at": "2026-12-16T23:43:57.227Z"}]"#,
+            r#"[{"slug": "gourette", "nom": "Gourette", "pays": "FR", "lat": 42.958, "lon": -0.333, "alt": 1800, "other_sources": ["skimap.org:863"], "km": {"easy": 9.921}, "bottom_m": 1353, "top_m": 2455, "lifts": 12, "dump_built_at": "2026-12-16T23:43:57.227Z"}]"#,
         )
         .expect("should read the figures");
 
         let written = serde_json::to_string(&stations[0]).expect("should write the station");
 
         assert_eq!(stations[0].lifts, Some(12));
+        assert_eq!(stations[0].other_sources, ["skimap.org:863"]);
         assert_eq!(
             written,
             r#"{"slug":"gourette","nom":"Gourette","pays":"FR","lat":42.958,"lon":-0.333,"alt":1800}"#
