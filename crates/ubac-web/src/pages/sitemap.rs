@@ -8,7 +8,7 @@
 //! other service. Every page it lists answers whatever the last forecast pass stored, since a
 //! page without its forecast keeps its frame and says that the forecast is unavailable.
 use super::about::ABOUT_PATH;
-use super::country::Choice;
+use super::country::country_path;
 use super::frame::{Alternate, Frame, MAP_PATH};
 use super::home::country_codes;
 use super::station::station_path;
@@ -19,15 +19,11 @@ use ubac_core::stations::Station;
 /// Canonical paths after the language of every page a search engine may index, from the
 /// catalogue `stations`: the home page, the About page, the map, the page of each country and
 /// the page of each station, each the path its own page names as canonical. The search page
-/// (`noindex`) and the views of a country or of the map, whose canonical URL is their page, are
-/// left out.
+/// (`noindex`), the views of the map, whose canonical URL is the map, and the old views of a
+/// country, which redirect to its page, are left out.
 fn canonical_paths(stations: &[Station]) -> Vec<String> {
     let mut paths = vec!["/".to_owned(), ABOUT_PATH.to_owned(), MAP_PATH.to_owned()];
-    paths.extend(
-        country_codes(stations)
-            .into_iter()
-            .map(|code| Choice::default().suffix(&code.to_ascii_lowercase())),
-    );
+    paths.extend(country_codes(stations).into_iter().map(country_path));
     paths.extend(stations.iter().map(|station| station_path(&station.slug)));
     paths
 }

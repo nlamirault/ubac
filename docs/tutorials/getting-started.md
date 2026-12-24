@@ -71,15 +71,16 @@ Only the first segment of the address changed.
 
 Open <http://127.0.0.1:3000/en/country/fr>. The page lists the resorts of France, sorted by the fresh snow of today.
 
-Click "Snow depth", then a day of the week. After each click, look at the address:
+Now open the map of every resort: <http://127.0.0.1:3000/en/map>. Click "Snow depth", then a day of the week. After
+each click, look at the path of the address:
 
 ```text
-/en/country/fr
-/en/country/fr/ground
-/en/country/fr/ground/2
+/en/map
+/en/map/ground
+/en/map/ground/2
 ```
 
-Each view of the bulletin has its own address.
+Each view of the map has its own address.
 
 ## Step 6: ask the site for JSON
 

@@ -20,7 +20,7 @@ A policy is only proven in a browser. Follow this guide after a change to the po
 
     - `http://127.0.0.1:3000/fr/`
     - `http://127.0.0.1:3000/en/country/fr`
-    - `http://127.0.0.1:3000/es/country/fr/ground/2`
+    - `http://127.0.0.1:3000/es/map/ground/2`
     - `http://127.0.0.1:3000/fr/map`
     - `http://127.0.0.1:3000/en/resort/gourette`
 

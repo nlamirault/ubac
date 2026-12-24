@@ -403,7 +403,7 @@ async fn pages_answer_without_their_forecast_when_no_service_does() {
     for path in [
         "/fr/",
         "/fr/country/fr",
-        "/fr/country/fr/ground/2",
+        "/fr/country/es",
         "/fr/resort/gourette",
     ] {
         let html = page(&format!("{base}{path}")).await;
@@ -416,29 +416,20 @@ async fn pages_answer_without_their_forecast_when_no_service_does() {
     }
 }
 
-// The measures and the days of a country are addresses of their own, with one canonical URL.
+// Issue #137: a country page shows today only. Its views of before lead for good to its page,
+// in the language of their path and whatever their measure and their day, and the page shows no
+// card of the day, no measure toggle and no day tabs.
 #[tokio::test]
-async fn country_views_are_real_addresses_with_one_canonical_url() {
+async fn country_views_redirect_to_the_one_page_of_the_country() {
     let base = serve().await;
     let client = client_without_redirect();
 
-    for path in [
-        "/fr/country/fr/ground",
-        "/fr/country/fr/fresh/3",
-        "/fr/country/FR/ground/6",
-    ] {
-        let html = page(&format!("{base}{path}")).await;
-
-        assert!(
-            html.contains(&format!(
-                "<link rel=\"canonical\" href=\"{base}/fr/country/fr\">"
-            )),
-            "{path} names another canonical URL"
-        );
-    }
     for (path, address) in [
         ("/fr/country/fr/fresh", "/fr/country/fr"),
-        ("/fr/country/fr/ground/0", "/fr/country/fr/ground"),
+        ("/fr/country/fr/ground/0", "/fr/country/fr"),
+        ("/en/country/FR/ground", "/en/country/fr"),
+        ("/es/country/fr/fresh/3", "/es/country/fr"),
+        ("/fr/country/fr/wind/7", "/fr/country/fr"),
     ] {
         let response = client
             .get(format!("{base}{path}"))
@@ -446,19 +437,34 @@ async fn country_views_are_real_addresses_with_one_canonical_url() {
             .await
             .expect("should reach the local server");
 
-        assert_eq!(response.status(), reqwest::StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(
+            response.status(),
+            reqwest::StatusCode::PERMANENT_REDIRECT,
+            "{path}"
+        );
         assert_eq!(
             response
                 .headers()
                 .get(reqwest::header::LOCATION)
                 .expect("should carry a Location header"),
-            address
+            address,
+            "{path}"
+        );
+        let html = page(&format!("{base}{address}")).await;
+        for block in ["class=\"fiche\"", "class=\"reglages\"", "id=\"detail\""] {
+            assert!(!html.contains(block), "{address} still holds {block}");
+        }
+        assert!(
+            html.contains(&format!(
+                "<link rel=\"canonical\" href=\"{base}{address}\">"
+            )),
+            "{address} names another canonical URL"
         );
     }
     for path in [
-        "/fr/country/fr/wind",
-        "/fr/country/fr/ground/7",
         "/fr/country/zz/ground",
+        "/de/country/fr/ground/2",
+        "/fr/country/fr/ground/1/2",
     ] {
         assert_eq!(status(path).await, reqwest::StatusCode::NOT_FOUND, "{path}");
     }
@@ -682,10 +688,14 @@ async fn every_answer_of_the_local_server_carries_a_cache_control() {
     for (path, status, expected) in [
         ("/fr/", ok, "no-store"),
         ("/fr/country/fr", ok, "no-store"),
-        ("/fr/country/fr/ground/2", ok, "no-store"),
         ("/fr/resort/gourette", ok, "no-store"),
         (
             "/fr/country/fr/fresh",
+            reqwest::StatusCode::PERMANENT_REDIRECT,
+            day,
+        ),
+        (
+            "/fr/country/fr/ground/2",
             reqwest::StatusCode::PERMANENT_REDIRECT,
             day,
         ),
@@ -814,14 +824,16 @@ async fn every_answer_of_the_local_server_carries_the_security_headers() {
     for (path, status) in [
         ("/fr/", ok),
         ("/fr/country/fr", ok),
-        ("/fr/country/fr/ground", ok),
-        ("/fr/country/fr/fresh/3", ok),
         ("/fr/resort/gourette", ok),
         (
-            "/fr/country/fr/ground/0",
+            "/fr/country/fr/ground",
             reqwest::StatusCode::PERMANENT_REDIRECT,
         ),
-        ("/fr/country/fr/ground/7", not_found),
+        (
+            "/fr/country/fr/fresh/3",
+            reqwest::StatusCode::PERMANENT_REDIRECT,
+        ),
+        ("/fr/country/zz/ground/7", not_found),
         ("/style.css", ok),
         ("/common.js", ok),
         ("/home.js", not_found),
@@ -874,7 +886,6 @@ async fn no_page_loads_a_script_or_a_style_sheet_from_another_site() {
         "/fr/",
         "/fr/about",
         "/fr/country/fr",
-        "/fr/country/fr/ground/2",
         "/fr/resort/gourette",
         "/fr/map",
         "/fr/map/ground/2",

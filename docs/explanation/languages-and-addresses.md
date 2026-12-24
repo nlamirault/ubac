@@ -18,12 +18,12 @@ asks for, and to French when none matches. It is the only answer with `Vary: Acc
 stored.
 
 The redirect is temporary, because the next visitor may read another language. A visitor who wants another one uses
-the language switch of the footer, which leads to the same page in that language, the same view of a country
+the language switch of the footer, which leads to the same page in that language, the same view of the map
 included.
 
 ## The rest of the path is in English
 
-After the language, the path is the same in every language: `/fr/country/fr/ground`, not `/fr/pays/fr/sol`. Resort
+After the language, the path is the same in every language: `/fr/country/fr`, not `/fr/pays/fr`. Resort
 slugs and resort names are not translated either.
 
 With one set of paths the router has one set of routes, switching the language is replacing one segment, and the

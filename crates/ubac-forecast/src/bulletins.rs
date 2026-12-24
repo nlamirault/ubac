@@ -327,7 +327,7 @@ mod tests {
     }
 
     // Issue #114: the answers hold the 14 days of the station pages, and the bulletins keep the
-    // days the country pages link to.
+    // days the map of every station links to.
     #[test]
     fn common_days_are_the_first_days_of_the_bulletins() {
         let fourteen: Vec<String> = (10..24).map(|day| format!("2026-12-{day}")).collect();

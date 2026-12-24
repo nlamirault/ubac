@@ -196,7 +196,8 @@ pub fn parse_forecasts(body: &str, expected: usize) -> Result<Vec<Forecast>, For
 pub const FORECAST_ENDPOINT: &str = "https://api.open-meteo.com/v1/forecast";
 
 /// Number of days of the bulletins, today included: a pass keeps the first days of each answer
-/// (issue #114). A country page has one address per day, counted from today under this number.
+/// (issue #114). The map of every station has one address per day, counted from today under
+/// this number.
 pub const FORECAST_DAYS: usize = 7;
 
 /// Number of days of the forecast of a station page, today included: the `forecast_days` of
@@ -372,7 +373,7 @@ mod tests {
     }
 
     // Issue #114: the bulletins are the first days of the answer, so the query asks for at least
-    // the days the country pages link to.
+    // the days the map of every station links to.
     #[test]
     fn query_asks_for_the_days_the_pages_link_to() {
         assert!(STATION_PARAMETERS.contains(&format!("&forecast_days={STATION_FORECAST_DAYS}&")));

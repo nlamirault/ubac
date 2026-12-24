@@ -1,6 +1,5 @@
-// The server wrote the bulletin and one card per station, grouped by region. This script adds
-// the search box and the map, which need a browser; the measures and the days are links to
-// other pages.
+// The server wrote the bulletin of today and one card per station, grouped by region. This
+// script adds the search box and the map, which need a browser.
 const cartes = [...document.querySelectorAll('#liste li')].map(li => ({
   li, nom: li.querySelector('h4').textContent, lien: li.querySelector('a').getAttribute('href'),
   position: [Number(li.dataset.lon), Number(li.dataset.lat)], valeur: li.dataset.valeur,

@@ -94,9 +94,9 @@ pub(super) struct Frame {
 
 impl Frame {
     /// The frame of a page in `lang` on the site at `origin` (empty: the URLs are paths).
-    /// `canonical` and `current` are paths after the language, such as `/country/fr` and
-    /// `/country/fr/ground/2`: search engines are sent to the first, and the language switch
-    /// keeps the visitor on the second. They differ on the views of a country page only.
+    /// `canonical` and `current` are paths after the language, such as `/map` and
+    /// `/map/ground/2`: search engines are sent to the first, and the language switch keeps the
+    /// visitor on the second. They differ on the views of the map of every station only.
     ///
     /// `x-default` is the address of a visitor whose language the site does not speak: `/`,
     /// which redirects by `Accept-Language`, for the home page, and the page in
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn language_switch_keeps_the_view_and_the_alternates_keep_the_canonical_page() {
-        let frame = Frame::new(Lang::En, "", "/country/fr", "/country/fr/ground/2");
+        let frame = Frame::new(Lang::En, "", "/map", "/map/ground/2");
 
         let switch: Vec<(&str, &str, &str, bool)> = frame
             .switch
@@ -268,12 +268,12 @@ mod tests {
         assert_eq!(
             switch,
             [
-                ("fr", "Français", "/fr/country/fr/ground/2", false),
-                ("en", "English", "/en/country/fr/ground/2", true),
-                ("es", "Español", "/es/country/fr/ground/2", false),
+                ("fr", "Français", "/fr/map/ground/2", false),
+                ("en", "English", "/en/map/ground/2", true),
+                ("es", "Español", "/es/map/ground/2", false),
             ]
         );
-        assert_eq!(frame.url, "/en/country/fr");
-        assert_eq!(alternates(&frame)[2], ("es", "/es/country/fr"));
+        assert_eq!(frame.url, "/en/map");
+        assert_eq!(alternates(&frame)[2], ("es", "/es/map"));
     }
 }

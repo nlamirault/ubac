@@ -88,7 +88,7 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .tuiles div{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:12px;background:var(--nuit);border:1px solid var(--filet)}
 .tuiles span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--clair)}
 .tuiles b{font-size:26px;font-weight:800;line-height:1.2;white-space:nowrap}
-/* The figure to read first, marked by its template, never by its position: the temperatures of the home and country cards, and on a station page the new snow of the day only when some falls, never a zero. */
+/* The figure to read first, marked by its template, never by its position: the temperatures of the home card, and on a station page the new snow of the day only when some falls, never a zero. */
 .tuiles b.accent{color:var(--accent)}
 .tuiles small{font-size:.55em;margin-left:.25em}
 /* A figure forecast at both ends of the pistes: the top first, in the size of the tile, then the bottom beside it, smaller; each after the icon of its end. On a narrow tile the bottom goes under the top. */
@@ -112,8 +112,8 @@ nav .appel:hover{background:#fff;color:var(--nuit)}
 .bouton.rouge{background:var(--accent);color:var(--nuit)}
 .bouton.rouge:hover{background:#fff}
 
-/* Page pays : pays, mesure et jour du bulletin. Measures and days are links to the page of each view. */
-.reglages{display:flex;flex-direction:column;gap:12px;padding-top:40px}
+/* The country selector of a country page, and the measure toggle and the day tabs of the map of every station. Countries, measures and days are links to the page of each view. */
+.reglages{display:flex;flex-direction:column;gap:12px}
 .filtres,.selecteur{display:flex;flex-wrap:wrap;gap:8px}
 .filtres a,.selecteur a{font-size:13px;font-weight:700;border-radius:99px;padding:0 18px;min-height:44px;line-height:44px;background:var(--nuit2);color:#fff;text-decoration:none}
 .filtres a[aria-current],.selecteur a[aria-current]{background:var(--accent);color:var(--nuit)}

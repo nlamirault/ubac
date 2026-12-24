@@ -284,7 +284,7 @@ The page reads like a printed weather bulletin, not like a dashboard:
 
 - **The number is the picture.** There is no photo and no illustration. Small line icons name the measures of a
   station page (see "Icons"), next to their words, never in place of them. The snow figure of the day is
-  set up to 300px tall in red on near-black, and that is the hero, on the home page as on a country page.
+  set up to 300px tall in red on near-black, and that is the hero of the home page.
 - **Two grounds only.** A near-black band opens each page and carries the answer (how much snow, where, when). The
   rest of the page is white and carries the detail.
 - **One accent.** Red `#FF4D4F` marks the one thing to read first. Everything else is black, white or gray.
@@ -505,9 +505,10 @@ Every toggle is a link to the page of its view, written by the server: it works 
 `#25292E` background, white text. Selected (`aria-current`): white background, `#111315` text. No hover color
 change.
 
-- Measure toggle (`.filtres`) and country selector: pill, 700, 48 to 52px tall, `padding:0 20px`, `gap:8px`.
-- Day tabs: 16px radius, 76px tall, `padding:14px 16px`, left-aligned, two lines: the day in 14px, the selected
-  measure in Bricolage Grotesque 800 24px.
+- Measure toggle (`.filtres`, on the map of every station) and country selector (`.selecteur`, on a country page):
+  pill, 700, 48 to 52px tall, `padding:0 20px`, `gap:8px`.
+- Day tabs (on the map of every station): 16px radius, 76px tall, `padding:14px 16px`, left-aligned, two lines: the
+  day in 14px, the selected measure in Bricolage Grotesque 800 24px.
 
 ### Search field (`.recherche`)
 
@@ -571,10 +572,14 @@ no fall is expected. The sentence names the station and links to it.
 
 ### One measure at a time
 
-A country page shows one measure, fresh snow or snow on the ground, chosen with the measure toggle (`.filtres`) above
-the day tabs. The measure and the day drive every figure of the page together: the giant figure, the day tabs, the
-order and the right column of the station list, and the map markers. Never show a figure that follows another day or
-another measure than the one selected. The sentence under each section heading says which measure and day it shows.
+A country page shows today only, with no card of the day, no measure toggle and no day tabs (issue #137). The ribbon,
+the order and the large figure of its cards and its map markers show the fresh snow of today; the key figures of its
+band and the other figures of its cards are of today too.
+
+The map of every station shows one measure, fresh snow or snow on the ground, chosen with the measure toggle
+(`.filtres`) above the day tabs. The measure and the day drive every figure of that page together: the day tabs, the
+order and the figures of the station list, and the markers. Never show a figure that follows another day or another
+measure than the one selected. The sentence under each section heading says which measure and day it shows.
 
 ### Loading
 
@@ -605,7 +610,7 @@ separate two regions.
 
 - **Order**: the regions in the alphabetical order of their name in the language of the page, whatever the case
   and the accents ("Ávila" between "Aragón" and "Barcelona"). A station without a region is in a last group,
-  "Autres stations". Inside a region, the cards keep the order of the measure the page is sorted by.
+  "Autres stations". Inside a region, the cards keep the order of the page: the fresh snow of today.
 - **Names**: from the Unicode CLDR, without the word that opens some of them ("Berne", not "canton de Berne").
 - **Search**: a region whose every card the search hides is hidden too.
 - The station name in a card is an `<h4>`, under the `<h3>` of its region, in the same style as before.
@@ -896,7 +901,7 @@ as the cards of a country page, each with its country in its overline. The map s
 shown by the script: without JavaScript or WebGL the page is its controls and its list, and says so in one sentence
 when the map fails.
 
-The measure and the day are links, in the path as on a country page (`/map`, `/map/ground`, `/map/fresh/2`). The
+The measure and the day are links, in the path (`/map`, `/map/ground`, `/map/fresh/2`). The
 script keeps the place the map shows after the `#` of the address (`#map=zoom/lat/lon`) and adds it to those links
 and to the language switch, so a view can be shared and another day opens on the same place.
 
