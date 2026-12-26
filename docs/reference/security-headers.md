@@ -49,7 +49,7 @@ Allowed in `img-src` and in `connect-src` (`MAP_SOURCES`):
 | Constant             | Source                                           | What is loaded there                                 |
 | -------------------- | ------------------------------------------------ | ---------------------------------------------------- |
 | `CARTO_TILES`        | `https://tiles.basemaps.cartocdn.com`            | tiles, sprite and glyphs of the Carto style          |
-| `TERRAIN_TILES`      | `https://tiles.mapterhorn.com`                   | Mapterhorn terrain tiles of the 3D view              |
+| `TERRAIN_TILES`      | `https://tiles.mapterhorn.com`                   | Mapterhorn terrain tiles: 3D view, shading, contours |
 | `SATELLITE_TILES`    | `https://api.maptiler.com/tiles/satellite-v2/`   | MapTiler satellite tiles                             |
 | `MAPTOOLKIT_TILES`   | `https://tiles.maptoolkit.org`                   | TileJSON and tiles of the Winter style               |
 | `MAPTOOLKIT_SPRITES` | `https://icons.maptoolkit.org`                   | the two sprites of the Winter style                  |

@@ -277,7 +277,7 @@ pub(super) const MESSAGES: Messages = Messages {
     about_wikipedia_credit: "El texto: CC BY-SA, con el título del artículo y un enlace a él. La foto: su autor, su licencia y un enlace a su página en Wikimedia Commons, bajo la imagen.",
     about_opensnowmap: "Teselas que dibujan las pistas y los remontes de OpenStreetMap. Ubac las retransmite y las coloca sobre sus mapas, tanto el de un país como el de una estación.",
     about_carto: "El mapa base: el estilo «Voyager» y sus teselas vectoriales, dibujados a partir de OpenStreetMap.",
-    about_mapterhorn: "Teselas de altitud ensambladas a partir de modelos del terreno abiertos. Dan relieve a la vista 3D del mapa de una estación.",
+    about_mapterhorn: "Teselas de altitud ensambladas a partir de modelos del terreno abiertos. Dan relieve a la vista 3D de los mapas, y dibujan el sombreado y las curvas de nivel del mapa de una estación.",
     about_mapterhorn_link_before: ", con un enlace a ",
     about_mapterhorn_link: "la lista de sus fuentes",
     about_maptiler: "Las imágenes de satélite del botón «Vista satélite» del mapa de una estación, cuando el sitio dispone de una clave de MapTiler.",

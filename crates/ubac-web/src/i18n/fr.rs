@@ -276,7 +276,7 @@ pub(super) const MESSAGES: Messages = Messages {
     about_wikipedia_credit: "Le texte : CC BY-SA, avec le titre de l’article et un lien vers lui. La photo : son auteur, sa licence et un lien vers sa page sur Wikimedia Commons, sous l’image.",
     about_opensnowmap: "Des tuiles qui dessinent les pistes et les remontées d’OpenStreetMap. Ubac les relaie et les pose sur ses cartes, celle d’un pays comme celle d’une station.",
     about_carto: "Le fond de carte : le style « Voyager » et ses tuiles vectorielles, dessinés à partir d’OpenStreetMap.",
-    about_mapterhorn: "Des tuiles d’altitude assemblées à partir de modèles de terrain ouverts. Elles donnent son relief à la vue 3D de la carte d’une station.",
+    about_mapterhorn: "Des tuiles d’altitude assemblées à partir de modèles de terrain ouverts. Elles donnent leur relief à la vue 3D des cartes, ainsi que l’ombrage et les courbes de niveau de la carte d’une station.",
     about_mapterhorn_link_before: ", avec un lien vers ",
     about_mapterhorn_link: "la liste de ses sources",
     about_maptiler: "L’imagerie satellite du bouton « Vue satellite » de la carte d’une station, quand le site dispose d’une clé MapTiler.",

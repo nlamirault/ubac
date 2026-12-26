@@ -886,6 +886,10 @@ it is a `#F0F1F3` block with a centered sentence in `#555B63`. Station markers (
 800 15px text, 2px white border, shadow. Hover: `#FF4D4F` background with `#111315` text. A marker shows the selected
 measure for the selected day.
 
+The map of a resort page shows its relief flat, on the Carto basemap: a shading (shadows `#111315`, lit slopes white)
+and contour lines in `#555B63`, one in five thicker and, from zoom 13, with its altitude in metres. They stay quieter
+than the pistes, which are drawn above them, and the satellite imagery covers them.
+
 ### Full map (`.plein`, `/{lang}/map`)
 
 One map of every station, whatever its country. The page is the map: a short band (`.bandeau.court`, no diagonal,

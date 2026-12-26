@@ -161,6 +161,17 @@ pub(crate) async fn maplibre_worker() -> Text {
     )
 }
 
+/// maplibre-contour, which draws the contour lines of the map of a station from the elevation
+/// tiles, in the browser. The file is the one of the release, unchanged; see
+/// `assets/maplibre-contour/README.md`. `common.js` keeps it on the main thread: its own worker
+/// starts from a `blob:` URL, which the policy refuses.
+pub(crate) async fn contour_script() -> Text {
+    script(
+        CACHE_YEAR,
+        include_str!("../../../assets/maplibre-contour/maplibre-contour-0.2.0.js"),
+    )
+}
+
 /// Style sheet of MapLibre.
 pub(crate) async fn maplibre_style() -> Text {
     (

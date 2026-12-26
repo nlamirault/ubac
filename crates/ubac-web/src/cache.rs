@@ -376,6 +376,7 @@ mod cache_tests {
             "/fonts/dm-sans-4.004-latin.woff2",
             "/maplibre-gl-csp-5.24.2.js",
             "/maplibre-gl-csp-worker-5.24.2.js",
+            "/maplibre-contour-0.2.0.js",
             "/maplibre-gl-5.24.2.css",
         ] {
             assert_eq!(

@@ -269,6 +269,10 @@ async fn static_routes_answer_with_their_content_type() {
             "/maplibre-gl-csp-worker-5.24.2.js",
             "text/javascript; charset=utf-8",
         ),
+        (
+            "/maplibre-contour-0.2.0.js",
+            "text/javascript; charset=utf-8",
+        ),
         ("/maplibre-gl-5.24.2.css", "text/css; charset=utf-8"),
         ("/logo.svg", svg),
         ("/favicon.svg", svg),

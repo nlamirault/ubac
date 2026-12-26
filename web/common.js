@@ -92,6 +92,65 @@ const satelliteLogo = logoControl('#maptiler-logo');
  */
 const winterLogo = logoControl('#maptoolkit-logo');
 
+// The relief of a flat map: a shading and contour lines, under the pistes. Both are drawn in the
+// browser from the Mapterhorn elevation tiles the 3D view already reads, so they call no other
+// host. Only a page that loads maplibre-contour has them: the station page. The other maps look
+// at whole countries, where the shading would cost its tiles and hide behind the markers.
+const SHADE = 'ombrage', CONTOURS = 'courbes';
+// Elevation tiles of Mapterhorn (tiles.mapterhorn.com/tilejson.json, read on 2026-12-16).
+const TERRAIN_TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
+
+/** The credit of the elevation tiles, with the link to the elevation models they come from. */
+const terrainCredit = () => h('span', {}, T.terrain_credit).innerHTML +
+  ' <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>';
+
+/**
+ * Adds the sources of the flat relief to `carte`; false on a page without maplibre-contour.
+ */
+function addReliefSources(carte) {
+  if (!('mlcontour' in globalThis)) return false;
+  // `worker: false`: the worker of the library starts from a `blob:` URL, which the policy of
+  // the site refuses (`worker-src 'self'`). `sparse`: Mapterhorn has zoom 12 everywhere and
+  // deeper zooms only where a national elevation model does, and answers 404 elsewhere: the
+  // lines are then drawn from the closest zoom it has. Past zoom 14 the lines would follow each
+  // bump of the ground.
+  const dem = new mlcontour.DemSource({url: TERRAIN_TILES, encoding: 'terrarium', maxzoom: 14,
+    sparse: true, worker: false});
+  dem.setupMaplibre(maplibregl);
+  // The shading and the lines read the same tiles through the library, which asks for each one
+  // once. `tileSize` is twice the real width, 512 px: MapLibre then takes the tiles one zoom
+  // lower, a quarter as many, and the shading stays as fine as a screen pixel shows.
+  carte.addSource(SHADE, {type: 'raster-dem', encoding: 'terrarium', tileSize: 1024, maxzoom: 16,
+    tiles: [dem.sharedDemProtocolUrl], attribution: terrainCredit()});
+  // Metres between two lines, then between two thick ones, from each zoom on.
+  carte.addSource(CONTOURS, {type: 'vector', maxzoom: 15, attribution: terrainCredit(),
+    tiles: [dem.contourProtocolUrl({overzoom: 1,
+      thresholds: {11: [100, 500], 12: [50, 250], 13: [20, 100], 15: [10, 50]}})]});
+  return true;
+}
+
+/**
+ * The layers of the flat relief for the layers of the Carto basemap. The altitudes take the
+ * font of its first label, `label`, which its glyph server is known to have; a basemap without
+ * a label shows the lines without their altitude.
+ */
+function reliefLayers(label) {
+  const font = label?.layout?.['text-font'];
+  const thick = ['>', ['get', 'level'], 0];
+  const contours = {source: CONTOURS, 'source-layer': 'contours', minzoom: 11};
+  return [
+    // Colours of the site: the shadows are --noir, the lit slopes white, the lines --gris.
+    {id: SHADE, type: 'hillshade', source: SHADE, paint: {
+      'hillshade-method': 'igor', 'hillshade-exaggeration': 0.2,
+      'hillshade-shadow-color': '#111315', 'hillshade-highlight-color': '#FFFFFF'}},
+    {id: CONTOURS, type: 'line', ...contours, paint: {'line-color': '#555B63',
+      'line-opacity': ['case', thick, 0.5, 0.25], 'line-width': ['case', thick, 1, 0.6]}},
+    ...(Array.isArray(font) ? [{id: CONTOURS + '-altitude', type: 'symbol', ...contours, minzoom: 13, filter: thick,
+      layout: {'symbol-placement': 'line', 'text-field': ['to-string', ['get', 'ele']], 'text-font': font, 'text-size': 10},
+      paint: {'text-color': '#555B63', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1}}] : []),
+  ];
+}
+
 /** Ids of the sources a basemap style brings, the satellite source of the server left out. */
 const basemapSources = style => new Set(Object.keys(style.sources).filter(id => id !== SATELLITE));
 
@@ -100,21 +159,27 @@ const basemapSources = style => new Set(Object.keys(style.sources).filter(id => 
  * source that is not one of `own`, the sources of the basemap `previous` was, the layers drawn
  * from them and the terrain. The satellite layer goes under the first label of the new
  * basemap, as on the first load; the other layers stay above it, in their order.
+ *
+ * The flat relief goes with the Carto basemap alone, under the satellite imagery: the Winter
+ * style shades its relief and draws contour lines itself. Its sources stay on both basemaps,
+ * and a source without a layer loads no tile.
  */
-function withOverlays(previous, next, own) {
+function withOverlays(previous, next, own, name) {
   const kept = Object.fromEntries(Object.entries(previous.sources).filter(([id]) => !own.has(id)));
-  const layers = previous.layers.filter(layer => layer.source in kept);
+  const layers = previous.layers.filter(layer => layer.source in kept && ![SHADE, CONTOURS].includes(layer.source));
   const label = next.layers.findIndex(layer => layer.type === 'symbol');
   const at = label < 0 ? next.layers.length : label;
+  const relief = name === CARTO && SHADE in kept ? reliefLayers(next.layers[label]) : [];
   const merged = {...next, sources: {...kept, ...next.sources}, layers: [
-    ...next.layers.slice(0, at), ...layers.filter(layer => layer.id === SATELLITE),
+    ...next.layers.slice(0, at), ...relief, ...layers.filter(layer => layer.id === SATELLITE),
     ...next.layers.slice(at), ...layers.filter(layer => layer.id !== SATELLITE)]};
   if (previous.terrain) merged.terrain = previous.terrain;
   return merged;
 }
 
 /**
- * MapLibre map of a station: a basemap, OpenSnowMap pistes, terrain ready for 3D.
+ * MapLibre map of a station: a basemap, OpenSnowMap pistes, terrain ready for 3D, and on the
+ * station page the flat relief (see addReliefSources).
  * When the server has a MapTiler key, the map also gets a hidden `satellite` layer, which
  * showSatellite() shows.
  *
@@ -195,7 +260,7 @@ function carteStation(conteneur, lat, lon) {
     busy = true;
     try {
       const next = await basemapStyle(name);
-      const merged = withOverlays(carte.getStyle(), next, sources[shown]);
+      const merged = withOverlays(carte.getStyle(), next, sources[shown], name);
       sources[name] = basemapSources(next);
       carte.setStyle(merged);
       applied(name);
@@ -240,20 +305,25 @@ function carteStation(conteneur, lat, lon) {
   const pret = new Promise(ok => carte.on('load', ok)).then(async () => {
     // Mapterhorn terrain: lossless WebP tiles of 512 px, Terrarium encoding, as its TileJSON says
     // (tiles.mapterhorn.com/tilejson.json, read on 2026-12-16). The TileJSON gives no maxzoom:
-    // every area has zoom 12, deeper zooms exist where a national elevation model does. 14 is
-    // served around every station of data/stations.json (zoom 16 is too, checked the same day)
-    // and has the sample density of the former source, 256 px tiles up to zoom 15. The credit
-    // links to the list of elevation models, which their licenses ask to name.
+    // every area has zoom 12, deeper zooms exist where a national elevation model does. 16 is
+    // served around every station of data/stations.json (checked the same day), about 0.9 m per
+    // pixel in the Pyrenees. Where a tile is a 404, as zoom 16 in Andorra (2026-12-26), MapLibre
+    // draws the closest zoom above it. The credit links to the list of elevation models, which
+    // their licenses ask to name.
     // The Winter style shades its relief from the same tiles, under a source of its own: this
     // one alone drives the 3D view, on both basemaps, and the browser keeps one copy of a tile.
-    carte.addSource('relief', {type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 14,
-      tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
-      attribution: h('span', {}, T.terrain_credit).innerHTML + ' <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>'});
+    carte.addSource('relief', {type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 16,
+      tiles: [TERRAIN_TILES], attribution: terrainCredit()});
     carte.addSource('pistes', {type: 'raster', tileSize: 256, maxzoom: 18,
       tiles: [location.origin + '/pistes/{z}/{x}/{y}'], attribution: '© OpenSnowMap'});
     // The Winter style draws pistes and lifts of its own, with other colours: the piste tiles
     // are drawn above them, so that the legend of the page holds on both basemaps.
     carte.addLayer({id: 'pistes', type: 'raster', source: 'pistes'});
+    // Under the first label of the basemap, so that roads and place names stay readable.
+    if (addReliefSources(carte) && shown === CARTO) {
+      const label = carte.getStyle().layers.find(layer => layer.type === 'symbol');
+      for (const layer of reliefLayers(label)) carte.addLayer(layer, label?.id);
+    }
     // Only a page with a satellite button asks the server for the source the Winter style lacks.
     if (!carte.getSource(SATELLITE) && $('#satellite')) {
       const source = await basemapStyle(CARTO).then(style => style.sources?.[SATELLITE], () => undefined);

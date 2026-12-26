@@ -1,7 +1,8 @@
 # Check the Content-Security-Policy in a browser
 
 A policy is only proven in a browser. Follow this guide after a change to the policy
-(`crates/ubac-web/src/security.rs`), to a map script of `web/`, or to the MapLibre files of `assets/maplibre/`.
+(`crates/ubac-web/src/security.rs`), to a map script of `web/`, or to the files of `assets/maplibre/` and
+`assets/maplibre-contour/`.
 
 ## Steps
 

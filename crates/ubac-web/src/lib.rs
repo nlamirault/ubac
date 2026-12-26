@@ -36,8 +36,8 @@ mod worker;
 mod router_tests;
 
 use crate::assets::{
-    PREVIEW_IMAGE_PATH, common_script, country_script, favicon, logo, map_script, maplibre_script,
-    maplibre_style, maplibre_worker, police, preview_image, station_script, style,
+    PREVIEW_IMAGE_PATH, common_script, contour_script, country_script, favicon, logo, map_script,
+    maplibre_script, maplibre_style, maplibre_worker, police, preview_image, station_script, style,
 };
 use crate::cache::no_store_by_default;
 pub use crate::domain::DomainFiles;
@@ -127,6 +127,7 @@ fn router_with(upstream: Upstream) -> Router {
         .route("/map.js", get(map_script))
         .route("/maplibre-gl-csp-5.24.2.js", get(maplibre_script))
         .route("/maplibre-gl-csp-worker-5.24.2.js", get(maplibre_worker))
+        .route("/maplibre-contour-0.2.0.js", get(contour_script))
         .route("/maplibre-gl-5.24.2.css", get(maplibre_style))
         .route("/logo.svg", get(logo))
         .route("/favicon.svg", get(favicon))

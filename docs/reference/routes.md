@@ -90,6 +90,7 @@ The anchors of the pages are `#countries`, `#features`, `#resorts`, `#map`, `#pi
 | `/map.js`                           | `web/map.js`                                            |
 | `/maplibre-gl-csp-5.24.2.js`        | `assets/maplibre/maplibre-gl-csp-5.24.2.js`             |
 | `/maplibre-gl-csp-worker-5.24.2.js` | `assets/maplibre/maplibre-gl-csp-worker-5.24.2.js`      |
+| `/maplibre-contour-0.2.0.js`        | `assets/maplibre-contour/maplibre-contour-0.2.0.js`     |
 | `/maplibre-gl-5.24.2.css`           | `assets/maplibre/maplibre-gl-5.24.2.css`                |
 | `/logo.svg`, `/favicon.svg`         | files of `assets/logo/`                                 |
 | `/ubac-preview.png`                 | `assets/logo/ubac-preview.png`, 1200 × 630              |

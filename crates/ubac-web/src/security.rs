@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 /// that /map/style.json relays, on 2026-12-15. A style that names another host needs it here.
 const CARTO_TILES: &str = "https://tiles.basemaps.cartocdn.com";
 
-/// Host of the Mapterhorn terrain tiles of the 3D view, the `relief` source of `common.js`. Its
+/// Host of the Mapterhorn terrain tiles: the 3D view and the flat relief of `common.js`. Its
 /// TileJSON (tiles.mapterhorn.com/tilejson.json, read on 2026-12-16) puts the tiles at the root
 /// of the host, `/{z}/{x}/{y}.webp`: there is no path to keep the policy to. The host serves
 /// tiles and nothing else, and no request to it carries a key.
@@ -407,6 +407,7 @@ pub(crate) mod security_tests {
             ("GET", "/de/map", not_found),
             ("GET", "/maplibre-gl-csp-5.24.2.js", ok),
             ("GET", "/maplibre-gl-csp-worker-5.24.2.js", ok),
+            ("GET", "/maplibre-contour-0.2.0.js", ok),
             ("GET", "/maplibre-gl-5.24.2.css", ok),
             ("GET", "/logo.svg", ok),
             ("GET", "/favicon.svg", ok),
@@ -725,8 +726,9 @@ pub(crate) mod security_tests {
     #[test]
     fn relief_source_reads_mapterhorn_tiles_and_credits_them() {
         for expected in [
-            "type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 14,",
-            "tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],",
+            "type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 16,",
+            "const TERRAIN_TILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';",
+            "tiles: [TERRAIN_TILES], attribution: terrainCredit()",
             "<a href=\"https://mapterhorn.com/attribution\" target=\"_blank\" \
              rel=\"noopener\">© Mapterhorn</a>",
         ] {
@@ -741,6 +743,19 @@ pub(crate) mod security_tests {
                 "common.js still holds {former}"
             );
         }
+    }
+
+    // The library of the contour lines starts its own worker from a `blob:` URL, which
+    // `worker-src 'self'` refuses: the script must keep it on the main thread. Its tiles go
+    // through a protocol of the page and are fetched from Mapterhorn, already allowed.
+    #[test]
+    fn contour_lines_start_no_worker_the_policy_refuses() {
+        assert_eq!(
+            sources(&content_security_policy(), "worker-src"),
+            ["'self'"]
+        );
+        assert!(SCRIPT_COMMON.contains("url: TERRAIN_TILES, encoding: 'terrarium', maxzoom: 14,"));
+        assert!(SCRIPT_COMMON.contains("sparse: true, worker: false}"));
     }
 
     // Issue #128: the photo of a station page is the one image of Wikimedia the policy allows,
@@ -1027,7 +1042,12 @@ pub(crate) mod security_tests {
             }
             // The home page and the About page have no script: their style sheet alone.
             let without_script = name.starts_with("index.html") || name == "about.html";
-            let expected = if without_script { 1 } else { 5 };
+            // The station page alone draws contour lines: it has one script more.
+            let expected = match (without_script, name.starts_with("resort.html")) {
+                (true, _) => 1,
+                (false, true) => 6,
+                (false, false) => 5,
+            };
             assert_eq!(count, expected, "scripts and style sheets of {name}");
         }
     }
