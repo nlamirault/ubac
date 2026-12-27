@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/nlamirault/ubac/compare/v0.7.0...v0.8.0) (2026-12-27)
+
+
+### 🚀 Features
+
+* **country:** show today only on the country page ([#138](https://github.com/nlamirault/ubac/issues/138)) ([c34e045](https://github.com/nlamirault/ubac/commit/c34e045e2e7ac47d833eddd95e2fde4763e49669)), closes [#137](https://github.com/nlamirault/ubac/issues/137)
+* **station:** show the relief and contour lines on the flat map ([#140](https://github.com/nlamirault/ubac/issues/140)) ([0a6c693](https://github.com/nlamirault/ubac/commit/0a6c693440a9aae73b2df2b9bbe17eba4979a38a))
+
+
+### 📚 Documentation
+
+* add a guide to run the site locally with its data ([#141](https://github.com/nlamirault/ubac/issues/141)) ([dfb1818](https://github.com/nlamirault/ubac/commit/dfb18183d36c560926cbffed3576116d04f4d571))
+
 ## [0.7.0](https://github.com/nlamirault/ubac/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
