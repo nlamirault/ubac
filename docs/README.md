@@ -29,6 +29,7 @@ Task-oriented guides for a specific goal.
 - [Configure the map keys](how-to/configure-map-keys.md)
 - [Refresh the ski domains](how-to/refresh-ski-domains.md)
 - [Add a resort](how-to/add-a-resort.md)
+- [Run the site locally](how-to/run-the-site-locally.md)
 - [Add a text or a language](how-to/add-a-text-or-a-language.md)
 - [Check the Content-Security-Policy in a browser](how-to/check-the-content-security-policy.md)
 - [Check a change before a pull request](how-to/check-a-change.md)

@@ -129,6 +129,8 @@ a country, read a domain file through the API and ran the tests.
 
 ## Where to go next
 
+- To run the site with the avalanche danger, the measured snow and every ski domain, or in the Workers runtime:
+  [Run the site locally](../how-to/run-the-site-locally.md).
 - To put the site online: [Deploy the Worker](../how-to/deploy-the-worker.md).
 - To see every address the site answers: [Routes](../reference/routes.md).
 - To understand how the pieces fit: [Architecture](../explanation/architecture.md).

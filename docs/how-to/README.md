@@ -17,6 +17,8 @@ the site once: see the [tutorial](../tutorials/getting-started.md).
 
 ### Change the site
 
+- [Run the site locally](run-the-site-locally.md): with the forecasts and the other data, natively or in the Workers
+  runtime.
 - [Add a text or a language](add-a-text-or-a-language.md)
 - [Check the Content-Security-Policy in a browser](check-the-content-security-policy.md)
 - [Check a change before a pull request](check-a-change.md)
