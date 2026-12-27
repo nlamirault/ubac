@@ -14,7 +14,7 @@ The `Cache-Control` header of every answer, and what the Worker stores. The valu
 | `/api/domain/{slug}`                                          | `public, max-age=86400`               | `CACHE_DAY`       | no           |
 | `/logo.svg`, `/favicon.svg`, every permanent redirect (`308`) | `public, max-age=86400`               | `CACHE_DAY`       | no           |
 | `/ubac-preview.png`, `/sitemap.xml`                           | `public, max-age=86400`               | `CACHE_DAY`       | no           |
-| `/fonts/{file}`, the three `/maplibre-gl-*` files             | `public, max-age=31536000, immutable` | `CACHE_YEAR`      | no           |
+| `/fonts/{file}`, the `/maplibre-*` files                      | `public, max-age=31536000, immutable` | `CACHE_YEAR`      | no           |
 | the pages, `/style.css`, the scripts                          | `public, max-age=300`                 | `CACHE_SITE`      | no           |
 | a summary whose photo Commons did not give                    | `no-store`                            | `CACHE_NONE`      | no           |
 | a page that lacks its forecast, its summary or its photo      | `no-store`                            | `CACHE_NONE`      | no           |

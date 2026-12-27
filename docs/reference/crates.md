@@ -127,7 +127,7 @@ The site. Its public items are `routeur`, `router_with_files`, `Keys`, `DomainFi
 | `domain`    | the embedded domain files, `DomainFiles` and `/api/domain/{slug}`                                       |
 | `summary`   | the Wikipedia summary and its routes                                                                    |
 | `map`       | the relay of the Carto style and the relay of the OpenSnowMap piste tiles                               |
-| `assets`    | the embedded files: style sheet, scripts, MapLibre, logos, preview image, fonts                         |
+| `assets`    | the embedded files: style sheet, scripts, the map libraries, logos, preview image, fonts                |
 | `cache`     | the `Cache-Control` constants and the cache of the Worker                                               |
 | `security`  | the security headers and the Content-Security-Policy                                                    |
 | `i18n`      | `Messages` and the catalogues `fr`, `en`, `es`                                                          |
@@ -164,7 +164,7 @@ ratings of the avalanche pass, `avalanche/{source}.json`.
 | Path               | Holds                                                           |
 | ------------------ | --------------------------------------------------------------- |
 | `web/`             | the Askama templates (`*.html`, `*.xml`), scripts, `style.css`  |
-| `assets/`          | fonts, logos, the preview image and MapLibre GL JS 5.24.2       |
+| `assets/`          | fonts, logos, the preview image, the two map libraries          |
 | `data/`            | the data files: see [Data files](data-files.md)                 |
 | `hack/`            | `worker-build.sh`, `preview-image.sh`, the header `header.txt`  |
 

@@ -267,7 +267,7 @@ pub(super) const MESSAGES: Messages = Messages {
     about_wikipedia_credit: "The text: CC BY-SA, with the title of the article and a link to it. The photo: its author, its licence and a link to its page on Wikimedia Commons, under the image.",
     about_opensnowmap: "Tiles that draw the pistes and the lifts of OpenStreetMap. Ubac relays them and lays them over its maps, the map of a country and the map of a resort alike.",
     about_carto: "The base map: the “Voyager” style and its vector tiles, drawn from OpenStreetMap.",
-    about_mapterhorn: "Elevation tiles assembled from open terrain models. They give its terrain to the 3D view of a resort map.",
+    about_mapterhorn: "Elevation tiles assembled from open terrain models. They give its terrain to the 3D view of the maps, and draw the shading and the contour lines of a resort map.",
     about_mapterhorn_link_before: ", with a link to ",
     about_mapterhorn_link: "the list of its sources",
     about_maptiler: "The satellite imagery of the “Satellite view” button on a resort map, when the site has a MapTiler key.",

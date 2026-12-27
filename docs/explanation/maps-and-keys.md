@@ -63,6 +63,23 @@ so the legend of a resort page holds on both basemaps.
 When the Winter style or one of its sources cannot be read, the map shows the default basemap, a sentence says so,
 and the choice is forgotten.
 
+## The relief of a flat map
+
+The map of a resort shows its relief without the 3D view: a shading and contour lines, under the pistes. The browser
+draws both from the Mapterhorn elevation tiles the 3D view already reads, so the policy names no new host.
+
+[maplibre-contour](https://github.com/onthegomap/maplibre-contour) computes the lines, and the site serves it as it
+serves MapLibre. It can run in a worker of its own, but starts it from a `blob:` URL, which `worker-src 'self'`
+refuses: the lines are computed on the main thread, and the policy does not change.
+
+Mapterhorn has zoom 12 everywhere, and deeper zooms only where a country publishes a finer elevation model: zoom 16 is
+served in the French Pyrenees and is a `404` in Andorra (2026-12-26). The map then uses the closest zoom it has, so the
+relief is coarser there and never missing. The console of the browser shows these `404`: they are expected.
+
+The Winter style shades its relief and draws contour lines itself, so this relief goes with the Carto basemap alone. The
+map of a country and the map of every resort do not have it: they look at whole regions, where it would cost its
+tiles on every visit and hide behind the markers.
+
 ## A preference without consent banner
 
 The choice of the basemap is kept in the local storage of the browser, under `ubac-basemap`, only after a click on
